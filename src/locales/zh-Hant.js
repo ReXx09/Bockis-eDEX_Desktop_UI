@@ -183,7 +183,7 @@ window.edexI18n.register("zh-Hant", {
   "installer.no": "否",
   "firstRun.title": "首次系統設定",
   "firstRun.welcome": "歡迎使用 Bockis-eDEX",
-  "firstRun.welcomeText": "桌面整合硬體監控、可自訂面板、多螢幕配置與主題工作室。本精靈將協助你開始使用。",
+  "firstRun.welcomeText": "桌面整合硬體監控、可自訂面板、多螢幕配置與主題工作室。設定期間桌面暫時無法操作。選擇「下一步」或「略過設定」。",
   "firstRun.language": "語言",
   "firstRun.languageText": "選擇介面語言。之後可隨時變更。",
   "firstRun.monitors": "顯示器",

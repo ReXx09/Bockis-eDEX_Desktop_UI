@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- **First-run setup:** keep the wizard and desktop tour clickable when a
+  temporary desktop mouse hold expires, and explain why the desktop is dimmed
+  during setup.
 - **Settings:** fixed a navigation initialization error that left the save,
   close and quit buttons unresponsive. Editing is locked while settings are
   saving so later changes cannot be lost. Save failures are reported and the

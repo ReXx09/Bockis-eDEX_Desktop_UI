@@ -53,6 +53,89 @@ test("transparent desktop captures tour controls and releases capture after dism
   assert.equal(modes.at(-1),true,"desktop click-through must return after tour closes");
 });
 
+test("first-run and desktop-tour overlays keep mouse input if another hold is released", () => {
+  for (const overlayClass of ["bockis-first-run", "bockis-desktop-tour"]) {
+    let visible = false;
+    let poll;
+    let cursor = {x:500,y:700};
+    const modes = [];
+    const overlay = {
+      closest: (selector) => selector.includes(`.${overlayClass}`) ? overlay : null,
+      getBoundingClientRect: () => ({left:0, top:0, right:1200, bottom:800})
+    };
+    const document = {
+      body: {classList: classes()},
+      visibilityState:"visible",
+      elementsFromPoint: x => visible && x >= 0 ? [overlay] : [],
+      querySelectorAll: selector => visible && selector.includes(`.${overlayClass}`) ? [overlay] : [],
+      querySelector: selector => visible && selector.includes(`.${overlayClass}`) ? overlay : null,
+      addEventListener() {}
+    };
+    const window = {
+      edex: {setMouseIgnore: mode => modes.push(mode), getCursorClientPoint: () => cursor},
+      addEventListener() {}
+    };
+    vm.runInNewContext(load("src/panels/panel-registry.js"), {
+      window,document,clearInterval(){},setInterval(fn){poll=fn;return 1}
+    });
+    const registry = window.edexRendererPanels;
+    registry.setupDesktopClickThrough();
+    visible = true;
+    document.body.classList.add("is-ui-hold");
+    poll();
+    document.body.classList.remove("is-ui-hold");
+    assert.equal(registry.pointHitsHud(500,700),true,`${overlayClass} must remain a mouse target`);
+    poll();
+    assert.equal(modes.at(-1),false,`${overlayClass} must continue capturing input`);
+    cursor = {x:-10,y:700};
+    poll();
+    assert.equal(modes.at(-1),false,"a modal must retain capture while the cursor is on another display");
+    visible = false;
+    poll();
+    assert.equal(modes.at(-1),true,"click-through must return when the overlay closes");
+  }
+});
+
+test("a temporary desktop hold cannot release an active wizard's input hold", () => {
+  let expire;
+  let poll;
+  const modes = [];
+  const document = {
+    body: {classList: classes()},
+    visibilityState:"visible",
+    elementsFromPoint: () => [],
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    addEventListener() {}
+  };
+  const window = {
+    edex: {setMouseIgnore: mode => modes.push(mode), getCursorClientPoint: () => ({x:500,y:700})},
+    addEventListener() {}
+  };
+  const context = {
+    window,document,clearInterval(){},setInterval(fn){poll=fn;return 1},
+    clearTimeout(){},setTimeout(fn){expire=fn;return 1}
+  };
+  vm.runInNewContext(load("src/panels/panel-registry.js"), context);
+  const renderer = load("src/renderer.js");
+  const start = renderer.indexOf("let overlayHoldTimer = 0;");
+  const end = renderer.indexOf("\nfunction activateDesktopItem(", start);
+  assert.ok(start !== -1 && end > start);
+  vm.runInNewContext(renderer.slice(start, end), context);
+  window.edexRendererPanels.setupDesktopClickThrough();
+  context.holdOverlayHits(100);
+  poll();
+  assert.equal(modes.at(-1),false,"temporary hold must capture clicks");
+  document.body.classList.add("is-ui-hold");
+  expire();
+  assert.equal(document.body.classList.contains("is-ui-hold"),true,"wizard hold must survive the unrelated timeout");
+  poll();
+  assert.equal(modes.at(-1),false);
+  document.body.classList.remove("is-ui-hold");
+  poll();
+  assert.equal(modes.at(-1),true,"click-through must resume after all holds end");
+});
+
 test("tour explicitly holds mouse input, skip releases it, and highlighted panel remains readable", () => {
   let currentRoot;
   const modes = [];

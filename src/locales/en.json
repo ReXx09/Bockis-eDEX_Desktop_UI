@@ -182,7 +182,7 @@
   "installer.no": "No",
   "firstRun.title": "INITIAL SYSTEM CONFIGURATION",
   "firstRun.welcome": "Welcome to Bockis-eDEX",
-  "firstRun.welcomeText": "Your desktop combines hardware monitoring, configurable panels, multi-monitor layouts and a powerful Theme Studio. This guide helps you get started.",
+  "firstRun.welcomeText": "Your desktop combines hardware monitoring, configurable panels, multi-monitor layouts and a powerful Theme Studio. The desktop is temporarily unavailable during setup. Choose “Next” or “Skip setup”.",
   "firstRun.language": "Language",
   "firstRun.languageText": "Select your preferred interface language. You can change it later.",
   "firstRun.monitors": "Displays",

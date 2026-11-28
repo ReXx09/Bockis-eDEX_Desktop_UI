@@ -250,11 +250,12 @@ function bindDesktopIconClicks() {
 
 let overlayHoldTimer = 0;
 function holdOverlayHits(ms = 800) {
-  document.body.classList.add("is-ui-hold");
+  // A timed desktop click must not release a modal's mouse hold.
+  document.body.classList.add("is-ui-hold-temporary");
   window.edex?.setMouseIgnore?.(false);
   clearTimeout(overlayHoldTimer);
   overlayHoldTimer = setTimeout(() => {
-    document.body.classList.remove("is-ui-hold");
+    document.body.classList.remove("is-ui-hold-temporary");
   }, ms);
 }
 

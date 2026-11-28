@@ -183,7 +183,7 @@ window.edexI18n.register("de", {
   "installer.no": "Nein",
   "firstRun.title": "ERSTE SYSTEMEINRICHTUNG",
   "firstRun.welcome": "Willkommen bei Bockis-eDEX",
-  "firstRun.welcomeText": "Dein Desktop bietet Hardware-Überwachung, anpassbare Panels, Multi-Monitor-Layouts und das Theme Studio. Diese Einführung hilft dir beim Einstieg.",
+  "firstRun.welcomeText": "Dein Desktop bietet Hardware-Überwachung, anpassbare Panels, Multi-Monitor-Layouts und das Theme Studio. Während der Einrichtung ist der Desktop vorübergehend gesperrt. Wähle „Weiter“ oder „Einrichtung überspringen“.",
   "firstRun.language": "Sprache",
   "firstRun.languageText": "Wähle deine bevorzugte Sprache. Du kannst sie später ändern.",
   "firstRun.monitors": "Monitore",

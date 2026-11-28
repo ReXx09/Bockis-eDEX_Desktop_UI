@@ -411,10 +411,15 @@ function escapeHtml(text) {
 
 // Fullscreen tutorials must capture hits even outside their highlighted panel.
 // Otherwise the transparent Electron desktop drops clicks on Next/Skip to Windows.
-const HUD_HIT_SEL = ".hud-card, .path-card, .program-card, .desktop-card, .card-menu, .color-palette, #fab-bar, .modal_popup, .round-fab, .toast, .bockis-panel-tour";
+const HUD_HIT_SEL = ".hud-card, .path-card, .program-card, .desktop-card, .card-menu, .color-palette, #fab-bar, .modal_popup, .round-fab, .toast, .bockis-panel-tour, .bockis-first-run, .bockis-desktop-tour";
+
+function hasUiHold() {
+  return document.body.classList.contains("is-ui-hold")
+    || document.body.classList.contains("is-ui-hold-temporary");
+}
 
 function pointHitsHud(x, y) {
-  if (document.body.classList.contains("is-ui-hold")) return true;
+  if (hasUiHold()) return true;
   try {
     const stack = document.elementsFromPoint(x, y) || [];
     for (const el of stack) {
@@ -460,7 +465,7 @@ function setupDesktopClickThrough() {
     }
   };
   const applyAt = (x, y) => {
-    if (document.body.classList.contains("is-ui-hold")) {
+    if (hasUiHold()) {
       forceCapture();
       return;
     }
@@ -471,7 +476,7 @@ function setupDesktopClickThrough() {
       return;
     }
     const blocking = document.querySelector(
-      ".dragging, .is-file-dragging, .card-menu, .modal_popup, .drop-target, .color-palette, .bockis-panel-tour"
+      ".dragging, .is-file-dragging, .card-menu, .modal_popup, .drop-target, .color-palette, .bockis-panel-tour, .bockis-first-run, .bockis-desktop-tour"
     );
     const nextIgnore = !overHud && !blocking;
     if (nextIgnore === ignoring) return;
