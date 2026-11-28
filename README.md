@@ -34,7 +34,7 @@ Mehrmonitor-Ansicht.
 - **Mehrmonitor-Unterstützung**: Eigenes Fenster pro Monitor; der **Systemdesktop wird nur auf dem Hauptmonitor angezeigt**. Die UI-Skalierung kann über F10 bzw. Ctrl+Shift+S auf jedem Monitor separat eingestellt und gespeichert werden.
 - **Per-Monitor-Layout und Wallpaper**: Layouts, Raster und Wallpaper werden pro Display berücksichtigt; beim Beenden werden Windows-Desktop und Symbolsichtbarkeit wiederhergestellt.
 - **Container-System**: Verschieben, Skalieren, Sperren und Hintergrundfarbe ändern; neue Container lassen sich nacheinander hinzufügen und suchen automatisch freie Rasterzellen.
-- **Container hinzufügen**: Panels, Desktop-Container und Ordner-Container werden über den zentralen Dialog hinzugefügt, automatisch platziert und im aktuellen Monitor-Layout gespeichert.
+- **Container hinzufügen**: Der Dialog nutzt wie die Einstellungen eine durchsuchbare Seitennavigation mit einzeln aufklappbaren Kategorien. Panels, Desktop-Container und Ordner-Container werden automatisch platziert und im aktuellen Monitor-Layout gespeichert. DDJ-1000, Cockpit, CPU-Versorgung und Musikkassette befinden sich auf der Seite „Animierte Panels“.
 - **Panel-Setup**: Jedes Panel kann über das Zahnrad eigene Einstellungen, Hintergrundfarbe und Panel-Icon erhalten.
 - **Systemdesktop**: Filter, Tabs, Kontextmenü für „Inhalt aktualisieren“ und „Automatisch sortieren“, schnelle Aktualisierung nach externem Drag-and-drop.
 - **Pfad-Container**: Ordner als eigenständige Browserbereiche hinzufügen; neue Ordner werden nach Eingabe eines Namens erstellt.

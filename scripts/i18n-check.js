@@ -27,7 +27,7 @@ for (const language of langs) {
 // Validate explicitly keyed DOM references in the migrated screens.
 for (const file of ["src/renderer.js", "src/theme-studio.js"]) {
   const content = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
-  for (const [, key] of content.matchAll(/data-i18n="(settings\.[\w.]+|studio\.[\w.]+)"/g)) {
+  for (const [, key] of content.matchAll(/data-i18n(?:-(?:placeholder|aria-label|title))?="(settings\.[\w.]+|studio\.[\w.]+|addPicker\.[\w.]+)"/g)) {
     if (!Object.hasOwn(data.en, key)) { console.error(`[i18n] ${file}: unknown UI key ${key}`); errors++; }
   }
 }

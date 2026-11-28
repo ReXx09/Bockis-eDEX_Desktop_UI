@@ -3494,7 +3494,88 @@ async function addPanel(id) {
 
 }
 
-function openAddPicker() {
+function createNavigationAccordion(navigation) {
+  let expandedGroup = null;
+  const setExpandedGroup = (target) => {
+    expandedGroup = target;
+    navigation.querySelectorAll(".settings-navigation-group").forEach((group) => {
+      const expanded = group === target;
+      group.querySelector(".settings-category").setAttribute("aria-expanded", String(expanded));
+      group.querySelector(".settings-navigation-children").hidden = !expanded;
+    });
+  };
+  return {
+    get expandedGroup() { return expandedGroup; },
+    setExpandedGroup,
+    toggleGroup: (group) => setExpandedGroup(expandedGroup === group ? null : group)
+  };
+}
+
+function setupAddPickerNavigation(modal, initialPage) {
+  const navigation = modal.querySelector("[data-picker-navigation]");
+  const search = modal.querySelector("#add-picker-search");
+  const noResults = modal.querySelector("[data-picker-no-results]");
+  const breadcrumb = modal.querySelector("[data-picker-breadcrumb]");
+  const title = modal.querySelector("[data-picker-title]");
+  const viewBody = modal.querySelector(".settings-view-body");
+  const pages = new Map([...modal.querySelectorAll("[data-picker-page]")]
+    .map((page) => [page.dataset.pickerPage, page]));
+  const groups = [...navigation.querySelectorAll(".settings-navigation-group")];
+  const entries = [...navigation.querySelectorAll("[data-picker-nav]")].map((button) => {
+    const page = pages.get(button.dataset.pickerNav);
+    if (!page) throw new Error(`Missing add picker page: ${button.dataset.pickerNav}`);
+    return { button, page, group: button.closest(".settings-navigation-group") };
+  });
+  const accordion = createNavigationAccordion(navigation);
+  let activeEntry = null;
+  const activate = (entry) => {
+    activeEntry = entry;
+    accordion.setExpandedGroup(entry.group);
+    entries.forEach((item) => {
+      const active = item === entry;
+      item.button.classList.toggle("active", active);
+      item.button.setAttribute("aria-current", String(active));
+      item.page.hidden = !active;
+    });
+    const categoryLabel = entry.group.querySelector(".settings-category-label");
+    breadcrumb.textContent = categoryLabel.textContent;
+    breadcrumb.dataset.i18n = categoryLabel.dataset.i18n;
+    title.textContent = entry.button.textContent.trim();
+    title.dataset.i18n = entry.button.dataset.i18n;
+    viewBody.scrollTop = 0;
+  };
+  groups.forEach((group) => {
+    group.querySelector(".settings-category").addEventListener("click", () => accordion.toggleGroup(group));
+  });
+  entries.forEach((entry) => entry.button.addEventListener("click", () => activate(entry)));
+  search.addEventListener("input", () => {
+    const query = search.value.trim().toLocaleLowerCase();
+    const matches = [];
+    groups.forEach((group) => {
+      const categoryLabel = group.querySelector(".settings-category-label").textContent;
+      const groupEntries = entries.filter((entry) => entry.group === group);
+      groupEntries.forEach((entry) => {
+        const text = `${categoryLabel} ${entry.button.textContent} ${entry.page.textContent}`.toLocaleLowerCase();
+        entry.button.hidden = Boolean(query) && !text.includes(query);
+        if (!entry.button.hidden) matches.push(entry);
+      });
+      group.hidden = groupEntries.every((entry) => entry.button.hidden);
+    });
+    noResults.hidden = matches.length > 0;
+    if (query && activeEntry.button.hidden && matches.length) {
+      activate(matches[0]);
+    } else if (!query) {
+      accordion.setExpandedGroup(activeEntry.group);
+    } else if (!accordion.expandedGroup || accordion.expandedGroup.hidden) {
+      accordion.setExpandedGroup(activeEntry.button.hidden ? null : activeEntry.group);
+    }
+  });
+  const initialEntry = entries.find((entry) => entry.button.dataset.pickerNav === initialPage);
+  if (!initialEntry) throw new Error(`Unknown add picker page: ${initialPage}`);
+  activate(initialEntry);
+}
+
+function openAddPicker(focusPage = "regular") {
   document.getElementById("addPickerModal")?.remove();
   document.getElementById("addPicker")?.closest(".modal_popup")?.remove();
   keepAddPicker = true;
@@ -3506,6 +3587,12 @@ function openAddPicker() {
     if (id === "status" || id === "dock" || panelExistsOnDisplay(id)) return false;
     return true;
   });
+  const animatedPanelIds = ["ddj", "cockpit", "cpuRail", "cassette"];
+  const missingAnimated = animatedPanelIds.filter((id) => missing.includes(id));
+  const missingRegular = missing.filter((id) => !animatedPanelIds.includes(id));
+  const panelButtons = (ids) => ids.map((id) =>
+    `<button type="button" data-add-panel="${id}">${escapeHtml(PANEL_META[id].title)}</button>`
+  ).join("");
   const deskDisabled = !state.primary || state.desktopEnabled !== false;
   const dockOn = dockEnabled();
   const dockFrame = String(state.settings?.dockFrameStyle || "rounded");
@@ -3516,118 +3603,137 @@ function openAddPicker() {
     ?? (Number(state.settings?.dockHeight) || 72);
   const modal = document.createElement("div");
   modal.id = "addPickerModal";
-  modal.className = "modal_popup info central-settings-modal";
+  modal.className = "modal_popup info settings-modal add-picker-modal";
   modal.innerHTML = `
-    <h1>Container hinzufügen</h1>
-    <h2>Plugin-Schalter</h2>
-    <div class="action-row" style="align-items:center;gap:0.8rem;flex-wrap:wrap;">
-      ${`<label style="display:inline-flex;align-items:center;gap:0.45rem;cursor:pointer;">
-            <input type="checkbox" id="toggle-dock" ${dockOn ? "checked" : ""}>
-            <span data-dock-label>${dockPosition === "top" ? "Oberes Dock (am oberen Bildschirmrand)" : "Unteres Dock (am unteren Bildschirmrand)"}</span>
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:0.35rem;opacity:${dockOn ? 1 : 0.45};">
-            <span>Position</span>
-            <select id="dock-position" ${dockOn ? "" : "disabled"}>
-              <option value="bottom" ${dockPosition === "bottom" ? "selected" : ""}>Unten</option>
-              <option value="top" ${dockPosition === "top" ? "selected" : ""}>Oben</option>
-            </select>
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:0.35rem;opacity:${dockOn ? 1 : 0.45};">
-            <span>Rahmen</span>
-            <select id="dock-frame-style" ${dockOn ? "" : "disabled"}>
-              <option value="rounded" ${dockFrame === "rounded" ? "selected" : ""}>Abgerundet</option>
-              <option value="trapezoid" ${dockFrame === "trapezoid" ? "selected" : ""}>Trapez</option>
-              <option value="rect" ${dockFrame === "rect" ? "selected" : ""}>Rechteckig</option>
-            </select>
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:0.35rem;opacity:${dockOn ? 1 : 0.45};">
-            <span>Breite</span>
-            <input id="dock-width" type="number" min="200" max="2400" step="10" value="${dockW}" ${dockOn ? "" : "disabled"} style="width:5.5rem;">
-            <span>px</span>
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:0.35rem;opacity:${dockOn ? 1 : 0.45};">
-            <span>Höhe</span>
-            <input id="dock-height" type="number" min="40" max="160" step="2" value="${dockH}" ${dockOn ? "" : "disabled"} style="width:4.5rem;">
-            <span>px</span>
-          </label>`}
+    <h1 data-i18n="addPicker.title">Container hinzufügen</h1>
+    <div id="addPicker" class="settings-workspace">
+      <aside class="settings-sidebar">
+        <label class="settings-search">
+          <span class="sr-only" data-i18n="addPicker.search">Panels und Bereiche suchen …</span>
+          <input type="search" id="add-picker-search" placeholder="Panels und Bereiche suchen …"
+            aria-label="Panels und Bereiche suchen" data-i18n-placeholder="addPicker.search" data-i18n-aria-label="addPicker.search">
+        </label>
+        <nav class="settings-navigation" data-picker-navigation aria-label="Panel-Kategorien" data-i18n-aria-label="addPicker.navigation">
+          <section class="settings-navigation-group" data-picker-group="panels">
+            <button type="button" class="settings-category" aria-expanded="false" aria-controls="add-picker-nav-panels">
+              <span class="settings-category-icon" aria-hidden="true">▦</span>
+              <span class="settings-category-label" data-i18n="addPicker.category.panels">Plugin-Panels</span>
+              <span class="settings-category-caret" aria-hidden="true">›</span>
+            </button>
+            <div class="settings-navigation-children" id="add-picker-nav-panels" hidden>
+              <button type="button" class="settings-submenu" data-picker-nav="regular" data-i18n="addPicker.nav.regular" aria-controls="add-picker-page-regular" aria-current="false">Standard-Panels</button>
+              <button type="button" class="settings-submenu" data-picker-nav="animated" data-i18n="addPicker.animated" aria-controls="add-picker-page-animated" aria-current="false">Animierte Panels</button>
+            </div>
+          </section>
+          <section class="settings-navigation-group" data-picker-group="dock">
+            <button type="button" class="settings-category" aria-expanded="false" aria-controls="add-picker-nav-dock">
+              <span class="settings-category-icon" aria-hidden="true">▣</span>
+              <span class="settings-category-label" data-i18n="addPicker.category.dock">Dock &amp; Fenster</span>
+              <span class="settings-category-caret" aria-hidden="true">›</span>
+            </button>
+            <div class="settings-navigation-children" id="add-picker-nav-dock" hidden>
+              <button type="button" class="settings-submenu" data-picker-nav="dock" data-i18n="addPicker.nav.dock" aria-controls="add-picker-page-dock" aria-current="false">Dock-Einstellungen</button>
+              <button type="button" class="settings-submenu" data-picker-nav="embed" data-i18n="addPicker.nav.embed" aria-controls="add-picker-page-embed" aria-current="false">Fenstereinbettung</button>
+            </div>
+          </section>
+          <section class="settings-navigation-group" data-picker-group="other">
+            <button type="button" class="settings-category" aria-expanded="false" aria-controls="add-picker-nav-other">
+              <span class="settings-category-icon" aria-hidden="true">◉</span>
+              <span class="settings-category-label" data-i18n="addPicker.category.other">Sonstige</span>
+              <span class="settings-category-caret" aria-hidden="true">›</span>
+            </button>
+            <div class="settings-navigation-children" id="add-picker-nav-other" hidden>
+              <button type="button" class="settings-submenu" data-picker-nav="containers" data-i18n="addPicker.nav.containers" aria-controls="add-picker-page-containers" aria-current="false">Desktop &amp; Ordner</button>
+            </div>
+          </section>
+        </nav>
+        <p class="settings-view-help" data-picker-no-results data-i18n="addPicker.noResults" hidden>Keine passenden Bereiche gefunden.</p>
+      </aside>
+      <main class="settings-main">
+        <header class="settings-view-header">
+          <div class="settings-breadcrumb"><span data-i18n="addPicker.title">Container hinzufügen</span> / <span data-picker-breadcrumb></span></div>
+          <h2 class="settings-view-title" data-picker-title></h2>
+        </header>
+        <div class="settings-view-body">
+          <section class="settings-view-panel" id="add-picker-page-regular" data-picker-page="regular">
+            ${state.primary ? "" : '<p class="settings-view-help" data-i18n="addPicker.secondary">Panels für diesen Bildschirm auswählen.</p>'}
+            <div class="action-row">
+              ${missingRegular.length ? panelButtons(missingRegular) : (missing.length
+                ? '<span data-i18n="addPicker.standardEmpty">Alle Standard-Panels wurden bereits hinzugefügt.</span>'
+                : '<span data-i18n="addPicker.allEmpty">Alle Plugin-Panels wurden bereits hinzugefügt</span>')}
+            </div>
+          </section>
+          <section class="settings-view-panel" id="add-picker-page-animated" data-picker-page="animated" hidden>
+            ${state.primary ? "" : '<p class="settings-view-help" data-i18n="addPicker.secondary">Panels für diesen Bildschirm auswählen.</p>'}
+            <div class="action-row">
+              ${missingAnimated.length
+                ? panelButtons(missingAnimated)
+                : '<span data-i18n="addPicker.animatedEmpty">Alle animierten Panels wurden bereits hinzugefügt.</span>'}
+            </div>
+          </section>
+          <section class="settings-view-panel" id="add-picker-page-dock" data-picker-page="dock" hidden>
+            <div class="action-row" style="align-items:center;gap:0.8rem;flex-wrap:wrap;">
+              <label style="display:inline-flex;align-items:center;gap:0.45rem;cursor:pointer;">
+                <input type="checkbox" id="toggle-dock" ${dockOn ? "checked" : ""}>
+                <span data-dock-label>${dockPosition === "top" ? "Oberes Dock (am oberen Bildschirmrand)" : "Unteres Dock (am unteren Bildschirmrand)"}</span>
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:0.35rem;opacity:${dockOn ? 1 : 0.45};">
+                <span>Position</span>
+                <select id="dock-position" ${dockOn ? "" : "disabled"}>
+                  <option value="bottom" ${dockPosition === "bottom" ? "selected" : ""}>Unten</option>
+                  <option value="top" ${dockPosition === "top" ? "selected" : ""}>Oben</option>
+                </select>
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:0.35rem;opacity:${dockOn ? 1 : 0.45};">
+                <span>Rahmen</span>
+                <select id="dock-frame-style" ${dockOn ? "" : "disabled"}>
+                  <option value="rounded" ${dockFrame === "rounded" ? "selected" : ""}>Abgerundet</option>
+                  <option value="trapezoid" ${dockFrame === "trapezoid" ? "selected" : ""}>Trapez</option>
+                  <option value="rect" ${dockFrame === "rect" ? "selected" : ""}>Rechteckig</option>
+                </select>
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:0.35rem;opacity:${dockOn ? 1 : 0.45};">
+                <span>Breite</span>
+                <input id="dock-width" type="number" min="200" max="2400" step="10" value="${dockW}" ${dockOn ? "" : "disabled"} style="width:5.5rem;">
+                <span>px</span>
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:0.35rem;opacity:${dockOn ? 1 : 0.45};">
+                <span>Höhe</span>
+                <input id="dock-height" type="number" min="40" max="160" step="2" value="${dockH}" ${dockOn ? "" : "disabled"} style="width:4.5rem;">
+                <span>px</span>
+              </label>
+            </div>
+          </section>
+          <section class="settings-view-panel" id="add-picker-page-embed" data-picker-page="embed" hidden>
+            <div class="action-row" style="align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <button type="button" id="embed-refresh">Fenster laden</button>
+              <select id="embed-window" aria-label="Fenster auswählen" style="min-width:min(16rem, 100%);max-width:100%;">
+                <option value="">Noch keine Fenster geladen</option>
+              </select>
+              <button type="button" id="embed-attach">Andocken</button>
+              <button type="button" id="embed-release">Freigeben</button>
+            </div>
+          </section>
+          <section class="settings-view-panel" id="add-picker-page-containers" data-picker-page="containers" hidden>
+            <div class="action-row">
+              ${state.primary
+                ? `<button type="button" id="add-desktop" ${deskDisabled ? "disabled" : ""}>Desktop-Container</button>`
+                : `<span style="opacity:.6">Systemdesktop nur auf dem Hauptbildschirm</span>`}
+              <button type="button" id="add-path">Ordner-Panel</button>
+            </div>
+          </section>
+        </div>
+      </main>
     </div>
-    <h2>Windows-Fenstereinbettung</h2>
-    <div class="action-row" style="align-items:center;gap:0.5rem;flex-wrap:wrap;">
-      <button type="button" id="embed-refresh">Fenster laden</button>
-      <select id="embed-window" aria-label="Fenster auswählen" style="min-width:16rem;max-width:100%;">
-        <option value="">Noch keine Fenster geladen</option>
-      </select>
-      <button type="button" id="embed-attach">Andocken</button>
-      <button type="button" id="embed-release">Freigeben</button>
-    </div>
-    <h2>Plugin-Panels${state.primary ? "" : " (für diesen Bildschirm auswählbar)"}</h2>
-    <div class="action-row" id="addPicker">
-      ${missing.length
-        ? missing.map((id) =>
-          `<button type="button" data-add-panel="${id}">${escapeHtml(PANEL_META[id].title)}</button>`
-        ).join("")
-        : "<span style='opacity:.6'>Alle Plugin-Panels wurden bereits hinzugefügt</span>"}
-    </div>
-    <h2>Sonstige</h2>
-    <div class="action-row">
-      ${state.primary
-        ? `<button type="button" id="add-desktop" ${deskDisabled ? "disabled" : ""}>Desktop-Container</button>`
-        : `<span style="opacity:.6">Systemdesktop nur auf dem Hauptbildschirm</span>`}
-      <button type="button" id="add-path">Ordner-Panel</button>
-    </div>
-    <p style="opacity:.55;margin:1vh 0 0;font-size:0.85em;">Du kannst mehrere Elemente hinzufügen und danach schließen.</p>
-    <div style="margin-top:1.2vh;display:flex;justify-content:flex-end;">
-      <button type="button" id="add-cancel">Schließen</button>
+    <div class="settings-actions-footer">
+      <span class="settings-save-status" data-i18n="addPicker.footer">Du kannst mehrere Elemente hinzufügen und danach schließen.</span>
+      <button type="button" id="add-cancel" data-i18n="settings.close">Schließen</button>
     </div>
   `;
-
-  const wrapSettingsSection = (title, table, open = false) => {
-    const details = document.createElement("details");
-    details.className = "settings-section";
-    details.open = open;
-    const summary = document.createElement("summary");
-    summary.textContent = title;
-    details.append(summary, table);
-    return details;
-  };
-  const languageHeading = modal.querySelector("h2");
-  const languageTable = languageHeading?.nextElementSibling;
-  if (languageHeading && languageTable?.tagName === "TABLE") {
-    languageHeading.replaceWith(wrapSettingsSection(languageHeading.textContent, languageTable, true));
-  }
-  const appearanceHeading = modal.querySelector("h2");
-  const editor = modal.querySelector("#settingsEditor");
-  if (appearanceHeading && editor) {
-    const rows = [...editor.querySelectorAll("tbody > tr")];
-    const header = rows.shift();
-    const rowContains = (row, id) => Boolean(row.querySelector(`#${id}`));
-    const windowsStart = rows.findIndex((row) => row.id === "set-windows-sync-row");
-    const displayEnd = rows.findIndex((row) => rowContains(row, "set-grid"));
-    const clockEnd = rows.findIndex((row) => rowContains(row, "set-search-font"));
-    const cuts = [
-      ["Anzeige & Theme", 0, windowsStart < 0 ? displayEnd : windowsStart, true],
-      ["Windows-Integration", windowsStart < 0 ? displayEnd : windowsStart, displayEnd < 0 ? rows.length : displayEnd, false],
-      ["Uhr", displayEnd < 0 ? rows.length : displayEnd, clockEnd < 0 ? rows.length : clockEnd, false],
-      ["Interface & Code-Hintergrund", clockEnd < 0 ? rows.length : clockEnd, rows.length, false]
-    ];
-    const fragment = document.createDocumentFragment();
-    for (const [title, start, end, open] of cuts) {
-      const table = editor.cloneNode(false);
-      table.removeAttribute("id");
-      table.classList.add("settings-section-table");
-      const body = document.createElement("tbody");
-      if (header) body.appendChild(header.cloneNode(true));
-      rows.slice(start, end).forEach((row) => body.appendChild(row));
-      table.appendChild(body);
-      if (start === 0) table.id = "settingsEditor";
-      fragment.appendChild(wrapSettingsSection(title, table, open));
-    }
-    appearanceHeading.replaceWith(fragment);
-    editor.remove();
-  }
   document.body.appendChild(modal);
   window.edexI18n?.translatePage?.(modal);
-  placeCentered(modal, { width: Math.min(520, window.innerWidth * 0.45), topRatio: 0.18 });
+  setupAddPickerNavigation(modal, focusPage);
+  placeCentered(modal, { width: Math.min(1120, window.innerWidth * 0.9) });
   modal.querySelector("#add-cancel").onclick = () => {
     closeAddPicker();
   };
@@ -3714,8 +3820,13 @@ function openAddPicker() {
   modal.querySelector("#add-path").onclick = async () => {
     // Folder dialog steals focus; reopen picker after pick completes.
     modal.style.visibility = "hidden";
-    await addPathCard();
-    if (keepAddPicker) openAddPicker();
+    try {
+      await addPathCard();
+    } catch (error) {
+      toast(error?.message || window.edexI18n?.t?.("addPicker.folderError") || "Ordner-Panel konnte nicht hinzugefügt werden");
+    } finally {
+      if (keepAddPicker) openAddPicker("containers");
+    }
   };
 }
 
@@ -6699,15 +6810,7 @@ function openSettings(focusPanel = "") {
     const navigation = document.createElement("nav");
     navigation.className = "settings-navigation";
     navigation.setAttribute("aria-label", "Einstellungskategorien");
-    let expandedGroup = null;
-    const setExpandedGroup = (target) => {
-      expandedGroup = target;
-      navigation.querySelectorAll(".settings-navigation-group").forEach((group) => {
-        const expanded = group === target;
-        group.querySelector(".settings-category").setAttribute("aria-expanded", String(expanded));
-        group.querySelector(".settings-navigation-children").hidden = !expanded;
-      });
-    };
+    const accordion = createNavigationAccordion(navigation);
     navigationTree.forEach((category) => {
       const group = document.createElement("section");
       group.className = "settings-navigation-group";
@@ -6747,7 +6850,7 @@ function openSettings(focusPanel = "") {
       group.append(categoryButton, children);
       navigation.append(group);
       categoryButton.addEventListener("click", () => {
-        setExpandedGroup(expandedGroup === group ? null : group);
+        accordion.toggleGroup(group);
         // Opening a group only changes navigation visibility; it must not silently
         // switch the selected settings page or alter a user's pending edits.
       });
@@ -6781,7 +6884,7 @@ function openSettings(focusPanel = "") {
         search.value = "";
         filterSettingsNavigation();
       }
-      setExpandedGroup(entry.group);
+      accordion.setExpandedGroup(entry.group);
       menuEntries.forEach(({ button }) => {
         const active = button === entry.button;
         button.classList.toggle("active", active);
@@ -6896,10 +6999,10 @@ function openSettings(focusPanel = "") {
       if (query && active?.hidden && matches.length) {
         activateSettingsSubmenu(matches[0]);
       } else if (!query) {
-        setExpandedGroup(menuEntries.get(active?.dataset.submenu)?.group || null);
-      } else if (!expandedGroup || expandedGroup.hidden) {
+        accordion.setExpandedGroup(menuEntries.get(active?.dataset.submenu)?.group || null);
+      } else if (!accordion.expandedGroup || accordion.expandedGroup.hidden) {
         const activeGroup = active && !active.hidden ? menuEntries.get(active.dataset.submenu)?.group : null;
-        setExpandedGroup(activeGroup || null);
+        accordion.setExpandedGroup(activeGroup || null);
       }
     }
     search.addEventListener("input", filterSettingsNavigation);

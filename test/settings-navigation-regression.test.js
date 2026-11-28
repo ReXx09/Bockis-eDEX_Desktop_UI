@@ -209,8 +209,10 @@ function openSettingsFixture(saveSettings) {
   };
   const start = renderer.indexOf('function openSettings(focusPanel = "") {');
   const end = renderer.indexOf('\nfunction rebuildWorkspace()', start);
-  assert.ok(start !== -1 && end > start);
-  vm.runInNewContext(renderer.slice(start, end), context);
+  const helperStart = renderer.indexOf('function createNavigationAccordion(');
+  const helperEnd = renderer.indexOf('\nfunction setupAddPickerNavigation(', helperStart);
+  assert.ok(start !== -1 && end > start && helperStart !== -1 && helperEnd > helperStart);
+  vm.runInNewContext(`${renderer.slice(helperStart, helperEnd)}\n${renderer.slice(start, end)}`, context);
   return { context, controls, created, closed, messages, errors };
 }
 

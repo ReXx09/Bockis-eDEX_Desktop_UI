@@ -3589,6 +3589,47 @@ div.modal_popup input[type="color"],
     padding: 1rem 1.15rem 0.7rem !important;
 }
 
+.modal_popup.settings-modal.add-picker-modal {
+    left: 50% !important;
+    width: min(1120px, 90vw) !important;
+    height: 80vh !important;
+    transform: translateX(-50%) !important;
+}
+
+.add-picker-modal .settings-category,
+.add-picker-modal .settings-submenu {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+
+.add-picker-modal .settings-category {
+    display: grid;
+}
+
+.add-picker-modal .settings-submenu {
+    justify-content: flex-start;
+}
+
+.add-picker-modal .settings-category:focus-visible,
+.add-picker-modal .settings-submenu:focus-visible {
+    outline: 2px solid rgb(var(--color_r), var(--color_g), var(--color_b));
+    outline-offset: -2px;
+}
+
+.add-picker-modal .settings-view-body .action-row button {
+    min-width: min(10rem, 100%);
+    height: auto;
+    white-space: normal;
+}
+
+.add-picker-modal .settings-search input,
+.add-picker-modal .settings-view-body select,
+.add-picker-modal .settings-view-body input[type="number"],
+.add-picker-modal .settings-actions-footer button {
+    min-height: max(2.6rem, 1.8em);
+}
+
 .settings-modal > h1 {
     flex: 0 0 auto;
     margin: 0 !important;
@@ -3866,6 +3907,10 @@ div.modal_popup input[type="color"],
         padding: 0.65rem !important;
     }
 
+    .modal_popup.settings-modal.add-picker-modal {
+        height: calc(100vh - 2rem) !important;
+    }
+
     .settings-workspace {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: minmax(8rem, auto) minmax(0, 1fr);
@@ -3875,6 +3920,15 @@ div.modal_popup input[type="color"],
         max-height: 14rem;
         border-right: 0;
         border-bottom: 1px solid rgba(var(--color_r), var(--color_g), var(--color_b), 0.28);
+    }
+
+    .add-picker-modal .settings-sidebar {
+        max-height: 36vh;
+    }
+
+    .add-picker-modal .settings-actions-footer .settings-save-status {
+        flex-basis: 100%;
+        min-width: 0;
     }
 
     .settings-actions-footer {

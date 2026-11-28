@@ -174,3 +174,271 @@ test("Preserve active interaction locks while applying a theme", () => {
   assert.equal(classes.has("is-file-dragging"), true);
   assert.equal(classes.has("desktop-shell"), true);
 });
+
+function openAddPickerFixture({
+  layout = {}, cards = [], primary = true, focusPage, addPathCard = async () => {}
+} = {}) {
+  const renderer = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
+  const metaStart = renderer.indexOf("const PANEL_META = {");
+  const metaEnd = renderer.indexOf("\n};", metaStart);
+  const pickerStart = renderer.indexOf("function openAddPicker(");
+  const pickerEnd = renderer.indexOf("\nfunction stopPluginRuntimes()", pickerStart);
+  assert.ok(metaStart !== -1 && metaEnd > metaStart && pickerStart !== -1 && pickerEnd > pickerStart);
+
+  const added = [];
+  const openedPages = [];
+  const messages = [];
+  const controls = new Map([["#add-cancel", {}], ["#add-path", {}]]);
+  const modal = {
+    style: {},
+    querySelector: (selector) => controls.get(selector) || null,
+    querySelectorAll: (selector) => selector === "[data-add-panel]" ? modal.panelButtons : []
+  };
+  Object.defineProperty(modal, "innerHTML", {
+    get() { return this.html; },
+    set(html) {
+      this.html = html;
+      this.panelButtons = [...html.matchAll(/<button\b[^>]*data-add-panel="([^"]+)"/g)]
+        .map((match) => ({ dataset: { addPanel: match[1] }, disabled: false }));
+    }
+  });
+  const context = {
+    state: { layout, primary, desktopEnabled: false, settings: {} },
+    window: { innerWidth: 1400 },
+    document: {
+      getElementById: (id) => cards.includes(id) ? {} : null,
+      createElement: () => modal,
+      body: { appendChild() {} }
+    },
+    dockEnabled: () => true,
+    escapeHtml: (value) => String(value),
+    placeCentered() {},
+    addPanel: async (id) => { added.push(id); },
+    addPathCard,
+    toast: (message) => { messages.push(message); },
+    setupAddPickerNavigation: (_modal, page) => { openedPages.push(page); },
+    keepAddPicker: false
+  };
+  const metaSource = renderer.slice(metaStart, metaEnd + "\n};".length);
+  vm.runInNewContext(`${metaSource}\n${renderer.slice(pickerStart, pickerEnd)}\nthis.panelMeta = PANEL_META;`, context);
+  context.openAddPicker(focusPage);
+  return { modal, added, controls, openedPages, messages, context, panelMeta: context.panelMeta };
+}
+
+function animatedPanelMarkup(html) {
+  const match = html.match(/<section\b[^>]*data-picker-page="animated"[^>]*>[\s\S]*?<\/section>/);
+  assert.ok(match, "the animated panel page should be present");
+  return match[0];
+}
+
+function panelIds(html) {
+  return [...html.matchAll(/data-add-panel="([^"]+)"/g)].map((match) => match[1]);
+}
+
+test("The add picker groups animated panels without duplicating or changing panel actions", async () => {
+  const { modal, added, panelMeta } = openAddPickerFixture();
+  const animated = animatedPanelMarkup(modal.innerHTML);
+  assert.match(modal.innerHTML, /class="settings-sidebar"/);
+  assert.match(modal.innerHTML, /class="settings-navigation"/);
+  assert.match(modal.innerHTML, /data-picker-nav="animated"/);
+  assert.deepEqual(panelIds(animated), ["ddj", "cockpit", "cpuRail", "cassette"]);
+  const regular = panelIds(modal.innerHTML.replace(animated, ""));
+  assert.ok(regular.includes("coderain"));
+  assert.ok(regular.includes("weather"));
+  assert.ok(regular.includes("calculator"));
+  assert.deepEqual([...regular, ...panelIds(animated)].sort(),
+    Object.keys(panelMeta).filter((id) => id !== "dock" && id !== "status").sort());
+
+  for (const id of ["ddj", "weather"]) {
+    const button = modal.panelButtons.find((entry) => entry.dataset.addPanel === id);
+    await button.onclick();
+    assert.equal(button.disabled, true);
+  }
+  assert.deepEqual(added, ["ddj", "weather"]);
+});
+
+test("The add picker filters existing panels on secondary monitors", () => {
+  const { modal } = openAddPickerFixture({
+    layout: { ddj: {}, weather: {} },
+    cards: ["card_cockpit"],
+    primary: false
+  });
+  const animated = animatedPanelMarkup(modal.innerHTML);
+  assert.deepEqual(panelIds(animated), ["cpuRail", "cassette"]);
+  assert.ok(!panelIds(modal.innerHTML).includes("weather"));
+  assert.match(modal.innerHTML, /id="add-path"/);
+  assert.doesNotMatch(modal.innerHTML, /id="add-desktop"/);
+});
+
+test("The animated page handles empty groups and the all-added state", () => {
+  const animatedIds = ["ddj", "cockpit", "cpuRail", "cassette"];
+  const layout = Object.fromEntries(animatedIds.map((id) => [id, {}]));
+  const { modal, panelMeta } = openAddPickerFixture({ layout });
+  const animated = animatedPanelMarkup(modal.innerHTML);
+  assert.deepEqual(panelIds(animated), []);
+  assert.match(animated, /data-i18n="addPicker\.animatedEmpty"/);
+  assert.ok(panelIds(modal.innerHTML).includes("weather"));
+
+  const regularPanels = Object.fromEntries(Object.keys(panelMeta)
+    .filter((id) => !animatedIds.includes(id)).map((id) => [id, {}]));
+  const animatedOnly = openAddPickerFixture({ layout: regularPanels }).modal.innerHTML;
+  assert.deepEqual(panelIds(animatedOnly), animatedIds);
+  assert.doesNotMatch(animatedOnly, /Alle Plugin-Panels wurden bereits hinzugefügt/);
+  assert.match(animatedOnly, /data-i18n="addPicker\.standardEmpty"/);
+
+  const allPanels = Object.fromEntries(Object.keys(panelMeta).map((id) => [id, {}]));
+  const full = openAddPickerFixture({ layout: allPanels }).modal.innerHTML;
+  assert.deepEqual(panelIds(full), []);
+  assert.match(full, /Alle Plugin-Panels wurden bereits hinzugefügt/);
+  assert.match(animatedPanelMarkup(full), /data-i18n="addPicker\.animatedEmpty"/);
+});
+
+function addPickerNavigationFixture(initialPage = "regular") {
+  const renderer = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
+  const start = renderer.indexOf("function createNavigationAccordion(");
+  const end = renderer.indexOf("\nfunction openAddPicker(", start);
+  assert.ok(start !== -1 && end > start);
+  function node(text = "", dataset = {}) {
+    const listeners = {};
+    const attributes = {};
+    const classes = new Set();
+    return {
+      textContent: text, dataset, hidden: false,
+      classList: { toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name) },
+      setAttribute: (name, value) => { attributes[name] = String(value); },
+      getAttribute: (name) => attributes[name] ?? null,
+      addEventListener: (type, handler) => { listeners[type] = handler; },
+      dispatch: (type) => listeners[type]?.()
+    };
+  }
+  const pages = [
+    node("Code-Hintergrund Wetter Rechner", { pickerPage: "regular" }),
+    node("DDJ-1000 Cockpit CPU-Versorgung Musikkassette", { pickerPage: "animated" }),
+    node("Dock Position Rahmen", { pickerPage: "dock" }),
+    node("Fenster laden Andocken Freigeben", { pickerPage: "embed" }),
+    node("Desktop Ordner", { pickerPage: "containers" })
+  ];
+  const definitions = [
+    ["panels", "Plugin-Panels", ["regular", "animated"]],
+    ["dock", "Dock & Fenster", ["dock", "embed"]],
+    ["other", "Sonstige", ["containers"]]
+  ];
+  const buttons = [];
+  const groups = definitions.map(([id, label, pageIds]) => {
+    const group = node("", { pickerGroup: id });
+    const category = node(label);
+    const categoryLabel = node(label, { i18n: `addPicker.category.${id}` });
+    const children = node();
+    group.querySelector = (selector) => ({
+      ".settings-category": category,
+      ".settings-category-label": categoryLabel,
+      ".settings-navigation-children": children
+    })[selector] || null;
+    for (const pageId of pageIds) {
+      const button = node(pageId, { pickerNav: pageId, i18n: `addPicker.nav.${pageId}` });
+      button.closest = () => group;
+      buttons.push(button);
+    }
+    return group;
+  });
+  const navigation = {
+    querySelectorAll: (selector) => selector === ".settings-navigation-group" ? groups : buttons
+  };
+  const search = node();
+  search.value = "";
+  const noResults = node();
+  const breadcrumb = node();
+  const title = node();
+  const viewBody = node();
+  const modal = {
+    querySelector: (selector) => ({
+      "[data-picker-navigation]": navigation,
+      "#add-picker-search": search,
+      "[data-picker-no-results]": noResults,
+      "[data-picker-breadcrumb]": breadcrumb,
+      "[data-picker-title]": title,
+      ".settings-view-body": viewBody
+    })[selector] || null,
+    querySelectorAll: () => pages
+  };
+  const context = {};
+  vm.runInNewContext(renderer.slice(start, end), context);
+  context.setupAddPickerNavigation(modal, initialPage);
+  const button = (id) => buttons.find((entry) => entry.dataset.pickerNav === id);
+  const group = (id) => groups.find((entry) => entry.dataset.pickerGroup === id);
+  const assertExpanded = (expected) => {
+    assert.deepEqual(groups.filter((entry) =>
+      entry.querySelector(".settings-category").getAttribute("aria-expanded") === "true"
+    ).map((entry) => entry.dataset.pickerGroup), expected);
+    groups.forEach((entry) => {
+      assert.equal(entry.querySelector(".settings-navigation-children").hidden,
+        entry.querySelector(".settings-category").getAttribute("aria-expanded") !== "true");
+    });
+  };
+  return { pages, buttons, search, noResults, title, button, group, assertExpanded };
+}
+
+test("The add picker uses a single-open navigation without changing the selected page on category clicks", () => {
+  const { pages, title, button, group, assertExpanded } = addPickerNavigationFixture();
+  const category = (id) => group(id).querySelector(".settings-category");
+  assertExpanded(["panels"]);
+  assert.equal(title.textContent, "regular");
+  category("dock").dispatch("click");
+  assertExpanded(["dock"]);
+  assert.equal(title.textContent, "regular");
+  assert.equal(pages.find((page) => page.dataset.pickerPage === "regular").hidden, false);
+  button("dock").dispatch("click");
+  assert.equal(title.textContent, "dock");
+  assert.equal(button("dock").getAttribute("aria-current"), "true");
+  assert.equal(pages.find((page) => page.dataset.pickerPage === "regular").hidden, true);
+  category("dock").dispatch("click");
+  assertExpanded([]);
+});
+
+test("The add picker search finds panel content and restores the selected category", () => {
+  const { search, noResults, title, group, assertExpanded } = addPickerNavigationFixture();
+  const input = (value) => { search.value = value; search.dispatch("input"); };
+  input("Musikkassette");
+  assertExpanded(["panels"]);
+  assert.equal(title.textContent, "animated");
+  assert.equal(group("dock").hidden, true);
+  input("no matching item");
+  assertExpanded([]);
+  assert.equal(noResults.hidden, false);
+  input("");
+  assertExpanded(["panels"]);
+  assert.equal(noResults.hidden, true);
+  assert.equal(title.textContent, "animated");
+  input("Fenster laden");
+  assertExpanded(["dock"]);
+  assert.equal(title.textContent, "embed");
+});
+
+test("The add picker can reopen directly on the container page", () => {
+  const { title, assertExpanded } = addPickerNavigationFixture("containers");
+  assertExpanded(["other"]);
+  assert.equal(title.textContent, "containers");
+  assert.deepEqual(openAddPickerFixture({ focusPage: "containers" }).openedPages, ["containers"]);
+});
+
+test("The folder chooser reopens the container page and reports failures", async () => {
+  const success = openAddPickerFixture();
+  await success.controls.get("#add-path").onclick();
+  assert.deepEqual(success.openedPages, ["regular", "containers"]);
+
+  const failure = openAddPickerFixture({ addPathCard: async () => { throw new Error("Folder unavailable"); } });
+  await failure.controls.get("#add-path").onclick();
+  assert.deepEqual(failure.messages, ["Folder unavailable"]);
+  assert.deepEqual(failure.openedPages, ["regular", "containers"]);
+});
+
+test("Closing the picker while the folder chooser is open prevents reopening", async () => {
+  let resolveChooser;
+  const chooser = new Promise((resolve) => { resolveChooser = resolve; });
+  const fixture = openAddPickerFixture({ addPathCard: () => chooser });
+  const pending = fixture.controls.get("#add-path").onclick();
+  fixture.context.keepAddPicker = false;
+  resolveChooser();
+  await pending;
+  assert.deepEqual(fixture.openedPages, ["regular"]);
+});
