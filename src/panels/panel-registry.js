@@ -501,6 +501,12 @@ function setupDesktopClickThrough() {
   document.addEventListener("pointerdown", (event) => {
     applyAt(event.clientX, event.clientY);
   }, true);
+  window.addEventListener("edex:file-drag-ended", () => {
+    // The main process restores click-through at drag end; resync its state with the hit-test.
+    ignoring = true;
+    const pt = window.edex.getCursorClientPoint?.();
+    if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) applyAt(pt.x, pt.y);
+  });
   window.addEventListener("dragover", (event) => {
     if (![...event.dataTransfer.types].includes("Files")) return;
     if (pointHitsHud(event.clientX, event.clientY)) forceCapture();

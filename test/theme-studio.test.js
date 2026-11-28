@@ -628,7 +628,9 @@ test("Theme IPC persists edits and broadcasts list changes for save, import, res
   assert.ok(lastList().includes("imported_theme"));
 
   const backup = store.createProfileBackup("restored_theme", store.load("blade-rexx"), { wallpaper: "grid" });
-  await handlers.get("theme-studio-restore-backup")({}, backup.id);
+  store.recordActivityWarning = () => "Activity history unavailable";
+  const restored = await handlers.get("theme-studio-restore-backup")({}, backup.id);
+  assert.equal(restored.warning, "Activity history unavailable");
   assert.ok(lastList().includes("restored_theme"));
   assert.equal(context.settings.theme, "restored_theme");
   handlers.get("theme-studio-delete")({}, "blade-rexx");
@@ -636,6 +638,44 @@ test("Theme IPC persists edits and broadcasts list changes for save, import, res
   handlers.get("theme-studio-delete")({}, "restored_theme");
   assert.equal(context.settings.theme, "tron");
   assert.ok(!lastList().includes("restored_theme"));
+});
+
+test("Windows theme import adopts system text and button colors into the eDEX draft", async () => {
+  const imported = {
+    sourceName:"custom.theme",
+    displayName:"Custom",
+    colors:{
+      accent:"#123456",
+      foreground:"#f0f5fa",
+      buttonText:"#102030",
+      entries:{buttontext:"#102030"}
+    }
+  };
+  const handlers = new Map();
+  const context = {
+    ipcMain:{handle:(name, handler)=>handlers.set(name,handler)},
+    requireTrustedWindow:()=>({}),
+    themeStudioStore:{recordActivity(){}},
+    dialog:{showOpenDialog:async()=>({canceled:false,filePaths:["custom.theme"]})},
+    parseWindowsThemeFile:()=>imported,
+    loadTheme:()=>({colors:{r:1,g:2,b:3,buttonText:"#abcdef"},terminal:{foreground:"#111111"}}),
+    resolveThemeName:(name)=>name,
+    settings:{theme:"tron"},
+    path
+  };
+  const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
+  const start = source.indexOf('ipcMain.handle("theme-studio-import-windows-theme",');
+  const end = source.indexOf("\nipcMain.handle(", start + 1);
+  assert.ok(start !== -1 && end > start);
+  vm.runInNewContext(source.slice(start,end),context);
+
+  const result = await handlers.get("theme-studio-import-windows-theme")({});
+
+  assert.equal(result.theme.colors.text,"#f0f5fa");
+  assert.equal(result.theme.colors.heading,"#f0f5fa");
+  assert.equal(result.theme.colors.secondaryText,"#f0f5fa");
+  assert.equal(result.theme.colors.buttonText,"#102030");
+  assert.equal(result.theme.terminal.foreground,"#f0f5fa");
 });
 
 test("Theme list notifications reach display windows, the standalone studio and the preload bridge", () => {
@@ -781,9 +821,15 @@ test("Independent eDEX UI text color is normalized and persisted", (t) => {
 test("Theme Studio text color input and runtime CSS variables are independent", () => {
   const studio = fs.readFileSync(path.join(__dirname, "..", "src", "theme-studio.js"), "utf8");
   const layout = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "desktop-layout.js"), "utf8");
+  const studioCss = fs.readFileSync(path.join(__dirname, "..", "src", "theme-studio.css"), "utf8");
+  const weatherCss = fs.readFileSync(path.join(__dirname, "..", "assets", "css", "mod_weather.css"), "utf8");
   assert.match(studio, /Haupttext/);
   for (const role of ["Überschriften", "Sekundärer Text", "Button-Beschriftung"]) assert.ok(studio.includes(role));
   assert.match(studio, /--studio-text/);
+  assert.match(studioCss, /button:not\(\.studio-primary\).*var\(--studio-button-text/);
+  assert.match(weatherCss, /var\(--color_button_text/);
+  assert.match(weatherCss, /var\(--color_secondary_text/);
+  assert.match(weatherCss, /var\(--color_heading_text/);
   assert.match(layout, /--color_text_r/);
   assert.match(layout, /--color_text_g/);
   assert.match(layout, /--color_text_b/);
@@ -802,4 +848,26 @@ test("Role-specific text colors are backward-compatible and independent", () => 
   assert.equal(theme.colors.secondaryText, "#445566");
   assert.equal(theme.colors.buttonText, "#778899");
   assert.equal(normalizeTheme({ colors: { r: 20, g: 40, b: 60, heading: "not-a-color" } }).colors.heading, "#14283c");
+});
+
+test("Live terminal theme updates use the supported xterm options API", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
+  const start = source.indexOf("function applyTerminalTheme(");
+  const end = source.indexOf("\nfunction bindTerminal()", start);
+  assert.ok(start !== -1 && end > start);
+  const terminal = {options:{},rows:24,refresh:(startRow,endRow)=>{terminal.refreshed=[startRow,endRow];}};
+  const context = {terminalInstances:new Map([["test",terminal]])};
+
+  vm.runInNewContext(source.slice(start,end), context);
+  context.applyTerminalTheme({
+    colors:{r:1,g:2,b:3,light_black:"#05080d"},
+    terminal:{fontFamily:"Consolas",cursorStyle:"bar",foreground:"#123456",background:"#010203",cursor:"#abcdef"}
+  });
+
+  assert.equal(terminal.options.fontFamily, '"Consolas", "Share Tech Mono", Consolas, monospace');
+  assert.equal(terminal.options.cursorStyle, "bar");
+  assert.equal(terminal.options.theme.background, "#010203");
+  assert.equal(terminal.options.theme.foreground, "#123456");
+  assert.equal(terminal.options.theme.cursor, "#abcdef");
+  assert.deepEqual(terminal.refreshed, [0,23]);
 });

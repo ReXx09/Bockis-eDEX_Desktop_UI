@@ -53,6 +53,42 @@ test("transparent desktop captures tour controls and releases capture after dism
   assert.equal(modes.at(-1),true,"desktop click-through must return after tour closes");
 });
 
+test("resynchronizes native hit-testing when a file drag ends over an interactive panel", () => {
+  let poll;
+  const listeners = new Map();
+  const modes = [];
+  const panel = {
+    closest: (selector) => selector.includes(".hud-card") ? panel : null,
+    getBoundingClientRect: () => ({left:0, top:0, right:500, bottom:500})
+  };
+  const document = {
+    body: {classList: classes()},
+    visibilityState:"visible",
+    elementsFromPoint: () => [panel],
+    querySelectorAll: () => [panel],
+    querySelector: () => null,
+    addEventListener() {}
+  };
+  const window = {
+    edex: {
+      setMouseIgnore: (mode) => modes.push(mode),
+      getCursorClientPoint: () => ({x:100,y:100})
+    },
+    addEventListener: (type, listener) => listeners.set(type, listener)
+  };
+  vm.runInNewContext(load("src/panels/panel-registry.js"), {
+    window,document,clearInterval(){},setInterval(fn){poll=fn;return 1}
+  });
+  window.edexRendererPanels.setupDesktopClickThrough();
+  poll();
+  assert.equal(modes.at(-1),false,"panel should capture input before dragging");
+
+  modes.push(true); // Main-process drag cleanup restores native click-through.
+  listeners.get("edex:file-drag-ended")();
+
+  assert.equal(modes.at(-1),false,"panel hit-testing must be restored after the drag");
+});
+
 test("first-run and desktop-tour overlays keep mouse input if another hold is released", () => {
   for (const overlayClass of ["bockis-first-run", "bockis-desktop-tour"]) {
     let visible = false;

@@ -140,3 +140,37 @@ test("Ignore desktop icon activation for clicks on modal and form controls", () 
   assert.equal(context.window.edexDesktopLayout.isInteractiveClickTarget(interactiveTarget), true);
   assert.equal(context.window.edexDesktopLayout.isInteractiveClickTarget(desktopTarget), false);
 });
+
+test("Preserve active interaction locks while applying a theme", () => {
+  const classes = new Set(["is-ui-hold", "is-file-dragging"]);
+  const body = {};
+  const documentBody = {classList:classes};
+  Object.defineProperty(documentBody, "className", {
+    set(value) {
+      classes.clear();
+      for (const name of value.split(/\s+/).filter(Boolean)) classes.add(name);
+    }
+  });
+  const context = {
+    state: () => ({settings:{panelOpacity:100}}),
+    document: {
+      body: documentBody,
+      documentElement: {style:{setProperty(){}}}
+    },
+    window: {innerWidth:1000, innerHeight:800, edexRendererState:{settings:{panelOpacity:100}}},
+    gridSize: () => 32,
+    snapGap: () => 32,
+    applyUiMetrics() {}
+  };
+  const source = fs.readFileSync(path.join(__dirname, "..", "src", "renderer", "desktop-layout.js"), "utf8");
+  const start = source.indexOf("function applyTheme(");
+  const end = source.indexOf("\n  window.edexDesktopLayout =", start);
+  assert.ok(start !== -1 && end > start);
+  vm.runInNewContext(source.slice(start, end), context);
+
+  context.applyTheme({colors:{r:1,g:2,b:3}}, "grid", {preview:true});
+
+  assert.equal(classes.has("is-ui-hold"), true);
+  assert.equal(classes.has("is-file-dragging"), true);
+  assert.equal(classes.has("desktop-shell"), true);
+});

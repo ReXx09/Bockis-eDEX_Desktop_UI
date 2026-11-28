@@ -352,6 +352,7 @@
       hideFileDragGhost();
       window.edex?.setFileDragArmed?.(false);
       window.edex?.cancelFileDragPrepare?.();
+      window.dispatchEvent(new Event("edex:file-drag-ended"));
       window.removeEventListener("pointermove", onMove, true);
       window.removeEventListener("pointerup", onUp, true);
       window.removeEventListener("pointercancel", onUp, true);

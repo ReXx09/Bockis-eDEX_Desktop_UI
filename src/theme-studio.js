@@ -411,8 +411,8 @@
         rgb: { r: colors.r, g: colors.g, b: colors.b }
       });
       if (!result.applied) throw new Error(result.error || `Anpassung „${id}“ konnte nicht angewendet werden.`);
-      await refreshProfileHistory();
-      return result;
+      const warning = await refreshHistoryAfterCommit(result.warning);
+      return warning ? { ...result, warning } : result;
     }
     function renderWindowsFeatures(features = {}) {
       activeWindowsFeatures = { ...features };
@@ -437,7 +437,7 @@
             throw error;
           }
           renderWindowsFeatures(result.features);
-          status(`${label} ${enabled ? "aktiviert" : "deaktiviert"}.`);
+          status(`${label} ${enabled ? "aktiviert" : "deaktiviert"}.${result.warning ? ` ${result.warning}` : ""}`, Boolean(result.warning));
         }));
         title.append(toggle, document.createTextNode(label));
         featureDetails.append(title);
@@ -452,8 +452,8 @@
             rgb: { r: colors.r, g: colors.g, b: colors.b }
           });
           if (!result.applied) throw new Error(result.error || `${label} konnte nicht getestet werden.`);
-          await refreshProfileHistory();
-          status(`${label} getestet. Mit „Wiederherstellen“ wird der Originalwert zurückgesetzt.`);
+          const warning = await refreshHistoryAfterCommit(result.warning);
+          status(`${label} getestet. Mit „Wiederherstellen“ wird der Originalwert zurückgesetzt.${warning ? ` ${warning}` : ""}`, Boolean(warning));
         }));
         const restore = document.createElement("button");
         restore.type = "button";
@@ -462,8 +462,8 @@
           const result = await api().applyWindowsTheme({ action: "restore", feature: id });
           if (!result.applied) throw new Error(result.error || `Kein Backup für „${label}“ vorhanden.`);
           renderWindowsFeatures(result.features);
-          await refreshProfileHistory();
-          status(`${label} aus dem Backup wiederhergestellt.`);
+          const warning = await refreshHistoryAfterCommit(result.warning);
+          status(`${label} aus dem Backup wiederhergestellt.${warning ? ` ${warning}` : ""}`, Boolean(warning));
         }));
         row.append(featureDetails, test, restore);
         container.append(row);
@@ -826,8 +826,8 @@
           });
           if (!result.applied) throw new Error(result.error || "Windows-Optionen konnten nicht angewendet werden.");
           desktopSettings = { ...desktopSettings, ...patch };
-          await refreshProfileHistory();
-          return status("Windows-Optionen angewendet.");
+          const warning = await refreshHistoryAfterCommit(result.warning);
+          return status(`Windows-Optionen angewendet.${warning ? ` ${warning}` : ""}`, Boolean(warning));
         }
         if (action === "adopt-windows-theme") {
           const windows = await api().getWindowsColors();
@@ -913,19 +913,20 @@
           desktopSettings = bootstrap.settings || {};
           renderDesktopSettings(desktopSettings);
           renderWindowsFeatures(desktopSettings.windowsThemeFeatures);
-          await refreshProfileHistory();
+          const warning = await refreshHistoryAfterCommit(result.warning);
           return status(result.windowsApplied || bootstrap.platform !== "win32"
-            ? `Backup als „${result.name}“ wiederhergestellt.`
-            : `Backup als „${result.name}“ wiederhergestellt; Windows-Anpassungen konnten nicht synchronisiert werden.`, !result.windowsApplied && bootstrap.platform === "win32");
+            ? `Backup als „${result.name}“ wiederhergestellt.${warning ? ` ${warning}` : ""}`
+            : `Backup als „${result.name}“ wiederhergestellt; Windows-Anpassungen konnten nicht synchronisiert werden.${warning ? ` ${warning}` : ""}`,
+          (!result.windowsApplied && bootstrap.platform === "win32") || Boolean(warning));
         }
         if (action === "windows-emergency-restore") {
           if (!window.confirm("Alle vom Theme Studio verwalteten Windows-Registry-Werte aus dem Backup wiederherstellen und die Windows-Anpassungen deaktivieren?")) return;
           const result = await api().themeStudioWindowsEmergencyRestore();
           if (result.restored) {
             renderWindowsFeatures(result.features);
-            await refreshProfileHistory();
+            const warning = await refreshHistoryAfterCommit(result.warning);
             await refreshWindowsRecovery();
-            return status("Verwaltete Windows-Werte wurden aus dem Backup wiederhergestellt.");
+            return status(`Verwaltete Windows-Werte wurden aus dem Backup wiederhergestellt.${warning ? ` ${warning}` : ""}`, Boolean(warning));
           }
           await refreshWindowsRecovery();
           if (result.recovered) return status(result.error, true);

@@ -20,7 +20,13 @@ for (const stream of [process.stdout, process.stderr]) {
 const { scanRoot, listFolder, importFiles, buildPlan, executePlan, undoLast } = require("./lib/organizer");
 const { dirIcon } = require("./lib/icons");
 const { loadSettings, refreshPresetForSave, saveSettings } = require("./lib/settings-store");
-const { FEATURES, normalizeFeatures, normalizeWindowsOptions } = require("./lib/windows-theme-manager");
+const {
+  FEATURES,
+  normalizeFeatures,
+  normalizeWindowsOptions,
+  windowsAccentDword,
+  windowsColorizationDword
+} = require("./lib/windows-theme-manager");
 const { createWindowsThemeRegistryStore, entryId, writeJsonAtomically } = require("./lib/windows-theme-registry");
 const { parseWindowsThemeFile } = require("./lib/windows-theme-importer");
 const { assessWindhawk, windhawkLink } = require("./lib/windows-style-integration");
@@ -1036,13 +1042,6 @@ function readRegistryDword(key, name) {
   return readRegistryDwords([{ key, name }]).then((values) => values[0]);
 }
 
-function windowsAccentValue(rgb = {}) {
-  const red = Math.max(0, Math.min(255, Number(rgb.r) || 0));
-  const green = Math.max(0, Math.min(255, Number(rgb.g) || 0));
-  const blue = Math.max(0, Math.min(255, Number(rgb.b) || 0));
-  return `0xFF${blue.toString(16).padStart(2, "0")}${green.toString(16).padStart(2, "0")}${red.toString(16).padStart(2, "0")}`;
-}
-
 async function writeRegistryDword(key, name, data) {
   return runRegistry(["ADD", key, "/v", name, "/t", "REG_DWORD", "/d", `0x${data.toString(16).padStart(8, "0")}`, "/f"]);
 }
@@ -1059,10 +1058,6 @@ const windowsThemeRegistryStore = createWindowsThemeRegistryStore({
   remove: deleteRegistryValue
 });
 
-function windowsAccentDword(rgb) {
-  return Number.parseInt(windowsAccentValue(rgb).slice(2), 16) >>> 0;
-}
-
 function windowsThemeEntries(featureIds) {
   const entries = new Map();
   for (const featureId of featureIds) {
@@ -1078,6 +1073,8 @@ function windowsThemeTargets(entries, rgb, options = {}) {
   return Object.fromEntries(entries.map((entry) => {
     const data = entry.value === "accent"
       ? windowsAccentDword(rgb)
+      : entry.value === "colorizationAccent"
+        ? windowsColorizationDword(rgb)
       : entry.value === "taskbarAlignment"
         ? windowsOptions.taskbarAlignment === "left" ? 0 : 1
         : entry.value === "taskbarSize"
@@ -1146,20 +1143,22 @@ function commitWindowsFeatureSettings(userData, stateFile, features, rgb, option
 async function syncWindowsThemeSettings(userData, currentSettings, rgb) {
   const stateFile = path.join(userData, "windows-theme-state.json");
   const features = normalizeFeatures(currentSettings.windowsThemeFeatures);
-  const activeIds = Object.keys(FEATURES).filter((id) => features[id]);
-  if (!activeIds.length) {
-    writeWindowsThemeState(stateFile, features, rgb, currentSettings);
-    return true;
-  }
-  const entries = windowsThemeEntries(activeIds);
+  const previousState = readWindowsThemeState(stateFile);
+  const previousFeatures = normalizeFeatures(previousState.features, previousState.mode);
+  const disabledIds = Object.keys(FEATURES).filter((id) => previousFeatures[id] && !features[id]);
   const backupFile = path.join(userData, "windows-theme-backup.json");
-  await windowsThemeRegistryStore.apply(
+  const activeIds = Object.keys(FEATURES).filter((id) => features[id]);
+  const activeEntries = windowsThemeEntries(activeIds);
+  const restored = await windowsThemeRegistryStore.reconcile(
     backupFile,
-    entries,
-    windowsThemeTargets(entries, rgb, currentSettings),
+    windowsThemeEntries(disabledIds),
+    activeEntries,
+    windowsThemeTargets(activeEntries, rgb, currentSettings),
     () => writeWindowsThemeState(stateFile, features, rgb, currentSettings)
   );
-  spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
+  if (activeIds.length || restored) {
+    spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
+  }
   return true;
 }
 
@@ -1181,14 +1180,18 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
       if (!(await syncWindowsThemeSettings(userData, currentSettings, rgb))) {
         return { applied: false, error: "Mindestens eine aktive Windows-Anpassung konnte nicht angewendet werden." };
       }
-      themeStudioStore?.recordActivity("windows-sync", "active");
-      return { applied: true, features: currentFeatures };
+      const warning = themeStudioStore?.recordActivityWarning("windows-sync", "active");
+      return { applied: true, features: currentFeatures, ...(warning && { warning }) };
     }
     if (action === "test") {
       if (!FEATURES[featureId]) return { applied: false, error: "Unbekannte Windows-Anpassung." };
       const applied = await applyWindowsThemeFeature(userData, featureId, rgb, currentSettings);
-      if (applied) themeStudioStore?.recordActivity("windows-test", featureId);
-      return { applied, error: applied ? undefined : "Windows hat mindestens einen Registry-Wert abgelehnt." };
+      const warning = applied ? themeStudioStore?.recordActivityWarning("windows-test", featureId) : "";
+      return {
+        applied,
+        error: applied ? undefined : "Windows hat mindestens einen Registry-Wert abgelehnt.",
+        ...(warning && { warning })
+      };
     }
     if (action === "restore") {
       if (!FEATURES[featureId]) return { applied: false, error: "Unbekannte Windows-Anpassung." };
@@ -1202,14 +1205,14 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
         && state.features.startTaskbarAccent === undefined;
       if (!applied && !legacyStartSwitch) return { applied: false, error: "Kein gültiges Backup für diese Anpassung vorhanden." };
       if (!applied) commitWindowsFeatureSettings(userData, stateFile, features, rgb, currentSettings, currentFeatures);
-      themeStudioStore?.recordActivity("windows-restore", featureId);
+      const warning = themeStudioStore?.recordActivityWarning("windows-restore", featureId);
       broadcast("settings-updated", {
         settings,
         theme: loadTheme(settings.theme || "tron"),
         themeName: settings.theme || "tron",
         displays: listDisplays()
       });
-      return { applied: true, features };
+      return { applied: true, features, ...(warning && { warning }) };
     }
     if (action !== "set-feature" || !FEATURES[featureId] || typeof payload.enabled !== "boolean") {
       return { applied: false, error: "Ungültige Windows-Anpassung oder Aktion." };
@@ -1231,14 +1234,14 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
       }
       if (!restored) commit();
     }
-    themeStudioStore?.recordActivity(enabled ? "windows-enable" : "windows-disable", featureId);
+    const warning = themeStudioStore?.recordActivityWarning(enabled ? "windows-enable" : "windows-disable", featureId);
     broadcast("settings-updated", {
       settings,
       theme: loadTheme(settings.theme || "tron"),
       themeName: settings.theme || "tron",
       displays: listDisplays()
     });
-    return { applied: true, features };
+    return { applied: true, features, ...(warning && { warning }) };
   } catch (error) {
     return { applied: false, error: error.message || String(error) };
   }
@@ -1495,6 +1498,12 @@ ipcMain.handle("theme-studio-import-windows-theme", async (event) => {
     theme.colors.g = Number.parseInt(importedAccent.slice(3, 5), 16);
     theme.colors.b = Number.parseInt(importedAccent.slice(5, 7), 16);
   }
+  if (imported.colors.foreground) {
+    theme.colors.text = imported.colors.foreground;
+    theme.colors.heading = imported.colors.foreground;
+    theme.colors.secondaryText = imported.colors.foreground;
+  }
+  theme.colors.buttonText = imported.colors.entries?.buttontext || theme.colors.buttonText;
   if (imported.colors.panel || imported.colors.background) {
     theme.colors.black = imported.colors.panel || imported.colors.background;
   }
@@ -1557,14 +1566,14 @@ ipcMain.handle("theme-studio-windows-emergency-restore", async (event) => {
       };
     }
     spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
-    themeStudioStore?.recordActivity("windows-emergency-restore", "all-managed-values");
+    const warning = themeStudioStore?.recordActivityWarning("windows-emergency-restore", "all-managed-values");
     broadcast("settings-updated", {
       settings,
       theme,
       themeName: currentSettings.theme || "tron",
       displays: listDisplays()
     });
-    return { restored: true, features };
+    return { restored: true, features, ...(warning && { warning }) };
   } catch (error) {
     return { restored: false, error: error.message || String(error) };
   }
@@ -1606,7 +1615,7 @@ ipcMain.handle("theme-studio-restore-backup", async (event, id) => {
     if (source[key] !== undefined) restoredSettings[key] = source[key];
   }
   settings = saveSettings(app.getPath("userData"), { ...restoredSettings, theme: name });
-  themeStudioStore.recordActivity("restore", name);
+  const warning = themeStudioStore.recordActivityWarning("restore", name);
   const theme = loadTheme(name);
   const payload = { settings, theme, themeName: name, displays: listDisplays(), themeSelectionCommitted: true };
   broadcast("settings-updated", payload);
@@ -1614,7 +1623,7 @@ ipcMain.handle("theme-studio-restore-backup", async (event, id) => {
   const windowsApplied = process.platform === "win32"
     ? await syncWindowsThemeSettings(app.getPath("userData"), settings, theme.colors)
     : false;
-  return { name, windowsApplied };
+  return { name, windowsApplied, ...(warning && { warning }) };
 });
 
 ipcMain.handle("theme-studio-activity", (event) => {

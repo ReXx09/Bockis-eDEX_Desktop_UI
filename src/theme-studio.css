@@ -33,7 +33,7 @@
 .bockis-studio .studio-preview-color-types button {color:var(--studio-button-text,var(--studio-text));background:var(--studio-surface);opacity:1}
 .bockis-studio .studio-header strong,.bockis-studio h3 {color:var(--color_heading_text,var(--studio-accent))}
 .bockis-studio .studio-help,.bockis-studio .studio-header small {color:var(--color_secondary_text,#8daeb7)}
-.bockis-studio button:not(.studio-primary) {color:var(--color_button_text,#b9e9f2)}
+.bockis-studio button:not(.studio-primary) {color:var(--studio-button-text,#b9e9f2)}
 .bockis-studio .studio-guide-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .bockis-studio .studio-tour{position:fixed;inset:0;z-index:2147483003;background:rgba(2,7,13,.72);color:#d6f3ff;font:15px/1.5 'Rajdhani','Segoe UI',sans-serif;pointer-events:auto}
 .bockis-studio .studio-tour-spotlight{position:fixed;border:2px solid #00cfff;border-radius:6px;box-shadow:0 0 0 9999px rgba(2,7,13,.22),0 0 24px #00aaff;pointer-events:none}

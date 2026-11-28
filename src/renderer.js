@@ -5115,9 +5115,7 @@ function applyTerminalTheme(theme) {
     }
   };
   for (const terminal of terminalInstances.values()) {
-    terminal.setOption("fontFamily", terminalOptions.fontFamily);
-    terminal.setOption("cursorStyle", terminalOptions.cursorStyle);
-    terminal.setOption("theme", terminalOptions.theme);
+    terminal.options = terminalOptions;
     terminal.refresh(0, Math.max(0, terminal.rows - 1));
   }
 }

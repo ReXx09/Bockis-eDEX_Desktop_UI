@@ -3,7 +3,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { FEATURES, normalizeFeatures } = require("../lib/windows-theme-manager");
+const vm = require("node:vm");
+const {
+  FEATURES,
+  normalizeFeatures,
+  normalizeWindowsOptions,
+  windowsAccentDword,
+  windowsColorizationDword
+} = require("../lib/windows-theme-manager");
 const { createWindowsThemeRegistryStore, entryId, normalizeBackup } = require("../lib/windows-theme-registry");
 
 function makeRegistryStore(t, initial = {}) {
@@ -83,7 +90,7 @@ test("Restores values from a legacy partial backup without touching newer values
   assert.equal(values.get(entryId(newEntry.key, newEntry.name)).data, 0);
 });
 
-test("Rolls back every value when a later registry write fails", async (t) => {
+test("Rolls back every value and removes a newly-created backup when applying a later value fails", async (t) => {
   const key = "HKCU\\Software\\BockisRollbackTest";
   const entries = [
     { key, name: "First", value: 1 },
@@ -101,7 +108,35 @@ test("Rolls back every value when a later registry write fails", async (t) => {
   await assert.rejects(store.apply(backupFile, entries, targets), /Registry-Wert konnte nicht geschrieben werden/);
   assert.equal(values.get(entryId(key, "First")).data, 9);
   assert.equal(values.has(entryId(key, "Second")), false);
-  assert.equal(JSON.parse(fs.readFileSync(backupFile, "utf8")).entries[entryId(key, "First")].data, 9);
+  assert.equal(fs.existsSync(backupFile), false);
+});
+
+test("Preserves a preexisting Windows backup when an additional apply fails", async (t) => {
+  const key = "HKCU\\Software\\BockisExistingBackupTest";
+  const entries = [
+    { key, name: "First", value: 1 },
+    { key, name: "Second", value: 2 }
+  ];
+  const { backupFile, failures, store, values } = makeRegistryStore(t, {
+    [entryId(key, "First")]: { exists: true, type: "REG_DWORD", data: 9 }
+  });
+  const originalBackup = {
+    version: 2,
+    entries: {
+      [entryId(key, "First")]: {key,name:"First",exists:true,type:"REG_DWORD",data:4}
+    }
+  };
+  fs.writeFileSync(backupFile, JSON.stringify(originalBackup));
+  failures.set(entryId(key, "Second"), true);
+  const targets = {
+    [entryId(key, "First")]: { exists: true, type: "REG_DWORD", data: 1 },
+    [entryId(key, "Second")]: { exists: true, type: "REG_DWORD", data: 2 }
+  };
+
+  await assert.rejects(store.apply(backupFile, entries, targets), /Registry-Wert konnte nicht geschrieben werden/);
+
+  assert.equal(values.get(entryId(key, "First")).data, 9);
+  assert.deepEqual(JSON.parse(fs.readFileSync(backupFile, "utf8")), originalBackup);
 });
 
 test("Rolls back a partial restore and preserves its backup when a restore write fails", async (t) => {
@@ -125,6 +160,40 @@ test("Rolls back a partial restore and preserves its backup when a restore write
   assert.equal(values.get(entryId(key, "First")).data, 1);
   assert.equal(values.get(entryId(key, "Second")).data, 2);
   assert.equal(fs.existsSync(backupFile), true);
+});
+
+test("Reconciles profile restores and applies as one rollback-safe registry transaction", async (t) => {
+  const restoreEntry = FEATURES.accentColor.values[0];
+  const applyEntry = FEATURES.transparencyEffects.values[0];
+  const restoreId = entryId(restoreEntry.key, restoreEntry.name);
+  const applyId = entryId(applyEntry.key, applyEntry.name);
+  const { backupFile, failures, store, values } = makeRegistryStore(t, {
+    [restoreId]: { exists: true, type: "REG_DWORD", data: 90 },
+    [applyId]: { exists: true, type: "REG_DWORD", data: 20 }
+  });
+  const originalBackup = {
+    version: 2,
+    entries: {
+      [restoreId]: { key: restoreEntry.key, name: restoreEntry.name, exists: true, type: "REG_DWORD", data: 10 }
+    }
+  };
+  fs.writeFileSync(backupFile, JSON.stringify(originalBackup));
+  const targets = {
+    [applyId]: { exists: true, type: "REG_DWORD", data: 1 }
+  };
+  failures.set(applyId, true);
+
+  await assert.rejects(store.reconcile(backupFile, [restoreEntry], [applyEntry], targets), /Registry-Wert konnte nicht geschrieben werden/);
+  assert.equal(values.get(restoreId).data, 90);
+  assert.equal(values.get(applyId).data, 20);
+  assert.deepEqual(JSON.parse(fs.readFileSync(backupFile, "utf8")), originalBackup);
+
+  assert.equal(await store.reconcile(backupFile, [restoreEntry], [applyEntry], targets), true);
+  assert.equal(values.get(restoreId).data, 10);
+  assert.equal(values.get(applyId).data, 1);
+  const backupAfterSync = JSON.parse(fs.readFileSync(backupFile, "utf8"));
+  assert.deepEqual(Object.keys(backupAfterSync.entries), [applyId]);
+  assert.equal(backupAfterSync.entries[applyId].data, 20);
 });
 
 test("Rolls registry values and backup state back when restore commit fails", async (t) => {
@@ -232,4 +301,56 @@ test("Covers distinct Windows switches and migrates the former combined toggle",
   assert.ok(FEATURES.windowTitleAccent.values.some((entry) => entry.name === "ColorPrevalence"
     && entry.key.endsWith("\\Windows\\DWM")));
   assert.equal(FEATURES.taskbarSize.experimental, true);
+});
+
+test("Encodes Windows accent and DWM colorization values in their respective byte orders", () => {
+  assert.equal(windowsAccentDword({r:1,g:2,b:3}), 0xff030201);
+  assert.equal(windowsColorizationDword({r:1,g:2,b:3}), 0xff010203);
+  assert.equal(FEATURES.accentColor.values.find((entry) => entry.name === "ColorizationColor").value, "colorizationAccent");
+
+  const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
+  const start = source.indexOf("function windowsThemeTargets(");
+  const end = source.indexOf("\nasync function applyWindowsThemeFeature(", start);
+  assert.ok(start !== -1 && end > start);
+  const context = {entryId,normalizeWindowsOptions,windowsAccentDword,windowsColorizationDword};
+  vm.runInNewContext(source.slice(start,end),context);
+  const targets = context.windowsThemeTargets(FEATURES.accentColor.values,{r:1,g:2,b:3});
+  assert.equal(targets[entryId("HKCU\\Software\\Microsoft\\Windows\\DWM","AccentColor")].data,0xff030201);
+  assert.equal(targets[entryId("HKCU\\Software\\Microsoft\\Windows\\DWM","ColorizationColor")].data,0xff010203);
+});
+
+test("Theme profile synchronization restores features removed from the active profile", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
+  const start = source.indexOf("async function syncWindowsThemeSettings(");
+  const end = source.indexOf("\nipcMain.handle(", start);
+  assert.ok(start !== -1 && end > start);
+  const restored = [];
+  const applied = [];
+  let stateWrite;
+  const context = {
+    FEATURES,
+    normalizeFeatures,
+    path,
+    spawn:()=>{},
+    readWindowsThemeState:()=>({features:{accentColor:true}}),
+    windowsThemeEntries:(ids)=>ids.flatMap((id)=>FEATURES[id].values),
+    windowsThemeTargets:()=>({}),
+    windowsThemeRegistryStore:{
+      reconcile:async(_file,restoreEntries,applyEntries,_targets,commit)=>{
+        restored.push(...restoreEntries);
+        applied.push(...applyEntries);
+        await commit();
+        return restored.length > 0;
+      }
+    },
+    writeWindowsThemeState:(_file,features)=>{stateWrite=features}
+  };
+  vm.runInNewContext(source.slice(start,end),context);
+
+  await context.syncWindowsThemeSettings("C:\\audit",{windowsThemeFeatures:{}},{r:1,g:2,b:3});
+
+  assert.ok(restored.some((entry)=>entry.name==="AccentColor"));
+  assert.equal(applied.length,0);
+  assert.equal(stateWrite.accentColor,false);
+  assert.equal(stateWrite.taskbarSize,false);
 });

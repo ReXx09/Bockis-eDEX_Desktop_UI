@@ -772,7 +772,11 @@
       : null;
     const wp = perDisplayWallpaper || wallpaperId || current.settings.wallpaper || "grid";
     const wallpaperClass = perDisplayWallpaper ? " per-display-wallpaper" : "";
-    document.body.className = `desktop-shell wp-${wp} icon-pack-${current.settings.desktopIconPack || "standard"} cursor-pack-${current.settings.desktopCursorPack || "system"} contrast-${current.settings.contrastMode || "standard"} panel-style-${theme.panelStyle || "square"}${wallpaperClass}`;
+    const interactionClasses = [...document.body.classList].filter((name) => name.startsWith("is-"));
+    document.body.className = [
+      `desktop-shell wp-${wp} icon-pack-${current.settings.desktopIconPack || "standard"} cursor-pack-${current.settings.desktopCursorPack || "system"} contrast-${current.settings.contrastMode || "standard"} panel-style-${theme.panelStyle || "square"}${wallpaperClass}`,
+      ...interactionClasses
+    ].join(" ");
     if (!options.preview) {
       const windowsThemeSync = window.edex?.applyWindowsTheme?.({
         action: "sync",
