@@ -6699,14 +6699,24 @@ function openSettings(focusPanel = "") {
     const navigation = document.createElement("nav");
     navigation.className = "settings-navigation";
     navigation.setAttribute("aria-label", "Einstellungskategorien");
-    navigationTree.forEach((category, index) => {
+    let expandedGroup = null;
+    const setExpandedGroup = (target) => {
+      expandedGroup = target;
+      navigation.querySelectorAll(".settings-navigation-group").forEach((group) => {
+        const expanded = group === target;
+        group.querySelector(".settings-category").setAttribute("aria-expanded", String(expanded));
+        group.querySelector(".settings-navigation-children").hidden = !expanded;
+      });
+    };
+    navigationTree.forEach((category) => {
       const group = document.createElement("section");
       group.className = "settings-navigation-group";
       group.dataset.category = category.id;
       const categoryButton = document.createElement("button");
       categoryButton.type = "button";
       categoryButton.className = "settings-category";
-      categoryButton.setAttribute("aria-expanded", String(index === 0));
+      categoryButton.setAttribute("aria-expanded", "false");
+      categoryButton.setAttribute("aria-controls", `settings-navigation-${category.id}`);
       const icon = document.createElement("span");
       icon.className = "settings-category-icon";
       icon.setAttribute("aria-hidden", "true");
@@ -6721,7 +6731,8 @@ function openSettings(focusPanel = "") {
       categoryButton.append(icon, label, caret);
       const children = document.createElement("div");
       children.className = "settings-navigation-children";
-      children.hidden = index !== 0;
+      children.id = `settings-navigation-${category.id}`;
+      children.hidden = true;
       category.children.forEach((child) => {
         const button = document.createElement("button");
         button.type = "button";
@@ -6736,9 +6747,7 @@ function openSettings(focusPanel = "") {
       group.append(categoryButton, children);
       navigation.append(group);
       categoryButton.addEventListener("click", () => {
-        const expanded = categoryButton.getAttribute("aria-expanded") !== "true";
-        categoryButton.setAttribute("aria-expanded", String(expanded));
-        children.hidden = !expanded;
+        setExpandedGroup(expandedGroup === group ? null : group);
         // Opening a group only changes navigation visibility; it must not silently
         // switch the selected settings page or alter a user's pending edits.
       });
@@ -6768,16 +6777,11 @@ function openSettings(focusPanel = "") {
     activateSettingsSubmenu = (id) => {
       const entry = menuEntries.get(id);
       if (!entry) return;
-      if (!search.value.trim()) {
-        navigation.querySelectorAll(".settings-navigation-group").forEach((group) => {
-          const activeGroup = group === entry.group;
-          group.querySelector(".settings-category")?.setAttribute("aria-expanded", String(activeGroup));
-          group.querySelector(".settings-navigation-children").hidden = !activeGroup;
-        });
-      } else {
-        entry.group.querySelector(".settings-category")?.setAttribute("aria-expanded", "true");
-        entry.group.querySelector(".settings-navigation-children").hidden = false;
+      if (search.value.trim() && (entry.group.hidden || entry.button.hidden)) {
+        search.value = "";
+        filterSettingsNavigation();
       }
+      setExpandedGroup(entry.group);
       menuEntries.forEach(({ button }) => {
         const active = button === entry.button;
         button.classList.toggle("active", active);
@@ -6868,7 +6872,7 @@ function openSettings(focusPanel = "") {
       });
     };
     renderTourManager();
-    search.addEventListener("input", () => {
+    function filterSettingsNavigation() {
       const query = search.value.trim().toLocaleLowerCase();
       const matches = [];
       navigationTree.forEach((category) => {
@@ -6887,22 +6891,18 @@ function openSettings(focusPanel = "") {
           }
         });
         group.hidden = visibleCount === 0;
-        if (query && visibleCount) {
-          group.querySelector(".settings-category")?.setAttribute("aria-expanded", "true");
-          group.querySelector(".settings-navigation-children").hidden = false;
-        }
       });
       const active = navigation.querySelector(".settings-submenu.active");
-      if (query && active?.hidden && matches.length) activateSettingsSubmenu(matches[0]);
-      if (!query) {
-        const selected = navigation.querySelector(".settings-submenu.active");
-        navigation.querySelectorAll(".settings-navigation-group").forEach((group) => {
-          const current = !!selected && group.contains(selected);
-          group.querySelector(".settings-category")?.setAttribute("aria-expanded", String(current));
-          group.querySelector(".settings-navigation-children").hidden = !current;
-        });
+      if (query && active?.hidden && matches.length) {
+        activateSettingsSubmenu(matches[0]);
+      } else if (!query) {
+        setExpandedGroup(menuEntries.get(active?.dataset.submenu)?.group || null);
+      } else if (!expandedGroup || expandedGroup.hidden) {
+        const activeGroup = active && !active.hidden ? menuEntries.get(active.dataset.submenu)?.group : null;
+        setExpandedGroup(activeGroup || null);
       }
-    });
+    }
+    search.addEventListener("input", filterSettingsNavigation);
 
     activateSettingsSubmenu("language");
     window.BockisThemeStudio?.mount(studioHost, { embedded: true, externalNavigation: true });

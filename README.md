@@ -50,6 +50,7 @@ Mehrmonitor-Ansicht.
 - **Log-Panel**: Das JSON-Lines-Fehlerprotokoll kann als Panel mit Level-Filtern und automatischer Aktualisierung geöffnet werden.
 - **Bootloader und Branding**: Transparenter, komprimierter WebP-Bootscreen sowie ein mehrstufiges Windows-ICO für Anwendung, Installer und Verknüpfungen.
 - **Persistente Einstellungen**: Theme-, Layout-, Display-, Dock- und Desktop-Einstellungen werden gespeichert und beim Start wieder geladen.
+- **Einstellungsnavigation**: Kategorien lassen sich auf- und zuklappen; beim Öffnen einer Kategorie schließt sich die vorherige, ohne die ausgewählte Einstellungsseite zu wechseln. Die Suche zeigt passende Kategorien auch im zugeklappten Zustand.
 - **Start-Preset**: Ein gespeichertes Preset kann ausgewählt werden, das beim Programmstart automatisch geladen wird; per-Monitor-Layouts und UI-Skalierungen werden dabei berücksichtigt.
 
 ## Terminal

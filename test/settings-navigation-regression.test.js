@@ -16,10 +16,6 @@ const nsis = fs.readFileSync(path.join(root, 'build/installer.nsh'), 'utf8');
 test('collapsed settings children stay hidden even with display:flex', () => {
   assert.match(css, /\.settings-navigation-children\[hidden\][\s\S]*?\{\s*display:\s*none\s*!important/);
 });
-test('category toggle does not implicitly activate a different settings page', () => {
-  assert.doesNotMatch(renderer, /children\.querySelector\("\.settings-submenu:not\(\[hidden\]\)"\)\?\.click\(\)/);
-  assert.match(renderer, /children\.hidden = !expanded;/);
-});
 test('bootstrap consent controls silent Windhawk setup and background launch', () => {
   assert.match(bootstrap, /selection\.WindhawkSilent = selection\.Windhawk && windhawkSilent\.Checked/);
   assert.match(bootstrap, /selection\.WindhawkTray = windhawk\.Checked && windhawkTray\.Checked/);
@@ -32,22 +28,96 @@ function openSettingsFixture(saveSettings) {
   class Element {
     constructor() {
       this.dataset = {};
-      this.classList = { add() {}, remove() {}, toggle() {} };
+      this.className = '';
+      this.children = [];
+      this.attributes = {};
+      this.listeners = {};
+      const classes = () => new Set(this.className.split(/\s+/).filter(Boolean));
+      const updateClasses = (tokens) => { this.className = [...tokens].join(' '); };
+      this.classList = {
+        add: (...names) => {
+          const tokens = classes();
+          names.forEach((name) => tokens.add(name));
+          updateClasses(tokens);
+        },
+        remove: (...names) => {
+          const tokens = classes();
+          names.forEach((name) => tokens.delete(name));
+          updateClasses(tokens);
+        },
+        contains: (name) => classes().has(name),
+        toggle: (name, force) => {
+          const tokens = classes();
+          const enabled = force === undefined ? !tokens.has(name) : Boolean(force);
+          if (enabled) tokens.add(name);
+          else tokens.delete(name);
+          updateClasses(tokens);
+          return enabled;
+        }
+      };
       this.value = '';
+      this.hidden = false;
       this.disabled = false;
       this.inert = false;
     }
-    addEventListener() {}
-    append() {}
-    appendChild(child) { return child; }
+    addEventListener(type, handler) {
+      (this.listeners[type] ||= []).push(handler);
+    }
+    dispatchEvent(event) {
+      event.target = this;
+      event.currentTarget = this;
+      (this.listeners[event.type] || []).forEach((handler) => handler(event));
+    }
+    click() { this.dispatchEvent({ type: 'click' }); }
+    append(...children) {
+      children.forEach((child) => {
+        child.remove();
+        child.parentElement = this;
+        this.children.push(child);
+      });
+    }
+    appendChild(child) { this.append(child); return child; }
     insertAdjacentElement() {}
     insertBefore() {}
-    setAttribute() {}
+    set innerHTML(value) {
+      this._innerHTML = value;
+      if (this.className !== 'settings-tour-manager') return;
+      this.children.forEach((child) => { child.parentElement = null; });
+      this.children = [];
+      for (const match of value.matchAll(/<button[^>]*data-tour-action="([^"]+)"[^>]*>/g)) {
+        const button = new Element();
+        button.dataset.tourAction = match[1];
+        this.append(button);
+      }
+    }
+    get innerHTML() { return this._innerHTML || ''; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    getAttribute(name) { return this.attributes[name] ?? null; }
     toggleAttribute() {}
     removeAttribute() {}
-    querySelector() { return null; }
-    querySelectorAll() { return []; }
-    remove() {}
+    matches(selector) {
+      if (/^\.[\w-]+(?:\.[\w-]+)*$/.test(selector)) {
+        return selector.slice(1).split('.').every((name) => this.classList.contains(name));
+      }
+      const attribute = selector.match(/^\[data-([\w-]+)(?:="([^"]+)")?\]$/);
+      if (!attribute) return false;
+      const key = attribute[1].replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+      return attribute[2] === undefined ? this.dataset[key] !== undefined : this.dataset[key] === attribute[2];
+    }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+    querySelectorAll(selector) {
+      return this.children.flatMap((child) => [
+        ...(child.matches(selector) ? [child] : []),
+        ...child.querySelectorAll(selector)
+      ]);
+    }
+    remove() {
+      if (!this.parentElement) return;
+      const siblings = this.parentElement.children;
+      const index = siblings.indexOf(this);
+      if (index !== -1) siblings.splice(index, 1);
+      this.parentElement = null;
+    }
     after() {}
   }
   const controls = new Map(Object.entries({
@@ -143,6 +213,126 @@ function openSettingsFixture(saveSettings) {
   vm.runInNewContext(renderer.slice(start, end), context);
   return { context, controls, created, closed, messages, errors };
 }
+
+function navigationFixture(focusPanel = '') {
+  const fixture = openSettingsFixture(() => {});
+  fixture.context.openSettings(focusPanel);
+  const navigation = fixture.created.find((element) => element.className === 'settings-navigation');
+  const search = fixture.created.find((element) => element.type === 'search');
+  const group = (id) => navigation.querySelector(`[data-category="${id}"]`);
+  const submenu = (id) => navigation.querySelector(`[data-submenu="${id}"]`);
+  const assertExpanded = (expected) => {
+    const groups = navigation.querySelectorAll('.settings-navigation-group');
+    assert.deepEqual(groups.filter((element) =>
+      element.querySelector('.settings-category').getAttribute('aria-expanded') === 'true'
+    ).map((element) => element.dataset.category), expected);
+    groups.forEach((element) => {
+      const category = element.querySelector('.settings-category');
+      const children = element.querySelector('.settings-navigation-children');
+      assert.equal(children.hidden, category.getAttribute('aria-expanded') !== 'true');
+    });
+  };
+  return { ...fixture, navigation, search, group, submenu, assertExpanded };
+}
+
+test('settings categories form a single-open accordion without changing the selected page', () => {
+  const fixture = navigationFixture('background');
+  const { group, submenu, assertExpanded } = fixture;
+  const title = fixture.created.find((element) => element.className === 'settings-view-title');
+  const background = fixture.created.find((element) => element.dataset.settingsPanel === 'background');
+  const categoryButton = (id) => group(id).querySelector('.settings-category');
+  fixture.controls.get('#set-theme').value = 'pending-theme';
+
+  assertExpanded(['display']);
+  assert.equal(title.textContent, 'Theme & Hintergrund');
+  categoryButton('modules').click();
+  assertExpanded(['modules']);
+  assert.equal(title.textContent, 'Theme & Hintergrund');
+  assert.equal(background.hidden, false);
+  assert.equal(fixture.controls.get('#set-theme').value, 'pending-theme');
+  assert.equal(submenu('background').getAttribute('aria-current'), 'true');
+
+  categoryButton('studio').click();
+  assertExpanded(['studio']);
+  assert.equal(title.textContent, 'Theme & Hintergrund');
+  categoryButton('studio').click();
+  assertExpanded([]);
+  assert.equal(title.textContent, 'Theme & Hintergrund');
+
+  categoryButton('modules').click();
+  submenu('panels').click();
+  assertExpanded(['modules']);
+  assert.equal(title.textContent, 'Panels & Dock');
+  assert.equal(background.hidden, true);
+  assert.equal(submenu('panels').getAttribute('aria-current'), 'true');
+  assert.equal(submenu('background').getAttribute('aria-current'), 'false');
+  const children = group('modules').querySelector('.settings-navigation-children');
+  assert.ok(children.id);
+  assert.equal(categoryButton('modules').getAttribute('aria-controls'), children.id);
+});
+
+test('search keeps one matching category open and restores the selected category when cleared', () => {
+  const { group, submenu, search, assertExpanded } = navigationFixture();
+  const input = (value) => {
+    search.value = value;
+    search.dispatchEvent({ type: 'input' });
+  };
+
+  input('Windows');
+  assert.equal(group('studio').hidden, false);
+  assert.equal(group('system').hidden, false);
+  assertExpanded(['studio']);
+  assert.equal(submenu('windows-manager').getAttribute('aria-current'), 'true');
+
+  group('system').querySelector('.settings-category').click();
+  assertExpanded(['system']);
+  assert.equal(submenu('windows-manager').getAttribute('aria-current'), 'true');
+  input('Farbmanager');
+  assertExpanded(['studio']);
+  input('Windows');
+  group('system').querySelector('.settings-category').click();
+  assertExpanded(['system']);
+  input('Windows-');
+  assertExpanded(['system']);
+  submenu('windows-sync').click();
+  assertExpanded(['system']);
+  assert.equal(submenu('windows-sync').getAttribute('aria-current'), 'true');
+
+  input('Fenster');
+  assertExpanded(['studio']);
+  assert.equal(submenu('studio-panels').getAttribute('aria-current'), 'true');
+  input('kein treffer 123');
+  assertExpanded([]);
+  input('Windows');
+  assertExpanded(['studio']);
+  input('');
+  assertExpanded(['studio']);
+  assert.equal(group('general').hidden, false);
+  assert.equal(submenu('windows-manager').getAttribute('aria-current'), 'true');
+});
+
+test('a tour reveals its studio page when the active search had filtered it out', () => {
+  const fixture = navigationFixture();
+  const { group, submenu, search, assertExpanded } = fixture;
+  let startedTour;
+  fixture.context.window.BockisThemeStudio = {
+    selectSection() {},
+    startTour: (_host, kind) => { startedTour = kind; return true; }
+  };
+  search.value = 'Touren';
+  search.dispatchEvent({ type: 'input' });
+  assertExpanded(['general']);
+  assert.equal(group('studio').hidden, true);
+
+  const tourManager = fixture.created.find((element) => element.className === 'settings-tour-manager');
+  tourManager.querySelector('[data-tour-action="theme"]').click();
+  assert.equal(startedTour, 'theme');
+  assert.equal(search.value, '');
+  assert.equal(group('studio').hidden, false);
+  assert.equal(submenu('studio-colors').hidden, false);
+  assert.equal(submenu('studio-colors').getAttribute('aria-current'), 'true');
+  assertExpanded(['studio']);
+});
 
 test('opening settings binds the footer and saves the selected custom theme', async () => {
   const patches = [];
