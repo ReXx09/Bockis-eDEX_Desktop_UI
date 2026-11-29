@@ -7,8 +7,8 @@ const os = require("node:os");
 const vm = require("node:vm");
 const { EventEmitter } = require("node:events");
 const root = path.join(__dirname,"..");
-const renderer = fs.readFileSync(path.join(root,"src/renderer.js"),"utf8");
-const tour = fs.readFileSync(path.join(root,"src/panel-tour/panel-tour.js"),"utf8");
+const renderer = fs.readFileSync(path.join(root,"src/renderer.js"),"utf8").replace(/\r\n/g, "\n");
+const tour = fs.readFileSync(path.join(root,"src/panel-tour/panel-tour.js"),"utf8").replace(/\r\n/g, "\n");
 const { saveSettings, loadSettings } = require("../lib/settings-store");
 test("first successful add triggers optional tour only after saving and rendering", () => {
   assert.match(renderer,/await persistLayout\(\);[\s\S]*?rebuildWorkspace\(\);[\s\S]*?state\.settings\?\.panelTours/);

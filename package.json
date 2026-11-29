@@ -40,8 +40,8 @@
   "license": "GPL-3.0",
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
-    "electron": "^44.7.0",
-    "electron-builder": "^26.15.3"
+    "electron": "^44.9.1",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "buildVersion": "1.2.7.9",
@@ -137,5 +137,11 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "node-pty": "^1.1.0"
+  },
+  "overrides": {
+    "undici": "7.30.1",
+    "node-gyp": {
+      "undici": "6.29.1"
+    }
   }
 }

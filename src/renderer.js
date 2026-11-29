@@ -2717,7 +2717,10 @@ function menuItemsForCard(kind, ctx) {
         label: "Letzte Organisation zurücksetzen",
         action: async () => {
           const result = await window.edex.undo();
-          toast(result.message);
+          const detail = Array.isArray(result.errors) && result.errors.length
+            ? ` ${result.errors.join(" ")}`
+            : "";
+          toast(`${result.message || ""}${detail}`.trim());
           await doScan();
         }
       }

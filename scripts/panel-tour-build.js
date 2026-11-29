@@ -36,7 +36,10 @@ function generate() {
 if (require.main === module) {
   const content = generate();
   if (process.argv.includes("--check")) {
-    if (!fs.existsSync(output) || fs.readFileSync(output,"utf8") !== content) throw new Error("Panel guide files stale: run npm run panel-tour:build");
+    const generated = fs.existsSync(output)
+      ? fs.readFileSync(output, "utf8").replace(/\r\n/g, "\n")
+      : "";
+    if (generated !== content) throw new Error("Panel guide files stale: run npm run panel-tour:build");
     console.log("[panel-tour] manifest validated");
   } else {
     fs.writeFileSync(output,content);

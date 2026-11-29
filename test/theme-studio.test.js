@@ -5,9 +5,12 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { createStore, normalizeTheme } = require("../lib/theme-studio-store");
+function readText(file) {
+  return fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+}
 
 test("Theme Studio submenu routes to independent pages without remounting", () => {
-  const source = fs.readFileSync(path.join(__dirname, "..", "src", "theme-studio.js"), "utf8");
+  const source = readText(path.join(__dirname, "..", "src", "theme-studio.js"));
   const window = {};
   vm.runInNewContext(source, { window, document: { addEventListener() {} } });
   const calls = [];
@@ -544,7 +547,7 @@ test("Theme picker loads the selected draft and preserves edits when switching i
 });
 
 test("Theme list updates preserve pending selections and synchronize the embedded studio", () => {
-  const source = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
+  const source = readText(path.join(__dirname, "..", "src", "renderer.js"));
   const start = source.indexOf("function updateAvailableThemes(");
   const end = source.indexOf("\nfunction openSettings(", start);
   assert.ok(start !== -1 && end > start);
@@ -577,7 +580,7 @@ test("Theme list updates preserve pending selections and synchronize the embedde
 });
 
 test("Studio activation updates the open settings selection without losing unrelated pending choices", () => {
-  const source = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
+  const source = readText(path.join(__dirname, "..", "src", "renderer.js"));
   const start = source.indexOf("  window.edex.onSettingsUpdated((payload) => {");
   const end = source.indexOf("\n\n  window.edex.onReceiveWidget", start);
   assert.ok(start !== -1 && end > start);

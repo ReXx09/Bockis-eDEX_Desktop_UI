@@ -85,3 +85,22 @@ test("Undo recovers a file move when writing the completed journal entry fails",
   assert.equal(await fs.promises.readFile(original, "utf8"), "keep me");
   assert.equal(fs.existsSync(journalPath), false);
 });
+
+test("A failed organization preserves the previous undo journal", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-organizer-journal-test-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sourceRoot = path.join(root, "source");
+  const journalPath = path.join(root, "journal.json");
+  await fs.promises.mkdir(sourceRoot);
+  await fs.promises.writeFile(path.join(sourceRoot, "notes.txt"), "keep");
+  const firstScan = await scanRoot(sourceRoot);
+  await executePlan(firstScan, {}, journalPath);
+  const previousJournal = await fs.promises.readFile(journalPath, "utf8");
+
+  await assert.rejects(executePlan(firstScan, {}, journalPath), /ENOENT|拒絕/);
+
+  assert.equal(await fs.promises.readFile(journalPath, "utf8"), previousJournal);
+  const result = await undoLast(journalPath);
+  assert.equal(result.undone, 1);
+  assert.equal(await fs.promises.readFile(path.join(sourceRoot, "notes.txt"), "utf8"), "keep");
+});

@@ -20,7 +20,7 @@ for (const language of langs) {
   for (const extra of Object.keys(obj).filter(key => !Object.hasOwn(data.en, key))) {
     console.error(`[i18n] ${language}: unknown key ${extra}`); errors++;
   }
-  const generated = fs.readFileSync(path.join(root, `${language}.js`), "utf8");
+  const generated = fs.readFileSync(path.join(root, `${language}.js`), "utf8").replace(/\r\n/g, "\n");
   const serialized = JSON.stringify(obj, null, 2);
   if (!generated.includes(serialized)) { console.error(`[i18n] ${language}: browser module out of date, run npm run i18n:build`); errors++; }
 }
