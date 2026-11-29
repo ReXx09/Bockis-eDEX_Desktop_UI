@@ -208,11 +208,24 @@
     while (controls.firstChild) panelsPage.append(controls.firstChild);
     const right = legacyEdex.querySelector(".studio-right");
     while (right.firstChild) previewPage.append(right.firstChild);
-    const windowsPage = createPage("windows", "Windows-Farbmanager", "Nur unterstützte Windows-Einstellungen werden verändert. Wiederherstellung bleibt verfügbar.");
+    const windowsPage = createPage("windows", "Windows Style", "Vorschau, echte Windows-Anpassungen und optionale Windhawk-Erweiterungen an einem Ort.");
     const windowsPreviewPage = createPage("windowsPreview", "Windows-11-Vorschau", "Explorer, Einstellungen, Start und Taskleiste ohne Registry-Änderung simulieren.");
     const windowsPreviewHost = document.createElement("div");
     windowsPreviewHost.className = "windows-style-preview-host";
     windowsPreviewPage.append(windowsPreviewHost);
+    const windowsOverview = document.createElement("section");
+    windowsOverview.className = "studio-windows-overview";
+    windowsOverview.dataset.studioAnchor = "windows-style-overview";
+    windowsOverview.innerHTML = `
+      <div>
+        <h3 data-i18n="studio.windows.overview.heading">Windows Style</h3>
+        <p data-i18n="studio.windows.overview.description">Gestalte dein Windows-Theme zuerst in der Vorschau. Erst mit „Windows anwenden“ werden ausgewählte Registry-Einstellungen übernommen.</p>
+      </div>
+      <div class="studio-windows-overview-actions">
+        <button type="button" data-act="show-windows-preview" data-i18n="studio.winPreview.openPreview">Live-Vorschau öffnen</button>
+        <button type="button" class="studio-primary" data-act="scroll-windows-apply" data-i18n="studio.windows.overview.apply">Windows anwenden</button>
+      </div>`;
+    windowsPage.append(windowsOverview);
     const windowsPreviewLink = document.createElement("button");
     windowsPreviewLink.type = "button";
     windowsPreviewLink.dataset.act = "show-windows-preview";
@@ -1461,6 +1474,12 @@
       if (action === "guide-theme") return startStudioTour("theme");
       if (action === "guide-windows") return startStudioTour("windows");
       if (action === "show-windows-preview") return showPage("windowsPreview");
+      if (action === "scroll-windows-apply") {
+        const target = get('[data-studio-anchor="windows-manager"]');
+        target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        target?.querySelector?.("input, select, button")?.focus?.();
+        return;
+      }
       if (action === "load") return loadSelection(themeDropdown.value, true);
         if (action === "open-windhawk-cli-release") {
           await api().themeStudioOpenWindowsStyleLink("cli-release");

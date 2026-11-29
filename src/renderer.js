@@ -7078,9 +7078,7 @@ function openSettings(focusPanel = "") {
           { id: "studio-colors", label: "eDEX-Farben", panel: "studio", section: "edex", anchor: "edex-colors" },
           { id: "studio-panels", label: "Fenster & Panels", panel: "studio", section: "edex", anchor: "panel-design" },
           { id: "studio-preview", label: "eDEX-Vorschau", panel: "studio", section: "edex", anchor: "live-preview" },
-          { id: "windows-manager", label: "Windows-Farbmanager", panel: "studio", section: "windows", anchor: "windows-manager" },
-          { id: "windows-preview", label: "Windows-11-Vorschau", panel: "studio", section: "windows", anchor: "windows-preview" },
-          { id: "windhawk", label: "Windows Style Integration", panel: "studio", section: "windows", anchor: "windhawk" }
+          { id: "windows-style", label: "Windows Style", panel: "studio", section: "windows", anchor: "windows-manager" }
         ]
       },
       {
@@ -7138,7 +7136,7 @@ function openSettings(focusPanel = "") {
         button.type = "button";
         button.className = "settings-submenu";
         button.dataset.submenu = child.id;
-        button.dataset.i18n = ({"language":"settings.nav.language","presets":"settings.nav.presets","startup":"settings.nav.startup","tours":"settings.nav.tours","layout":"settings.nav.layout","background":"settings.nav.background","panels":"settings.nav.panels","extensions":"settings.nav.extensions","theme-library":"settings.nav.library","studio-colors":"settings.nav.colors","studio-panels":"settings.nav.design","studio-preview":"settings.nav.preview","windows-manager":"settings.nav.windows","windows-preview":"settings.nav.windowsPreview","windhawk":"settings.nav.windhawk","windows-sync":"settings.nav.sync","profiles":"settings.nav.profiles"})[child.id];
+        button.dataset.i18n = ({"language":"settings.nav.language","presets":"settings.nav.presets","startup":"settings.nav.startup","tours":"settings.nav.tours","layout":"settings.nav.layout","background":"settings.nav.background","panels":"settings.nav.panels","extensions":"settings.nav.extensions","theme-library":"settings.nav.library","studio-colors":"settings.nav.colors","studio-panels":"settings.nav.design","studio-preview":"settings.nav.preview","windows-style":"settings.nav.windowsStyle","windows-sync":"settings.nav.sync","profiles":"settings.nav.profiles"})[child.id];
         button.textContent = window.edexI18n?.t?.(button.dataset.i18n) || child.label;
         button.setAttribute("aria-current", "false");
         children.append(button);

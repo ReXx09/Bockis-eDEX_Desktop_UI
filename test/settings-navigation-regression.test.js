@@ -284,12 +284,12 @@ test('search keeps one matching category open and restores the selected category
   assert.equal(group('studio').hidden, false);
   assert.equal(group('system').hidden, false);
   assertExpanded(['studio']);
-  assert.equal(submenu('windows-manager').getAttribute('aria-current'), 'true');
+  assert.equal(submenu('windows-style').getAttribute('aria-current'), 'true');
 
   group('system').querySelector('.settings-category').click();
   assertExpanded(['system']);
-  assert.equal(submenu('windows-manager').getAttribute('aria-current'), 'true');
-  input('Farbmanager');
+  assert.equal(submenu('windows-style').getAttribute('aria-current'), 'true');
+  input('Style');
   assertExpanded(['studio']);
   input('Windows');
   group('system').querySelector('.settings-category').click();
@@ -310,7 +310,7 @@ test('search keeps one matching category open and restores the selected category
   input('');
   assertExpanded(['studio']);
   assert.equal(group('general').hidden, false);
-  assert.equal(submenu('windows-manager').getAttribute('aria-current'), 'true');
+  assert.equal(submenu('windows-style').getAttribute('aria-current'), 'true');
 });
 
 test('a tour reveals its studio page when the active search had filtered it out', () => {

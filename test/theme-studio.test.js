@@ -45,6 +45,8 @@ test("Theme Studio includes separate guided tours for theme editing and Windows 
   assert.match(source,/data-id="windows-style-status"/);
   assert.match(source,/data-id="windows-style-mods"/);
   assert.match(source,/data-id="windows-recovery-status"/);
+  assert.match(source,/studio-windows-overview/);
+  assert.match(source,/data-act="scroll-windows-apply"/);
   assert.match(source,/data-theme-setting="panelStyle"/);
   assert.match(source,/studioBootstrap\?\.settings/);
 });
