@@ -16,7 +16,7 @@
     terminal: { fontFamily: "Fira Mono", cursorStyle: "block", foreground: "#00eaff", background: "#05080d" }
   });
 
-  function mount(root, { embedded = false, externalNavigation = false, runtimeThemeName = "", runtimeTheme = null } = {}) {
+  function mount(root, { embedded = false, externalNavigation = false, runtimeThemeName = "", runtimeTheme = null, runtimeSettings = null } = {}) {
     if (!root || root.dataset.mounted) return;
     root.dataset.mounted = "1";
     root.classList.add("bockis-studio");
@@ -24,7 +24,7 @@
     if (embedded && externalNavigation) root.classList.add("studio-external-navigation");
     root.innerHTML = `
       <div class="studio-header"><div><strong data-i18n="studio.header">BOCKIS // THEME STUDIO 2.0</strong><small data-i18n="studio.subtitle">Theme-, Windows- und Desktop-Manager</small></div>
-      <span class="studio-guide-actions"><button type="button" data-act="guide-theme" data-i18n="studio.tour.theme">Theme-Tour</button><button type="button" data-act="guide-windows" data-i18n="studio.tour.windows">Windows-Tour</button>${embedded ? '<button data-act="popout" data-i18n="studio.popout">↗ Eigenes Fenster öffnen</button>' : '<span class="studio-version">2.0</span>'}<button type="button" data-act="save-as" class="studio-primary" data-i18n="studio.save">Speichern</button><button type="button" class="studio-preview-toggle" data-act="toggle-studio-preview" data-i18n="studio.preview.toggle.open" aria-expanded="false">Vorschau öffnen</button></span></div>
+      <span class="studio-guide-actions"><button type="button" data-act="guide-theme" data-i18n="studio.tour.theme">Theme-Tour</button><button type="button" data-act="guide-windows" data-i18n="studio.tour.windows">Windows-Tour</button>${embedded ? '<button data-act="popout" data-i18n="studio.popout">↗ Eigenes Fenster öffnen</button>' : '<span class="studio-version">2.0</span>'}<button type="button" data-act="save" class="studio-primary" data-i18n="studio.save">Speichern</button><button type="button" class="studio-preview-toggle" data-act="toggle-studio-preview" data-i18n="studio.preview.toggle.open" aria-expanded="false">Vorschau öffnen</button></span></div>
       <nav class="studio-nav" aria-label="Theme-Studio-Bereiche">
         <button type="button" class="is-active" data-section="edex" aria-pressed="true"><span>▣</span><span data-i18n="studio.nav.edex">eDEX Design</span></button>
         <button type="button" data-section="windows" aria-pressed="false"><span>▱</span><span data-i18n="studio.nav.windows">Windows 11</span></button>
@@ -566,10 +566,18 @@
           const previewDrawer = root.querySelector(".studio-preview-drawer");
           const syncExternalPreviewPosition = () => {
             if (root.dataset.previewOpen !== "true" || !previewDrawer) return;
-            const settingsRect = settingsModal.getBoundingClientRect();
-            const previewRect = previewDrawer.getBoundingClientRect();
+            const widthValue = Number(settingsModal.querySelector("#set-preview-width")?.value || runtimeSettings?.previewModalWidth || 520);
+            const heightValue = Number(settingsModal.querySelector("#set-preview-height")?.value || runtimeSettings?.previewModalHeight || 720);
             const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1;
             const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 1;
+            const previewWidth = Math.min(Math.max(360, Math.round(widthValue)), Math.max(320, viewportWidth - 32));
+            const previewHeight = Math.min(Math.max(360, Math.round(heightValue)), Math.max(320, viewportHeight - 32));
+            previewDrawer.style.setProperty("width", `${previewWidth}px`, "important");
+            previewDrawer.style.setProperty("height", `${previewHeight}px`, "important");
+            previewDrawer.style.setProperty("max-width", `${previewWidth}px`, "important");
+            previewDrawer.style.setProperty("max-height", `${previewHeight}px`, "important");
+            const settingsRect = settingsModal.getBoundingClientRect();
+            const previewRect = previewDrawer.getBoundingClientRect();
             const gap = 16;
             const left = Math.max(8, Math.round((viewportWidth - settingsRect.width - previewRect.width - gap) / 2));
             const top = Math.max(8, Math.round((viewportHeight - settingsRect.height) / 2));
@@ -583,6 +591,7 @@
             settingsModal.dataset.externalPreviewSyncBound = "1";
             window.addEventListener("resize", syncExternalPreviewPosition);
             settingsModal.addEventListener("settings-modal-moved", syncExternalPreviewPosition);
+            settingsModal.addEventListener("settings-preview-size-changed", syncExternalPreviewPosition);
           }
           syncExternalPreviewPosition();
         } else if (settingsModal.dataset.previewPosition) {
@@ -1347,9 +1356,19 @@
     function renderComparison() {
       const container = get('[data-id="compare"]');
       container.replaceChildren();
+      container.classList.add("studio-compare-slider");
+      const viewport = document.createElement("div");
+      viewport.className = "studio-compare-viewport";
+      const beforeLayer = document.createElement("div");
+      beforeLayer.className = "studio-compare-before";
+      const divider = document.createElement("div");
+      divider.className = "studio-compare-divider";
+      divider.setAttribute("aria-hidden", "true");
+      const cards = [];
       for (const [title, sample] of [["Vorher", originalTheme], ["Nachher", theme]]) {
         const card = document.createElement("div");
         card.className = "studio-compare-card";
+        card.dataset.side = title === "Vorher" ? "before" : "after";
         const heading = document.createElement("strong");
         heading.textContent = title;
         card.append(heading);
@@ -1367,9 +1386,29 @@
         const typography = document.createElement("small");
         typography.textContent = `${sample.cssvars?.font_main || "United Sans Medium"} · ${sample.terminal?.fontFamily || "Fira Mono"} · ${sample.panelStyle || "square"}`;
         card.append(typography);
-        container.append(card);
+        cards.push(card);
       }
+      viewport.append(cards[1]);
+      beforeLayer.append(cards[0]);
+      viewport.append(beforeLayer, divider);
+      const range = document.createElement("input");
+      range.type = "range";
+      range.className = "studio-compare-range";
+      range.min = "0";
+      range.max = "100";
+      range.value = "50";
+      range.step = "1";
+      range.setAttribute("aria-label", "Vorher-Nachher-Vergleich");
+      const updateSlider = () => {
+        const position = Number(range.value);
+        cards[0].style.width = `${viewport.getBoundingClientRect().width}px`;
+        beforeLayer.style.width = `${position}%`;
+        divider.style.left = `${position}%`;
+      };
+      range.addEventListener("input", updateSlider);
+      container.append(viewport, range);
       container.hidden = false;
+      updateSlider();
     }
     async function saveDesktopSettings() {
       const wallpaper = get('[data-id="desktop-wallpaper"]').value;
@@ -1552,6 +1591,7 @@
       get('[data-id="name"]').value = name;
       renderWindowsImport(theme.windowsThemeImport);
       refreshInputs();
+      await renderThemeLibrary(filteredThemeNames());
       status(`Theme „${name}“ geladen. Änderungen am Theme bitte hier mit „Speichern“ sichern.`);
     }
     async function loadSelection(name, force = false) {
@@ -1654,21 +1694,6 @@
         const open = root.dataset.previewOpen !== "true";
         setStudioPreviewOpen(open);
         return;
-      }
-      if (action === "save-as") {
-        const suggested = selected || "mein_theme";
-        const name = window.prompt("Theme-Name für die interne Speicherung:", suggested);
-        if (!name?.trim()) return;
-        const saved = await api().themeStudioSave(name.trim(), theme);
-        theme = saved.theme;
-        selected = saved.name;
-        originalTheme = JSON.parse(JSON.stringify(theme));
-        get('[data-id="name"]').value = selected;
-        await refreshList(selected);
-        refreshInputs();
-        const exported = await api().themeStudioExport(selected);
-        if (!exported.canceled) return status(`Theme „${selected}“ gespeichert und als Paket exportiert.`);
-        return status(`Theme „${selected}“ gespeichert.`);
       }
       if (action === "show-windows-preview") return showPage("windowsPreview");
       if (action === "scroll-windows-apply") {
@@ -1881,7 +1906,15 @@
         return status("Neues Theme erstellt. Bitte benennen und speichern.");
       }
       if (action === "save") {
-        const name = get('[data-id="name"]').value.trim();
+        let name = get('[data-id="name"]').value.trim() || selected;
+        const isBuiltin = name === selected
+          && typeof themeCatalog !== "undefined"
+          && !themeCatalog.custom.includes(selected);
+        if (isBuiltin && name === selected) {
+          name = window.prompt("Original-Themes sind schreibgeschützt. Neuer Name für das eigene Theme:", `${selected}-custom`)?.trim() || "";
+          if (!name) return;
+          get('[data-id="name"]').value = name;
+        }
         if (name !== selected && [...themeDropdown.options].some((option) => option.value === name)) {
           const prompt = window.edexI18n?.t?.("studio.confirmOverwrite", { name })
             || `Das Theme „${name}“ existiert bereits. Soll der aktuelle Entwurf unter diesem Namen gespeichert werden? Eigene Themes werden vorher gesichert; Original-Themes bleiben schreibgeschützt.`;

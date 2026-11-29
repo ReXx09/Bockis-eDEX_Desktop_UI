@@ -23,9 +23,26 @@ test('settings window leaves room for the Windows taskbar', () => {
   assert.match(css, /\.modal_popup\.settings-modal \{[\s\S]*?height: min\(46rem, calc\(100vh - 4rem\)\);[\s\S]*?max-height: calc\(100vh - 4rem\) !important;/);
   assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*?height: calc\(100vh - 3rem\);[\s\S]*?max-height: calc\(100vh - 3rem\) !important;/);
 });
-test('settings window keeps a stable default size and can be resized manually', () => {
-  assert.match(css, /\.modal_popup\.settings-modal \{[\s\S]*?min-height: 32rem;[\s\S]*?resize: both;/);
+test('settings window keeps a fixed size and disables manual resizing', () => {
+  assert.match(css, /\.modal_popup\.settings-modal \{[\s\S]*?min-height: min\(46rem, calc\(100vh - 4rem\)\);[\s\S]*?resize: none;/);
   assert.match(css, /\.modal_popup\.settings-modal \{[\s\S]*?width: min\(88\.75rem, 96vw\);/);
+});
+test('settings window exposes persistent width and height controls', () => {
+  assert.match(renderer, /id="set-settings-width"[^>]+min="760"[^>]+max="1600"/);
+  assert.match(renderer, /id="set-settings-height"[^>]+min="480"[^>]+max="900"/);
+  assert.match(renderer, /settingsModalWidth/);
+  assert.match(renderer, /id="set-preview-width"[^>]+min="360"[^>]+max="900"/);
+  assert.match(renderer, /id="set-preview-height"[^>]+min="360"[^>]+max="1000"/);
+  assert.match(renderer, /previewModalWidth/);
+  assert.match(renderer, /previewModalHeight/);
+});
+
+test('external eDEX preview has fixed default dimensions and viewport-safe docking', () => {
+  const previewCss = fs.readFileSync(path.join(root, 'src', 'theme-studio.css'), 'utf8');
+  assert.match(previewCss, /\.studio-preview-drawer\{[\s\S]*?width:520px;height:720px;[\s\S]*?max-height:calc\(100vh - 32px\)/);
+  assert.match(studio, /style\.setProperty\("width", `\$\{previewWidth\}px`, "important"\)/);
+  assert.match(studio, /style\.setProperty\("height", `\$\{previewHeight\}px`, "important"\)/);
+  assert.match(renderer, /settingsModalHeight/);
 });
 test('panel design submenu actually opens panel design instead of desktop tab', () => {
   assert.match(renderer, /id: "studio-panels"[^\n]*section: "edex", anchor: "panel-design"/);

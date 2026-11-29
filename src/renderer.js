@@ -6725,6 +6725,21 @@ function openSettings(focusPanel = "") {
   if (document.getElementById("settingsEditor")) return;
   const modal = document.createElement("div");
   modal.className = "modal_popup info settings-modal";
+  const applySettingsModalDimensions = (settings) => {
+    const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1;
+    const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 1;
+    const maxWidth = Math.max(320, viewportWidth - 32);
+    const maxHeight = Math.max(360, viewportHeight - 48);
+    const width = Math.min(Math.max(760, Math.round(Number(settings.settingsModalWidth) || 1420)), Math.min(1600, maxWidth));
+    const height = Math.min(Math.max(480, Math.round(Number(settings.settingsModalHeight) || 736)), maxHeight);
+    if (!modal.style?.setProperty) return;
+    modal.style.setProperty("width", `${width}px`, "important");
+    modal.style.setProperty("height", `${height}px`, "important");
+    modal.style.setProperty("max-width", `${width}px`, "important");
+    modal.style.setProperty("max-height", `${height}px`, "important");
+    modal.style.setProperty("left", `${Math.max(8, (viewportWidth - width) / 2)}px`, "important");
+    modal.style.setProperty("top", `${Math.max(8, (viewportHeight - height) / 2)}px`, "important");
+  };
   const enableSettingsDragging = () => {
     const handle = modal.querySelector(":scope > h1");
     if (!handle) return;
@@ -6828,6 +6843,26 @@ function openSettings(focusPanel = "") {
         <td>顯示器數量</td>
         <td>各自獨立視窗，非鏡像</td>
         <td>${state.displays.length || 1} 台</td>
+      </tr>
+      <tr>
+        <td>Settings-Fenster-Breite</td>
+        <td>Breite des Einstellungsfensters in Pixeln (760–1600)</td>
+        <td><input id="set-settings-width" type="number" min="760" max="1600" step="10" value="${Math.round(Number(state.settings.settingsModalWidth) || 1420)}"></td>
+      </tr>
+      <tr>
+        <td>Settings-Fenster-Höhe</td>
+        <td>Höhe des Einstellungsfensters in Pixeln (480–900)</td>
+        <td><input id="set-settings-height" type="number" min="480" max="900" step="10" value="${Math.round(Number(state.settings.settingsModalHeight) || 736)}"></td>
+      </tr>
+      <tr>
+        <td>eDEX-Vorschau-Breite</td>
+        <td>Breite des Vorschaufensters in Pixeln (360–900)</td>
+        <td><input id="set-preview-width" type="number" min="360" max="900" step="10" value="${Math.round(Number(state.settings.previewModalWidth) || 520)}"></td>
+      </tr>
+      <tr>
+        <td>eDEX-Vorschau-Höhe</td>
+        <td>Höhe des Vorschaufensters in Pixeln (360–1000)</td>
+        <td><input id="set-preview-height" type="number" min="360" max="1000" step="10" value="${Math.round(Number(state.settings.previewModalHeight) || 720)}"></td>
       </tr>
       <tr>
         <td>主題</td>
@@ -7028,6 +7063,10 @@ function openSettings(focusPanel = "") {
         || rowContains(row, "set-window-zone-enabled")
         || rowContains(row, "set-zone-left")
         || rowContains(row, "set-grid")
+        || rowContains(row, "set-settings-width")
+        || rowContains(row, "set-settings-height")
+        || rowContains(row, "set-preview-width")
+        || rowContains(row, "set-preview-height")
         || rowContains(row, "set-layout-mode")
         || rowContains(row, "set-ui-scale")) return "layout";
       if (rowContains(row, "set-theme")
@@ -7363,7 +7402,8 @@ function openSettings(focusPanel = "") {
       embedded: true,
       externalNavigation: true,
       runtimeThemeName: state.themeName,
-      runtimeTheme: state.theme
+      runtimeTheme: state.theme,
+      runtimeSettings: state.settings
     });
     // A shared studio draft survives submenu changes. Mark its menu group when dirty.
     studioHost.addEventListener("bockis-theme-dirty", (event) => {
@@ -7452,6 +7492,19 @@ function openSettings(focusPanel = "") {
   window.edexI18n?.translatePage?.(modal);
   // Settings needs more room than standard dialogs, especially for Theme Studio.
   placeCentered(modal, { width: Math.min(1420, window.innerWidth * 0.94) });
+  applySettingsModalDimensions(modal, state.settings);
+  const resizeSetting = () => {
+    applySettingsModalDimensions(modal, {
+      settingsModalWidth: modal.querySelector("#set-settings-width")?.value || state.settings.settingsModalWidth,
+      settingsModalHeight: modal.querySelector("#set-settings-height")?.value || state.settings.settingsModalHeight
+    });
+    setSaveStatus("Ungespeicherte Änderungen", true);
+    modal.dispatchEvent(new CustomEvent("settings-preview-size-changed"));
+  };
+  modal.querySelector("#set-settings-width")?.addEventListener("input", resizeSetting);
+  modal.querySelector("#set-settings-height")?.addEventListener("input", resizeSetting);
+  modal.querySelector("#set-preview-width")?.addEventListener("input", resizeSetting);
+  modal.querySelector("#set-preview-height")?.addEventListener("input", resizeSetting);
   window.edex?.getStartWithWindows?.().then((enabled) => {
     const checkbox = modal.querySelector("#set-start-with-windows");
     if (checkbox) checkbox.checked = Boolean(enabled);
@@ -7652,6 +7705,22 @@ function openSettings(focusPanel = "") {
     const searchFontValue = Number.isFinite(searchFontRaw)
       ? Math.max(8, Math.min(72, Math.round(searchFontRaw)))
       : 12;
+    const settingsModalWidthRaw = Number(modal.querySelector("#set-settings-width")?.value);
+    const settingsModalWidth = Number.isFinite(settingsModalWidthRaw)
+      ? Math.max(760, Math.min(1600, Math.round(settingsModalWidthRaw)))
+      : 1420;
+    const settingsModalHeightRaw = Number(modal.querySelector("#set-settings-height")?.value);
+    const settingsModalHeight = Number.isFinite(settingsModalHeightRaw)
+      ? Math.max(480, Math.min(900, Math.round(settingsModalHeightRaw)))
+      : 736;
+    const previewModalWidthRaw = Number(modal.querySelector("#set-preview-width")?.value);
+    const previewModalWidth = Number.isFinite(previewModalWidthRaw)
+      ? Math.max(360, Math.min(900, Math.round(previewModalWidthRaw)))
+      : 520;
+    const previewModalHeightRaw = Number(modal.querySelector("#set-preview-height")?.value);
+    const previewModalHeight = Number.isFinite(previewModalHeightRaw)
+      ? Math.max(360, Math.min(1000, Math.round(previewModalHeightRaw)))
+      : 720;
     const dockEnabledValue = Boolean(modal.querySelector("#set-dock")?.checked);
     const taskbarIntegrationEnabled = Boolean(modal.querySelector("#set-taskbar-integration")?.checked);
     const dockFrameValue = String(modal.querySelector("#set-dock-frame")?.value || state.settings?.dockFrameStyle || "rounded");
@@ -7697,6 +7766,10 @@ function openSettings(focusPanel = "") {
       rainFontSize: rainFontValue,
       rainSpeed: rainSpeedValue,
       searchFontSize: searchFontValue,
+      settingsModalWidth,
+      settingsModalHeight,
+      previewModalWidth,
+      previewModalHeight,
       layoutMode: layoutModeValue,
       theme: themeName,
       keepThemeWallpaper,

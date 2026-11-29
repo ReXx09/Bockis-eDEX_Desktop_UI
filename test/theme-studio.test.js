@@ -150,12 +150,16 @@ test("Theme Studio keeps a shared draft and moves controls into separate pages",
   assert.match(source, /colorsPage\.append\(colorFields\)/);
   assert.match(source, /while \(controls\.firstChild\) panelsPage\.append/);
   assert.match(source, /previewPage\.append\(comparison\)/);
+  assert.match(source, /studio-compare-range/);
+  assert.match(source, /beforeLayer\.style\.width/);
+  assert.match(source, /aria-label", "Vorher-Nachher-Vergleich"/);
   assert.match(source, /JSON\.stringify\(theme\) !== JSON\.stringify\(originalTheme\)/);
   assert.match(source, /libraryList\.dataset\.id = "theme-library-list"/);
   assert.match(source, /data-library-action/);
   assert.match(source, /showPage\("colors"\)/);
   assert.match(source, /const allThemeNames = \(\) => \[\.\.\.new Set\([\s\S]*?themeCatalog\.builtin[\s\S]*?themeCatalog\.custom/);
   assert.match(source, /filter === "all" \|\| !Array\.isArray\(themeCatalog\[filter\]\)/);
+  assert.match(source, /renderWindowsImport\(theme\.windowsThemeImport\);[\s\S]*?await renderThemeLibrary\(filteredThemeNames\(\)\);/);
   assert.match(source, /button\.addEventListener\("click", busy\(async \(\) => \{[\s\S]*?\}\)\);/);
   assert.doesNotMatch(source, /button\.addEventListener\("click", busy\(async \(\) => \{[\s\S]*?\}\)\(\)\);/);
   assert.doesNotMatch(source, /themePreviewColor|studio-library-swatch|studio-library-font/);
@@ -166,6 +170,8 @@ test("Theme Studio keeps a shared draft and moves controls into separate pages",
   assert.match(studioCss, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(studioCss, /\.settings-modal\.settings-with-external-preview \.theme-studio-in-settings \.studio-preview-drawer[\s\S]*?width:min\(23vw,520px\)/);
   assert.match(studioCss, /\.settings-modal\.settings-with-external-preview[\s\S]*?position:fixed/);
+  assert.match(studioCss, /\.studio-compare-viewport[\s\S]*?overflow:hidden/);
+  assert.match(studioCss, /\.studio-compare-divider[\s\S]*?background:#fff/);
   assert.match(source, /syncExternalPreviewPosition/);
   assert.match(source, /settings-modal-moved/);
   const css = fs.readFileSync(path.join(__dirname, "..", "src", "organizer.css"), "utf8");
@@ -958,6 +964,13 @@ test("Theme Studio text color input and runtime CSS variables are independent", 
   assert.match(layout, /--color_text_b/);
   const css = fs.readFileSync(path.join(__dirname, "..", "src", "organizer.css"), "utf8");
   assert.match(css, /var\(--color_text_r/);
+});
+
+test("Theme Studio header saves the current draft instead of forcing export naming", () => {
+  const studio = fs.readFileSync(path.join(__dirname, "..", "src", "theme-studio.js"), "utf8");
+  assert.match(studio, /data-act="save" class="studio-primary"/);
+  assert.doesNotMatch(studio, /data-act="save-as" class="studio-primary"/);
+  assert.match(studio, /const isBuiltin = name === selected[\s\S]*themeCatalog\.custom\.includes\(selected\)/);
 });
 
 test("Role-specific text colors are backward-compatible and independent", () => {

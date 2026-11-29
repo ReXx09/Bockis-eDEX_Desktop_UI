@@ -3628,8 +3628,8 @@ div.modal_popup input[type="color"],
     max-width: 96vw;
     height: min(46rem, calc(100vh - 4rem));
     max-height: calc(100vh - 4rem) !important;
-    min-height: 32rem;
-    resize: both;
+    min-height: min(46rem, calc(100vh - 4rem));
+    resize: none;
     overflow: hidden !important;
     padding: 1rem 1.15rem 0.7rem !important;
 }
@@ -3960,8 +3960,8 @@ div.modal_popup input[type="color"],
         width: 96vw;
         height: calc(100vh - 3rem);
         max-height: calc(100vh - 3rem) !important;
-        min-height: 0;
-        resize: both;
+        min-height: calc(100vh - 3rem);
+        resize: none;
         padding: 0.65rem !important;
     }
 

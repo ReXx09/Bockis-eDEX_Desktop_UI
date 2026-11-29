@@ -15,6 +15,16 @@ test("Preserves analog clock mode when saving unrelated settings", (t) => {
   assert.equal(loadSettings(dir).clockDisplayMode, "analog");
 });
 
+test("Persists and clamps the external preview dimensions", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-preview-settings-test-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  saveSettings(dir, { previewModalWidth: 1200, previewModalHeight: 200 });
+  const settings = loadSettings(dir);
+  assert.equal(settings.previewModalWidth, 900);
+  assert.equal(settings.previewModalHeight, 360);
+});
+
 test("Migrates legacy Windows color modes to independent features", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-settings-test-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
