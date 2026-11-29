@@ -30,8 +30,10 @@ contextBridge.exposeInMainWorld("edex", {
   saveSettings: (patch) => ipcRenderer.invoke("save-settings", patch),
   saveDisplayLayout: (layout) => ipcRenderer.invoke("save-display-layout", layout),
   raiseOverlay: () => ipcRenderer.invoke("raise-overlay"),
-  transferWidget: (targetDisplayId, widget) =>
-    ipcRenderer.invoke("transfer-widget", { targetDisplayId, widget }),
+  transferWidget: (targetDisplayId, widget, options = {}) =>
+    ipcRenderer.invoke("transfer-widget", { targetDisplayId, widget, confirmReceipt: options?.confirmReceipt === true }),
+  sendWidgetTransferReceipt: (transferId, result) =>
+    ipcRenderer.send("widget-transfer-receipt", { ...result, transferId }),
   getTheme: (name) => ipcRenderer.invoke("get-theme", name),
   getAppVersion: () => ipcRenderer.invoke("get-app-version"),
   checkForUpdates: () => ipcRenderer.invoke("check-for-updates"),
@@ -184,7 +186,7 @@ contextBridge.exposeInMainWorld("edex", {
     ipcRenderer.on("update-available", (_e, payload) => fn(payload));
   },
   onReceiveWidget: (fn) => {
-    ipcRenderer.on("receive-widget", (_e, widget) => fn(widget));
+    ipcRenderer.on("receive-widget", (_e, widget, transferId) => fn(widget, transferId));
   },
   onShutdownRequested: (fn) => {
     ipcRenderer.on("shutdown-request", () => fn());

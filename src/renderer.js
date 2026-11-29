@@ -1874,14 +1874,6 @@ const PANEL_ICON_CHOICES = [
   { id: "processes", label: "Prozesse" }
 ];
 
-function setPanelIcon(id, icon) {
-  if (!state.layout[id] || !PANEL_ICON_CHOICES.some((item) => item.id === icon)) return;
-  state.layout[id] = { ...state.layout[id], icon };
-  persistLayout();
-  renderDockItems();
-  toast(`Icon für „${PANEL_META[id]?.title || id}“ geändert`);
-}
-
 function dockIcon(kind, id) {
   if (kind === "desktop" || kind === "path") return "folders";
   const icons = {
@@ -2761,9 +2753,10 @@ function panelTourZoneRect() {
 
 function startPanelTour(id, { includeCommon = false } = {}) {
   const card = () => document.getElementById(`card_${id}`);
+  if (!card()?.isConnected) return false;
   return window.edexPanelTour?.show?.(id, card, {
     includeCommon,
-    openSetup: () => openPanelSetup(document.getElementById(`card_${id}`)),
+    openSetup: () => card()?.isConnected ? openPanelSetup(card()) : null,
     preview: previewPanelTourControl,
     onSaved: syncPanelTourSavedVisual,
     zoneRect: panelTourZoneRect
@@ -2778,11 +2771,20 @@ async function savePanelTourState(panelTours) {
 }
 
 function openPanelSetup(el) {
+  if (!el?.isConnected) {
+    toast(window.edexI18n?.t?.("panelSetup.unavailable") || "Das Panel ist nicht mehr verfügbar.");
+    return null;
+  }
   closeCardMenus();
   const id = panelSetupId(el);
   const pathCard = id === "path"
     ? state.pathCards.find((card) => card.id === el?.id?.slice(5))
     : null;
+  if (id === "panel" || (id === "path" && !pathCard)
+    || (id !== "desktop" && id !== "path" && (!PANEL_META[id] || !state.layout[id]))) {
+    toast(window.edexI18n?.t?.("panelSetup.unavailable") || "Das Panel ist nicht mehr verfügbar.");
+    return null;
+  }
   const title = id === "desktop"
     ? "Systemdesktop"
     : id === "path"
@@ -2795,74 +2797,74 @@ function openPanelSetup(el) {
     return `<option value="${escapeHtml(item.color || "__default__")}" ${color === currentPanelBg ? "selected" : ""}>${escapeHtml(item.label)}</option>`;
   }).join("");
   const nameSetup = PANEL_META[id] && id !== "desktop"
-    ? `<tr><td>Panel-Name / Dock-Beschriftung</td><td><input id="panel-name" type="text" maxlength="48" spellcheck="false" placeholder="${escapeHtml(PANEL_META[id].title)}"></td></tr>`
+    ? `<tr><td data-i18n="panelSetup.name">Panel-Name / Dock-Beschriftung</td><td><input id="panel-name" type="text" maxlength="48" spellcheck="false" placeholder="${escapeHtml(PANEL_META[id].title)}"></td></tr>`
     : "";
   const body = id === "desktop"
-    ? `<tr><td>Ansicht</td><td><select id="panel-desktop-view"><option value="grid">Raster</option><option value="list">Liste</option></select></td></tr>
-      <tr><td>Filter</td><td><select id="panel-desktop-filter">
-        <option value="all">Alle</option>
-        <option value="folders">Ordner</option>
-        <option value="icons">Symbole</option>
-        <option value="documents">Dokumente</option>
-        <option value="images">Bilder</option>
-        <option value="videos">Videos</option>
-        <option value="audio">Audio</option>
-        <option value="archives">Archive</option>
-        <option value="apps">Anwendungen</option>
-        <option value="other">Sonstige</option>
+    ? `<tr><td data-i18n="panelSetup.view">Ansicht</td><td><select id="panel-desktop-view"><option value="grid" data-i18n="panelSetup.grid">Raster</option><option value="list" data-i18n="panelSetup.list">Liste</option></select></td></tr>
+      <tr><td data-i18n="panelSetup.filter">Filter</td><td><select id="panel-desktop-filter">
+        <option value="all" data-i18n="panelSetup.all">Alle</option>
+        <option value="folders" data-i18n="panelSetup.folders">Ordner</option>
+        <option value="icons" data-i18n="panelSetup.icons">Symbole</option>
+        <option value="documents" data-i18n="panelSetup.documents">Dokumente</option>
+        <option value="images" data-i18n="panelSetup.images">Bilder</option>
+        <option value="videos" data-i18n="panelSetup.videos">Videos</option>
+        <option value="audio" data-i18n="panelSetup.audio">Audio</option>
+        <option value="archives" data-i18n="panelSetup.archives">Archive</option>
+        <option value="apps" data-i18n="panelSetup.apps">Anwendungen</option>
+        <option value="other" data-i18n="panelSetup.other">Sonstige</option>
       </select></td></tr>
-      <tr><td>Gruppierung</td><td><input id="panel-desktop-grouped" type="checkbox"> Kategorien gruppieren</td></tr>`
-      + `<tr><td>Icongröße</td><td><input id="panel-desktop-icon-scale" type="number" min="0.6" max="2" step="0.1"></td></tr>`
+      <tr><td data-i18n="panelSetup.grouping">Gruppierung</td><td><input id="panel-desktop-grouped" type="checkbox"> <span data-i18n="panelSetup.groupCategories">Kategorien gruppieren</span></td></tr>`
+      + `<tr><td data-i18n="panelSetup.iconSize">Icongröße</td><td><input id="panel-desktop-icon-scale" type="number" min="0.6" max="2" step="0.1"></td></tr>`
     : id === "clock"
     ? `
-      <tr><td>Darstellung</td><td><select id="panel-clock-mode"><option value="digital">Digital</option><option value="analog">Analog</option></select></td></tr>
-      <tr><td>Datum</td><td><input id="panel-clock-date" type="checkbox"></td></tr>
-      <tr><td>Skalierung</td><td><input id="panel-clock-scale" type="number" min="0.25" max="2" step="0.05"></td></tr>
-      <tr><td>Zeitformat</td><td><select id="panel-clock-time-format">
+      <tr><td data-i18n="panelSetup.display">Darstellung</td><td><select id="panel-clock-mode"><option value="digital" data-i18n="panelSetup.digital">Digital</option><option value="analog" data-i18n="panelSetup.analog">Analog</option></select></td></tr>
+      <tr><td data-i18n="panelSetup.date">Datum</td><td><input id="panel-clock-date" type="checkbox"></td></tr>
+      <tr><td data-i18n="panelSetup.scale">Skalierung</td><td><input id="panel-clock-scale" type="number" min="0.25" max="2" step="0.05"></td></tr>
+      <tr><td data-i18n="panelSetup.timeFormat">Zeitformat</td><td><select id="panel-clock-time-format">
         <option value="24h-seconds">24h · HH:MM:SS</option>
         <option value="24h-short">24h · HH:MM</option>
         <option value="12h-seconds">12h · hh:MM:SS</option>
         <option value="12h-short">12h · hh:MM</option>
       </select></td></tr>
-      <tr><td>Datumsformat</td><td><select id="panel-clock-date-format">
+      <tr><td data-i18n="panelSetup.dateFormat">Datumsformat</td><td><select id="panel-clock-date-format">
         <option value="yy/m/d">YY/M/D</option>
         <option value="dd/mm/yy">DD/MM/YY</option>
         <option value="mm/dd/yy">MM/DD/YY</option>
         <option value="dd.mm.yy">DD.MM.YY</option>
         <option value="yyyy/mm/dd">YYYY/MM/DD</option>
       </select></td></tr>
-      <tr><td>Uhr-Hervorhebung</td><td><input id="panel-clock-led" type="color"><input id="panel-clock-led-hex" type="text" spellcheck="false"></td></tr>
-      <tr><td>Rastergröße</td><td>${gridSize()} × ${gridSize()} px</td></tr>
-      <tr><td>Mindestgröße analog</td><td>${analogClockMinimum().cells} × ${analogClockMinimum().cells} Rasterfelder (${analogClockMinimum().px} × ${analogClockMinimum().px} px)</td></tr>`
+      <tr><td data-i18n="panelSetup.clockAccent">Uhr-Hervorhebung</td><td><input id="panel-clock-led" type="color"><input id="panel-clock-led-hex" type="text" spellcheck="false"></td></tr>
+      <tr><td data-i18n="panelSetup.gridSize">Rastergröße</td><td>${gridSize()} × ${gridSize()} px</td></tr>
+      <tr><td data-i18n="panelSetup.analogMinimum">Mindestgröße analog</td><td>${analogClockMinimum().cells} × ${analogClockMinimum().cells} <span data-i18n="panelSetup.gridCells">Rasterfelder</span> (${analogClockMinimum().px} × ${analogClockMinimum().px} px)</td></tr>`
     : id === "ram"
-      ? `<tr><td>Anzeige</td><td><select id="panel-ram-mode"><option value="used">USED</option><option value="free">FREE</option><option value="cached">CACHED</option><option value="available">AVAILABLE</option><option value="total">TOTAL</option></select></td></tr>`
+      ? `<tr><td data-i18n="panelSetup.display">Anzeige</td><td><select id="panel-ram-mode"><option value="used">USED</option><option value="free">FREE</option><option value="cached">CACHED</option><option value="available">AVAILABLE</option><option value="total">TOTAL</option></select></td></tr>`
       : id === "path"
-        ? `<tr><td>Icongröße</td><td><input id="panel-path-icon-scale" type="number" min="0.6" max="2" step="0.1"></td></tr>
-      <tr><td>Schriftgröße</td><td><input id="panel-path-font-scale" type="number" min="0.7" max="1.8" step="0.1"></td></tr>`
+        ? `<tr><td data-i18n="panelSetup.iconSize">Icongröße</td><td><input id="panel-path-icon-scale" type="number" min="0.6" max="2" step="0.1"></td></tr>
+      <tr><td data-i18n="panelSetup.fontSize">Schriftgröße</td><td><input id="panel-path-font-scale" type="number" min="0.7" max="1.8" step="0.1"></td></tr>`
       : id === "filesearch"
-        ? `<tr><td>Schriftgröße</td><td><input id="panel-search-font" type="number" min="8" max="72" step="1"></td></tr>`
+        ? `<tr><td data-i18n="panelSetup.fontSize">Schriftgröße</td><td><input id="panel-search-font" type="number" min="8" max="72" step="1"></td></tr>`
         : id === "taskdock"
-          ? `<tr><td>Automatisch wachsen</td><td><input id="panel-taskdock-auto-grow" type="checkbox"> Inhalt vergrößern, nicht automatisch verkleinern</td></tr>
-      <tr><td>Maximale Breite</td><td><input id="panel-taskdock-max-width" type="number" min="50" max="100" step="5"> % der Arbeitsfläche</td></tr>
-      <tr><td>Kachelgröße</td><td><select id="panel-taskdock-tile-size">
-        <option value="compact">Kompakt</option>
-        <option value="standard">Standard</option>
-        <option value="large">Groß</option>
+          ? `<tr><td data-i18n="panelSetup.autoGrow">Automatisch wachsen</td><td><input id="panel-taskdock-auto-grow" type="checkbox"> <span data-i18n="panelSetup.autoGrowHelp">Inhalt vergrößern, nicht automatisch verkleinern</span></td></tr>
+      <tr><td data-i18n="panelSetup.maxWidth">Maximale Breite</td><td><input id="panel-taskdock-max-width" type="number" min="50" max="100" step="5"> <span data-i18n="panelSetup.workspacePercent">% der Arbeitsfläche</span></td></tr>
+      <tr><td data-i18n="panelSetup.tileSize">Kachelgröße</td><td><select id="panel-taskdock-tile-size">
+        <option value="compact" data-i18n="panelSetup.compact">Kompakt</option>
+        <option value="standard" data-i18n="panelSetup.standard">Standard</option>
+        <option value="large" data-i18n="panelSetup.large">Groß</option>
       </select></td></tr>
-      <tr><td>Beschriftungen</td><td><input id="panel-taskdock-show-labels" type="checkbox"> Namen unter den Icons anzeigen</td></tr>`
+      <tr><td data-i18n="panelSetup.labels">Beschriftungen</td><td><input id="panel-taskdock-show-labels" type="checkbox"> <span data-i18n="panelSetup.labelsHelp">Namen unter den Icons anzeigen</span></td></tr>`
         : id === "weather"
-          ? `<tr><td>Wetter-Standort</td><td><select id="panel-weather-location">
+          ? `<tr><td data-i18n="panelGuide.weather.location.title">Wetter-Standort</td><td><select id="panel-weather-location">
         ${WEATHER_LOCATION_PRESETS.map((location) => `<option value="${escapeHtml(location)}">${escapeHtml(location)}</option>`).join("")}
-        <option value="__custom__">Benutzerdefiniert</option>
-      </select><input id="panel-weather-location-custom" type="text" maxlength="128" placeholder="Ort, Stadt oder Region" hidden></td></tr>`
-        : `<tr><td>Panel-Einstellungen</td><td>Für dieses Panel sind derzeit keine individuellen Optionen vorhanden.</td></tr>`;
+        <option value="__custom__" data-i18n="panelSetup.custom">Benutzerdefiniert</option>
+      </select><input id="panel-weather-location-custom" type="text" maxlength="128" placeholder="Ort, Stadt oder Region" data-i18n-placeholder="panelSetup.locationPlaceholder" hidden></td></tr>`
+        : `<tr><td data-i18n="panelSetup.settings">Panel-Einstellungen</td><td data-i18n="panelSetup.noOptions">Für dieses Panel sind derzeit keine individuellen Optionen vorhanden.</td></tr>`;
   const panelFontScale = id === "desktop"
     ? state.desktopFontScale || state.settings.desktopFontScale || 1
-    : state.layout[id]?.fontScale || 1;
+    : id === "path" ? pathCard.fontScale || 1 : state.layout[id]?.fontScale || 1;
   const zoneSetup = PANEL_META[id]
-    ? `<tr><td>Positionierungszone</td><td><select id="panel-zone">
-        <option value="workspace" ${state.layout[id]?.zone !== "edge" ? "selected" : ""}>Skalierzone</option>
-        <option value="edge" ${state.layout[id]?.zone === "edge" ? "selected" : ""}>Randzone</option>
+    ? `<tr><td data-i18n="panelSetup.zone">Positionierungszone</td><td><select id="panel-zone">
+        <option value="workspace" data-i18n="panelSetup.workspaceZone" ${state.layout[id]?.zone !== "edge" ? "selected" : ""}>Skalierzone</option>
+        <option value="edge" data-i18n="panelSetup.edgeZone" ${state.layout[id]?.zone === "edge" ? "selected" : ""}>Randzone</option>
       </select></td></tr>`
     : "";
   const tourAvailable = Boolean(PANEL_META[id] && id !== "dock");
@@ -2871,21 +2873,21 @@ function openPanelSetup(el) {
     ? `<tr><td data-i18n="panelGuide.section.title">Hilfe & Einführung</td><td><label><input type="checkbox" id="panel-tour-auto" ${tourDisabled ? "" : "checked"}> <span data-i18n="panelGuide.auto">Einführung für diesen Panel-Typ beim ersten Hinzufügen anzeigen</span></label><div class="panel-tour-help-actions"><button type="button" id="panel-tour-replay" data-i18n="panelGuide.replaySpecific">Panel-Funktionen erklären</button><button type="button" id="panel-tour-replay-all" data-i18n="panelGuide.replayCommon">Tour mit Zonen-Grundlagen starten</button></div><small data-i18n="panelGuide.commonAuto">Die Zonen-Grundlagen werden nur einmal für alle Panel-Typen gezeigt.</small></td></tr>`
     : "";
   const backgroundSetup = id !== "desktop" && id !== "path"
-    ? `<tr><td>Hintergrundfarbe</td><td><select id="panel-bg-select">${bgOptions}<option value="__custom__" ${currentPanelBg && !bgChoices.some((item) => colorToFill(item.color) === currentPanelBg) ? "selected" : ""}>Benutzerdefiniert</option></select><input id="panel-bg-custom" type="color" value="${escapeHtml(toHex6(currentPanelBg) || "#05080d")}" title="Benutzerdefinierte Farbe"></td></tr>`
+    ? `<tr><td data-i18n="panelSetup.background">Hintergrundfarbe</td><td><select id="panel-bg-select">${bgOptions}<option value="__custom__" data-i18n="panelSetup.custom" ${currentPanelBg && !bgChoices.some((item) => colorToFill(item.color) === currentPanelBg) ? "selected" : ""}>Benutzerdefiniert</option></select><input id="panel-bg-custom" type="color" value="${escapeHtml(toHex6(currentPanelBg) || "#05080d")}" title="Benutzerdefinierte Farbe" data-i18n-title="panelSetup.customColor"></td></tr>`
     : "";
   const iconSetup = id !== "desktop" && id !== "path"
-    ? `<tr><td>Panel-Icon</td><td><select id="panel-icon-select">${PANEL_ICON_CHOICES.map((icon) => `<option value="${escapeHtml(icon.id)}" ${dockIcon("panel", id) === icon.id ? "selected" : ""}>${escapeHtml(icon.label)}</option>`).join("")}</select></td></tr>`
+    ? `<tr><td data-i18n="panelSetup.icon">Panel-Icon</td><td><select id="panel-icon-select">${PANEL_ICON_CHOICES.map((icon) => `<option value="${escapeHtml(icon.id)}" ${dockIcon("panel", id) === icon.id ? "selected" : ""}>${escapeHtml(icon.label)}</option>`).join("")}</select></td></tr>`
     : "";
   const modal = document.createElement("div");
   modal.className = "modal_popup info panel-setup-modal";
   modal.dataset.panelId = id;
   modal.innerHTML = `
     <h1>${escapeHtml(title)} - Setup</h1>
-    <table><tr><th>Option</th><th>Wert</th></tr>${nameSetup}${zoneSetup}${tourSetup}${backgroundSetup}${iconSetup}${body}
-      <tr><td>Panel-Schriftgröße</td><td><input id="panel-font-scale" type="number" min="0.7" max="1.8" step="0.1"></td></tr></table>
+    <table><tr><th data-i18n="panelSetup.option">Option</th><th data-i18n="panelSetup.value">Wert</th></tr>${nameSetup}${zoneSetup}${tourSetup}${backgroundSetup}${iconSetup}${body}
+      <tr><td data-i18n="panelSetup.panelFontSize">Panel-Schriftgröße</td><td><input id="panel-font-scale" type="number" min="0.7" max="1.8" step="0.1"></td></tr></table>
     <div class="settings-footer">
-      <button type="button" id="panel-setup-save">Speichern</button>
-      <button type="button" id="panel-setup-close">Schließen</button>
+      <button type="button" id="panel-setup-save" data-i18n="studio.save">Speichern</button>
+      <button type="button" id="panel-setup-close" data-i18n="settings.close">Schließen</button>
     </div>`;
   document.body.appendChild(modal);
   placeCentered(modal);
@@ -2949,20 +2951,31 @@ function openPanelSetup(el) {
   const panelIconSelect = modal.querySelector("#panel-icon-select");
   const panelBgSelect = modal.querySelector("#panel-bg-select");
   const panelBgCustom = modal.querySelector("#panel-bg-custom");
+  const saveButton = modal.querySelector("#panel-setup-save");
+  const closeButton = modal.querySelector("#panel-setup-close");
+  let saving = false;
   if (panelNameInput) panelNameInput.value = panelDisplayTitle(id);
   panelBgCustom?.addEventListener("input", () => {
     if (panelBgSelect) panelBgSelect.value = "__custom__";
   });
   modal.querySelector("#panel-tour-replay")?.addEventListener("click", () => {
+    if (saving) return;
     modal.remove();
     startPanelTour(id, { includeCommon: false });
   });
   modal.querySelector("#panel-tour-replay-all")?.addEventListener("click", () => {
+    if (saving) return;
     modal.remove();
     startPanelTour(id, { includeCommon: true });
   });
-  modal.querySelector("#panel-setup-close")?.addEventListener("click", () => modal.remove());
-  modal.querySelector("#panel-setup-save")?.addEventListener("click", async () => {
+  closeButton?.addEventListener("click", () => { if (!saving) modal.remove(); });
+  saveButton?.addEventListener("click", async () => {
+    if (saving) return;
+    if (!el.isConnected || (id !== "desktop" && id !== "path" && !state.layout[id])) {
+      modal.dispatchEvent(new Event("edex:panel-setup-error"));
+      toast(window.edexI18n?.t?.("panelSetup.unavailable") || "Das Panel ist nicht mehr verfügbar.");
+      return;
+    }
     const patch = {};
     const tourAutoInput = modal.querySelector("#panel-tour-auto");
     const tourDisabledNext = tourAutoInput ? !tourAutoInput.checked : null;
@@ -2987,150 +3000,222 @@ function openPanelSetup(el) {
         ? weatherLocationCustom?.value.trim() || ""
         : weatherLocationSelect?.value || "";
       if (!weatherLocation) {
-        toast("Bitte einen Wetter-Standort auswählen oder eingeben.");
+        modal.dispatchEvent(new Event("edex:panel-setup-error"));
+        toast(window.edexI18n?.t?.("panelSetup.locationRequired") || "Bitte einen Wetter-Standort auswählen oder eingeben.");
         return;
       }
     }
-    const panelName = panelNameInput?.value.trim().replace(/\s+/g, " ") || "";
-    const previousPanelName = panelDisplayTitle(id);
-    const defaultPanelName = PANEL_META[id]?.title || id;
-    const nextPanelName = panelName || defaultPanelName;
-    const panelNameChanged = Boolean(panelNameInput && nextPanelName !== previousPanelName);
-    if (panelNameChanged) {
-      state.layout[id] = { ...state.layout[id] };
-      if (nextPanelName === defaultPanelName) delete state.layout[id].title;
-      else state.layout[id].title = nextPanelName.slice(0, 48);
-    }
-    const previousZone = state.layout[id]?.zone === "edge" ? "edge" : "workspace";
-    const nextZone = panelZoneInput?.value === "edge" ? "edge" : "workspace";
-    const zoneChanged = Boolean(PANEL_META[id] && panelZoneInput && nextZone !== previousZone);
-    if (zoneChanged) {
-      state.layout[id] = { ...state.layout[id], zone: nextZone };
-      const zonePosition = findPanelZonePosition(el);
-      if (!zonePosition && nextZone === "edge") {
-        const movedPanelTitle = panelDisplayTitle(id);
-        const target = (state.displays || []).find((display) => display.id !== state.displayId);
-        const targetLabel = target?.label || "dem zweiten Monitor";
-        const moveToOtherDisplay = Boolean(target && window.confirm(
-          `In der Randzone ist kein ausreichender Platz für „${panelDisplayTitle(id)}“. Auf ${targetLabel} verschieben?`
-        ));
-        if (moveToOtherDisplay) {
-          const box = pxToGridFields(el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight);
-          const result = await window.edex.transferWidget(target.id, {
-            type: "panel",
-            id,
-            data: { ...state.layout[id] },
-            ...box
-          });
-          if (result?.ok) {
-            delete state.layout[id];
-            await persistLayout();
-            modal.remove();
-            rebuildWorkspace();
-            toast(`„${movedPanelTitle}“ zu ${targetLabel} verschoben`);
+    const previousLayout = state.layout[id] ? { ...state.layout[id] } : null;
+    const previousPathAppearance = pathCard
+      ? { fileIconScale: pathCard.fileIconScale, fileFontScale: pathCard.fileFontScale, fontScale: pathCard.fontScale }
+      : null;
+    const previousDesktop = {
+      iconView: state.iconView,
+      desktopFilter: state.desktopFilter,
+      desktopGrouped: state.desktopGrouped,
+      desktopIconScale: state.desktopIconScale,
+      desktopFontScale: state.desktopFontScale
+    };
+    const previousStyle = el ? {
+      left: el.style.left, top: el.style.top, width: el.style.width, height: el.style.height
+    } : null;
+    saving = true;
+    const wasInert = Boolean(modal.inert);
+    modal.inert = true;
+    saveButton.disabled = true;
+    if (closeButton) closeButton.disabled = true;
+    let committed = false;
+    let transferStarted = false;
+    try {
+      const panelName = panelNameInput?.value.trim().replace(/\s+/g, " ") || "";
+      const previousPanelName = panelDisplayTitle(id);
+      const defaultPanelName = PANEL_META[id]?.title || id;
+      const nextPanelName = panelName || defaultPanelName;
+      const panelNameChanged = Boolean(panelNameInput && nextPanelName !== previousPanelName);
+      if (panelNameChanged) {
+        state.layout[id] = { ...state.layout[id] };
+        if (nextPanelName === defaultPanelName) delete state.layout[id].title;
+        else state.layout[id].title = nextPanelName.slice(0, 48);
+      }
+      const previousZone = state.layout[id]?.zone === "edge" ? "edge" : "workspace";
+      const nextZone = panelZoneInput?.value === "edge" ? "edge" : "workspace";
+      const zoneChanged = Boolean(PANEL_META[id] && panelZoneInput && nextZone !== previousZone);
+      let moveTarget = null;
+      if (zoneChanged) {
+        state.layout[id] = { ...state.layout[id], zone: nextZone };
+        const zonePosition = findPanelZonePosition(el);
+        if (!zonePosition && nextZone === "edge") {
+          const target = (state.displays || []).find((display) => display.id !== state.displayId);
+          const targetLabel = target?.label || window.edexI18n?.t?.("panelSetup.anotherDisplay") || "dem zweiten Monitor";
+          const title = panelDisplayTitle(id);
+          const confirmText = window.edexI18n?.t?.("panelSetup.transferConfirm", { name: title, display: targetLabel })
+            || `In der Randzone ist kein ausreichender Platz für „${title}“. Auf ${targetLabel} verschieben? Das Ziel muss die Speicherung bestätigen.`;
+          const moveToOtherDisplay = Boolean(target && window.confirm(confirmText));
+          if (!moveToOtherDisplay) {
+            toast(window.edexI18n?.t?.("panelSetup.noEdgeSpace") || "Nicht genügend Platz in der Randzone");
+            modal.dispatchEvent(new Event("edex:panel-setup-error"));
             return;
           }
-          toast(result?.message || "Verschieben auf den zweiten Monitor nicht möglich");
+          moveTarget = { id: target.id, label: targetLabel };
         } else {
-          toast("Nicht genügend Platz in der Randzone");
+          repositionPanelInZone(el);
         }
-        state.layout[id] = { ...state.layout[id], zone: previousZone };
+      }
+      const previousPanelIcon = id !== "desktop" && id !== "path" ? dockIcon("panel", id) : "";
+      const selectedPanelIcon = panelIconSelect?.value || previousPanelIcon;
+      const panelIconChanged = selectedPanelIcon && selectedPanelIcon !== previousPanelIcon;
+      const nextPanelFontScale = Math.max(0.7, Math.min(1.8, Number(panelFontScaleInput?.value) || 1));
+      const previousPanelFontScale = id === "desktop"
+        ? Number(state.desktopFontScale) || 1
+        : id === "path" ? Number(pathCard.fontScale) || 1 : Number(state.layout[id]?.fontScale) || 1;
+      const panelFontScaleChanged = nextPanelFontScale !== previousPanelFontScale;
+      if (panelFontScaleChanged) {
+        if (id === "desktop") state.desktopFontScale = nextPanelFontScale;
+        else if (id === "path") pathCard.fontScale = nextPanelFontScale;
+        else state.layout[id] = { ...state.layout[id], fontScale: nextPanelFontScale };
+      }
+      let pathAppearanceChanged = false;
+      let nextIconScale = null;
+      let nextFontScale = null;
+      if (pathCard && pathIconScale && pathFontScale) {
+        nextIconScale = Math.max(0.6, Math.min(2, Number(pathIconScale.value) || 1));
+        nextFontScale = Math.max(0.7, Math.min(1.8, Number(pathFontScale.value) || 1));
+        pathAppearanceChanged = nextIconScale !== (Number(pathCard.fileIconScale) || 1)
+          || nextFontScale !== (Number(pathCard.fileFontScale) || 1);
+        pathCard.fileIconScale = nextIconScale;
+        pathCard.fileFontScale = nextFontScale;
+      }
+      const selectedBg = panelBgSelect?.value === "__custom__"
+        ? (panelBgCustom?.value || "")
+        : panelBgSelect?.value === "__default__" ? "" : (panelBgSelect?.value || "");
+      const backgroundChanged = id !== "desktop" && id !== "path" && selectedBg !== (state.layout[id]?.bg || "");
+      if (backgroundChanged) state.layout[id] = { ...state.layout[id], bg: selectedBg };
+      if (id === "clock") {
+        patch.clockDisplayMode = clockMode?.value === "analog" ? "analog" : "digital";
+        patch.clockShowDate = Boolean(clockDate?.checked);
+        patch.clockScale = Math.max(0.25, Math.min(2, Number(clockScaleInput?.value) || 1));
+        patch.clockTimeFormat = ["24h-seconds", "24h-short", "12h-seconds", "12h-short"].includes(clockTimeFormatInput?.value)
+          ? clockTimeFormatInput.value
+          : "24h-seconds";
+        patch.clockDateFormat = ["yy/m/d", "dd/mm/yy", "mm/dd/yy", "dd.mm.yy", "yyyy/mm/dd"].includes(clockDateFormatInput?.value)
+          ? clockDateFormatInput.value
+          : "yy/m/d";
+        patch.clockLedColor = toHex6(clockLedHexInput?.value || clockLedInput?.value || clockLedColor());
+      } else if (id === "ram") {
+        patch.ramGaugeMode = ["used", "free", "cached", "available", "total"].includes(ramMode?.value)
+          ? ramMode.value
+          : "used";
+      } else if (id === "filesearch") {
+        patch.searchFontSize = Math.max(8, Math.min(72, Math.round(Number(searchFont?.value) || 12)));
+      } else if (id === "taskdock") {
+        patch.taskDockAutoGrow = Boolean(taskDockAutoGrow?.checked);
+        patch.taskDockMaxWidth = Math.max(50, Math.min(100, Math.round(Number(taskDockMaxWidth?.value) || 90)));
+        patch.taskDockTileSize = ["compact", "standard", "large"].includes(taskDockTileSize?.value)
+          ? taskDockTileSize.value
+          : "standard";
+        patch.taskDockShowLabels = Boolean(taskDockShowLabels?.checked);
+      } else if (id === "weather") {
+        patch.weatherLocation = weatherLocation.slice(0, 128);
+      } else if (id === "desktop") {
+        state.iconView = desktopView?.value === "list" ? "list" : "grid";
+        state.desktopFilter = desktopFilter?.value || "all";
+        state.desktopGrouped = Boolean(desktopGrouped?.checked);
+        state.desktopIconScale = Math.max(0.6, Math.min(2, Number(desktopIconScale?.value) || 1));
+      }
+      if (panelIconChanged && state.layout[id] && PANEL_ICON_CHOICES.some((item) => item.id === selectedPanelIcon)) {
+        state.layout[id] = { ...state.layout[id], icon: selectedPanelIcon };
+      }
+      if (pathCard && pathAppearanceChanged) {
+        patch.pathIconScale = nextIconScale;
+        patch.pathFontScale = nextFontScale;
+      }
+      const desktopChanged = id === "desktop";
+      if (!Object.keys(patch).length && !zoneChanged && !backgroundChanged && !panelIconChanged && !panelNameChanged && !pathAppearanceChanged && !panelFontScaleChanged && !desktopChanged) {
+        modal.dispatchEvent(new Event("edex:panel-setup-saved"));
+        modal.remove();
         return;
       }
-      repositionPanelInZone(el);
-    }
-    const previousPanelIcon = id !== "desktop" && id !== "path" ? dockIcon("panel", id) : "";
-    const selectedPanelIcon = panelIconSelect?.value || previousPanelIcon;
-    const panelIconChanged = selectedPanelIcon && selectedPanelIcon !== previousPanelIcon;
-    const nextPanelFontScale = Math.max(0.7, Math.min(1.8, Number(panelFontScaleInput?.value) || 1));
-    const previousPanelFontScale = id === "desktop"
-      ? Number(state.desktopFontScale) || 1
-      : Number(state.layout[id]?.fontScale) || 1;
-    const panelFontScaleChanged = nextPanelFontScale !== previousPanelFontScale;
-    if (panelFontScaleChanged) {
-      if (id === "desktop") state.desktopFontScale = nextPanelFontScale;
-      else state.layout[id] = { ...state.layout[id], fontScale: nextPanelFontScale };
-    }
-    let pathAppearanceChanged = false;
-    let nextIconScale = null;
-    let nextFontScale = null;
-    if (pathCard && pathIconScale && pathFontScale) {
-      nextIconScale = Math.max(0.6, Math.min(2, Number(pathIconScale.value) || 1));
-      nextFontScale = Math.max(0.7, Math.min(1.8, Number(pathFontScale.value) || 1));
-      pathAppearanceChanged = nextIconScale !== (Number(pathCard.fileIconScale) || 1)
-        || nextFontScale !== (Number(pathCard.fileFontScale) || 1);
-      pathCard.fileIconScale = nextIconScale;
-      pathCard.fileFontScale = nextFontScale;
-    }
-    const selectedBg = panelBgSelect?.value === "__custom__"
-      ? (panelBgCustom?.value || "")
-      : panelBgSelect?.value === "__default__" ? "" : (panelBgSelect?.value || "");
-    const backgroundChanged = id !== "desktop" && id !== "path" && selectedBg !== (state.layout[id]?.bg || "");
-    if (backgroundChanged) state.layout[id] = { ...state.layout[id], bg: selectedBg };
-    if (id === "clock") {
-      patch.clockDisplayMode = clockMode?.value === "analog" ? "analog" : "digital";
-      patch.clockShowDate = Boolean(clockDate?.checked);
-      patch.clockScale = Math.max(0.25, Math.min(2, Number(clockScaleInput?.value) || 1));
-      patch.clockTimeFormat = ["24h-seconds", "24h-short", "12h-seconds", "12h-short"].includes(clockTimeFormatInput?.value)
-        ? clockTimeFormatInput.value
-        : "24h-seconds";
-      patch.clockDateFormat = ["yy/m/d", "dd/mm/yy", "mm/dd/yy", "dd.mm.yy", "yyyy/mm/dd"].includes(clockDateFormatInput?.value)
-        ? clockDateFormatInput.value
-        : "yy/m/d";
-      patch.clockLedColor = toHex6(clockLedHexInput?.value || clockLedInput?.value || clockLedColor());
-    } else if (id === "ram") {
-      patch.ramGaugeMode = ["used", "free", "cached", "available", "total"].includes(ramMode?.value)
-        ? ramMode.value
-        : "used";
-    } else if (id === "filesearch") {
-      patch.searchFontSize = Math.max(8, Math.min(72, Math.round(Number(searchFont?.value) || 12)));
-    } else if (id === "taskdock") {
-      patch.taskDockAutoGrow = Boolean(taskDockAutoGrow?.checked);
-      patch.taskDockMaxWidth = Math.max(50, Math.min(100, Math.round(Number(taskDockMaxWidth?.value) || 90)));
-      patch.taskDockTileSize = ["compact", "standard", "large"].includes(taskDockTileSize?.value)
-        ? taskDockTileSize.value
-        : "standard";
-      patch.taskDockShowLabels = Boolean(taskDockShowLabels?.checked);
-    } else if (id === "weather") {
-      patch.weatherLocation = weatherLocation.slice(0, 128);
-    } else if (id === "desktop") {
-      state.iconView = desktopView?.value === "list" ? "list" : "grid";
-      state.desktopFilter = desktopFilter?.value || "all";
-      state.desktopGrouped = Boolean(desktopGrouped?.checked);
-      state.desktopIconScale = Math.max(0.6, Math.min(2, Number(desktopIconScale?.value) || 1));
-    }
-    if (panelIconChanged) setPanelIcon(id, selectedPanelIcon);
-    if (pathCard && pathAppearanceChanged) {
-      patch.pathIconScale = nextIconScale;
-      patch.pathFontScale = nextFontScale;
-    }
-    const desktopChanged = id === "desktop";
-    if (!Object.keys(patch).length && !zoneChanged && !backgroundChanged && !panelIconChanged && !panelNameChanged && !pathAppearanceChanged && !panelFontScaleChanged && !desktopChanged) {
-      modal.dispatchEvent(new Event("edex:panel-setup-saved"));
-      modal.remove();
-      return;
-    }
-    try {
-      if (Object.keys(patch).length) {
-        const result = await window.edex.saveSettings(patch);
-        state.settings = result.settings || { ...state.settings, ...patch };
-      }
-      if (zoneChanged) persistLayout();
-      if (backgroundChanged || panelIconChanged || panelNameChanged) persistLayout();
-      if (pathAppearanceChanged) persistLayout();
-      if (panelFontScaleChanged || desktopChanged) persistLayout();
+      let layoutChanged = zoneChanged || backgroundChanged || panelIconChanged || panelNameChanged
+        || pathAppearanceChanged || panelFontScaleChanged || desktopChanged;
       if (id === "clock" && patch.clockDisplayMode === "analog" && state.layout.clock) {
         const minimum = analogClockMinimum().px;
         const box = pxFromBox(state.layout.clock);
-        applyBoxPx(state.layout.clock, box.x, box.y, Math.max(box.w, minimum), Math.max(box.h, minimum));
-        persistLayout();
+        if (box.w < minimum || box.h < minimum) {
+          state.layout.clock = { ...state.layout.clock };
+          applyBoxPx(state.layout.clock, box.x, box.y, Math.max(box.w, minimum), Math.max(box.h, minimum));
+          layoutChanged = true;
+        }
       }
+      let movedPanelTitle = "";
+      if (moveTarget) {
+        movedPanelTitle = panelDisplayTitle(id);
+        const panelBox = pxFromBox(state.layout[id]);
+        const box = pxToGridFields(
+          el.offsetLeft, el.offsetTop,
+          Math.max(el.offsetWidth, panelBox.w), Math.max(el.offsetHeight, panelBox.h)
+        );
+        transferStarted = true;
+        const transfer = await window.edex.transferWidget(moveTarget.id, {
+          type: "panel",
+          id,
+          data: { panelId: id, box: { ...state.layout[id] } },
+          ...box
+        }, { confirmReceipt: true });
+        if (!transfer?.ok) {
+          const reasonKeys = { invalidReceipt: "transferInvalidReceipt", targetClosed: "transferTargetClosed", timeout: "transferTimeout" };
+          const reasonKey = reasonKeys[transfer?.reason];
+          const message = (reasonKey && window.edexI18n?.t?.(`panelSetup.${reasonKey}`))
+            || transfer?.message || window.edexI18n?.t?.("panelSetup.transferFailed") || "Verschieben auf den zweiten Monitor nicht möglich";
+          const warning = window.edexI18n?.t?.("panelSetup.transferWarning") || "Bitte das Panel auf beiden Bildschirmen prüfen.";
+          toast(transfer?.uncertain ? `${message}. ${warning}` : message);
+          modal.dispatchEvent(new Event("edex:panel-setup-error"));
+          return;
+        }
+        moveTarget.warning = transfer.warning;
+        delete state.layout[id];
+        layoutChanged = true;
+      }
+      const result = await window.edex.saveSettings({
+        ...patch,
+        ...(layoutChanged ? { displayLayout: currentDisplayLayout() } : {})
+      });
+      if (!result?.settings) throw new Error(window.edexI18n?.t?.("panelSetup.saveFailed") || "Panel-Einstellungen konnten nicht gespeichert werden.");
+      state.settings = result.settings;
+      committed = true;
       modal.dispatchEvent(new Event("edex:panel-setup-saved"));
       modal.remove();
       rebuildWorkspace();
+      const notices = [];
+      if (moveTarget) {
+        const message = window.edexI18n?.t?.("panelSetup.moved", { name: movedPanelTitle, display: moveTarget.label })
+          || `„${movedPanelTitle}“ zu ${moveTarget.label} verschoben`;
+        notices.push(message);
+        if (moveTarget.warning) notices.push(moveTarget.warning);
+      }
+      if (result.warning) notices.push(result.warning);
+      if (notices.length) toast(notices.join(" "));
     } catch (error) {
-      modal.dispatchEvent(new Event("edex:panel-setup-error"));
-      toast(error?.message || "Panel-Einstellungen konnten nicht gespeichert werden");
+      if (committed) {
+        console.error("Panel setup was saved, but the workspace could not be refreshed:", error);
+        toast(window.edexI18n?.t?.("panelSetup.refreshFailed") || "Panel gespeichert, aber die Anzeige konnte nicht aktualisiert werden.");
+      } else {
+        modal.dispatchEvent(new Event("edex:panel-setup-error"));
+        const message = error?.message || window.edexI18n?.t?.("panelSetup.saveFailed") || "Panel-Einstellungen konnten nicht gespeichert werden";
+        const warning = window.edexI18n?.t?.("panelSetup.transferWarning") || "Bitte das Panel auf beiden Bildschirmen prüfen.";
+        toast(transferStarted ? `${message}. ${warning}` : message);
+      }
+    } finally {
+      if (!committed) {
+        if (previousLayout) state.layout[id] = previousLayout;
+        else delete state.layout[id];
+        if (pathCard && previousPathAppearance) Object.assign(pathCard, previousPathAppearance);
+        Object.assign(state, previousDesktop);
+        if (el && previousStyle) Object.assign(el.style, previousStyle);
+      }
+      saving = false;
+      modal.inert = wasInert;
+      saveButton.disabled = false;
+      if (closeButton) closeButton.disabled = false;
     }
   });
   return modal;
@@ -3443,7 +3528,9 @@ async function setDockEnabled(on) {
   }
   await persistLayout();
   rebuildWorkspace();
-  toast(enabled ? `${state.settings.dockPosition === "top" ? "Oberes" : "Unteres"} Dock aktiviert` : "Dock deaktiviert");
+  const key = enabled ? (state.settings.dockPosition === "top" ? "dockTopEnabled" : "dockBottomEnabled") : "dockDisabled";
+  const fallback = enabled ? `${state.settings.dockPosition === "top" ? "Oberes" : "Unteres"} Dock aktiviert` : "Dock deaktiviert";
+  toast(window.edexI18n?.t?.(`panelSetup.${key}`) || fallback);
 }
 
 async function addPanel(id) {
@@ -3453,7 +3540,7 @@ async function addPanel(id) {
     return;
   }
   if (state.layout[id]) {
-    toast("此顯示器已有該插件");
+    toast(window.edexI18n?.t?.("panelSetup.alreadyExists") || "Dieses Panel ist auf diesem Bildschirm bereits vorhanden.");
     return;
   }
   closeAddPicker();
@@ -3462,11 +3549,12 @@ async function addPanel(id) {
     await persistLayout();
   } catch (error) {
     delete state.layout[id];
-    toast(error?.message || "Panel konnte nicht gespeichert werden");
+    toast(error?.message || window.edexI18n?.t?.("panelSetup.addFailed") || "Panel konnte nicht gespeichert werden");
     return;
   }
   rebuildWorkspace();
-  toast(`Panel „${PANEL_META[id].title}“ hinzugefügt`);
+  const title = window.edexI18n?.translateDynamic?.(PANEL_META[id].title) || PANEL_META[id].title;
+  toast(window.edexI18n?.t?.("panelSetup.added", { name: title }) || `Panel „${title}“ hinzugefügt`);
   // A tour is offered only after the panel was successfully saved and rendered.
   // The seen flag is per panel type and is shared across displays.
   const tours = state.settings?.panelTours || { seen: {}, disabled: {}, commonSeen: false };
@@ -4568,6 +4656,7 @@ function renderPathCards() {
     el.className = `path-card${card.id === state.activePathId ? " active-path" : ""}${locked ? " locked" : ""}`;
     el.id = `path_${card.id}`;
     el.style.cssText = styleFromBox(card);
+    el.style.setProperty("--panel-font-scale", `${Math.max(0.7, Math.min(1.8, Number(card.fontScale) || 1))}`);
     el.innerHTML = `
       <h3 class="card-title path-card-header">
         <button type="button" class="path-tab-scroll" data-path-tab-scroll="-1" aria-label="Tabs nach links scrollen" title="Tabs nach links scrollen">‹</button>
@@ -6918,7 +7007,9 @@ function openSettings(focusPanel = "") {
       const panelRows = Object.entries(PANEL_META).filter(([id]) => id !== "dock").map(([id, meta]) => {
         const checked = tours.disabled?.[id] !== true;
         const label = escapeHtml(tourText(`panel.title.${id}`) === `panel.title.${id}` ? meta.title : tourText(`panel.title.${id}`));
-        return `<div class="settings-tour-row"><div><strong>${label}</strong><small>${escapeHtml(status(tours.seen?.[id] === true, !checked))}</small></div><label><input type="checkbox" data-tour-auto="${escapeHtml(id)}" ${checked ? "checked" : ""}> ${escapeHtml(tourText("settings.tours.auto"))}</label><button type="button" data-tour-panel="${escapeHtml(id)}">${escapeHtml(tourText("settings.tours.startPanel"))}</button></div>`;
+        const available = Boolean(document.getElementById(`card_${id}`)?.isConnected);
+        const unavailable = available ? "" : `<small>${escapeHtml(tourText("settings.tours.panelUnavailable"))}</small>`;
+        return `<div class="settings-tour-row"><div><strong>${label}</strong><small>${escapeHtml(status(tours.seen?.[id] === true, !checked))}</small>${unavailable}</div><label><input type="checkbox" data-tour-auto="${escapeHtml(id)}" ${checked ? "checked" : ""}> ${escapeHtml(tourText("settings.tours.auto"))}</label><button type="button" data-tour-panel="${escapeHtml(id)}" ${available ? "" : "disabled"}>${escapeHtml(tourText("settings.tours.startPanel"))}</button></div>`;
       }).join("");
       tourManager.innerHTML = `
         <div class="settings-tour-card"><div><strong>${escapeHtml(tourText("settings.tours.desktop"))}</strong><small>${escapeHtml(status(tours.desktopSeen === true, false))}</small></div><button type="button" data-tour-action="desktop">${escapeHtml(tourText("settings.tours.start"))}</button></div>
@@ -6942,6 +7033,10 @@ function openSettings(focusPanel = "") {
       }));
       tourManager.querySelectorAll("[data-tour-panel]").forEach((button) => button.addEventListener("click", () => {
         const id = button.dataset.tourPanel;
+        if (!document.getElementById(`card_${id}`)?.isConnected) {
+          showTourMessage(tourText("settings.tours.panelUnavailable"), true);
+          return;
+        }
         if (!closeSettings()) return;
         if (!startPanelTour(id, {includeCommon: true})) toast(tourText("settings.tours.unavailable"));
       }));
@@ -7376,9 +7471,10 @@ function openSettings(focusPanel = "") {
     applyClockMetrics();
     applyRainMetrics();
     closeSettings(true);
-    toast(startupPreset
+    const successMessage = startupPreset
       ? `Einstellungen, Desktop-Layout und Start-Preset „${startupPresetName}“ gespeichert`
-      : "Einstellungen und Desktop-Layout gespeichert");
+      : "Einstellungen und Desktop-Layout gespeichert";
+    toast(result.warning ? `${successMessage}. ${result.warning}` : successMessage);
     rebuildWorkspace();
   }
   modal.querySelector("#set-save").onclick = async () => {
@@ -7424,6 +7520,60 @@ function rebuildWorkspace() {
   window.edexI18n?.translatePage?.();
 }
 
+function receivedPanelBox(widget) {
+  return findEmptyBox({
+    ...(widget.data?.box || {}),
+    x: widget.x ?? PANEL_META[widget.id].box?.x ?? 2,
+    y: widget.y ?? PANEL_META[widget.id].box?.y ?? 4,
+    w: widget.w ?? PANEL_META[widget.id].box?.w ?? 16,
+    h: widget.h ?? PANEL_META[widget.id].box?.h ?? 14,
+    gx: widget.gx,
+    gy: widget.gy,
+    gw: widget.gw,
+    gh: widget.gh
+  }, { panelId: widget.id });
+}
+
+let panelSetupTransferInProgress = false;
+async function receivePanelSetupTransfer(widget) {
+  if (widget?.type !== "panel" || !widget.id || widget.id === "dock" || widget.id === "status" || !PANEL_META[widget.id]) {
+    return { ok: false, message: window.edexI18n?.t?.("panelSetup.invalidTransfer") || "Ungültiges Panel für die Übertragung." };
+  }
+  if (state.layout[widget.id]) {
+    return { ok: false, message: window.edexI18n?.t?.("panelSetup.alreadyExists") || "Dieses Panel ist auf diesem Bildschirm bereits vorhanden." };
+  }
+  if (panelSetupTransferInProgress) {
+    return { ok: false, message: window.edexI18n?.t?.("panelSetup.transferBusy") || "Der Zielbildschirm verarbeitet bereits eine Panel-Übertragung. Bitte erneut versuchen." };
+  }
+  panelSetupTransferInProgress = true;
+  try {
+    try {
+      state.layout[widget.id] = receivedPanelBox(widget);
+      const position = findPanelZonePosition({ dataset: { panelId: widget.id } });
+      if (!position) {
+        delete state.layout[widget.id];
+        return { ok: false, message: window.edexI18n?.t?.("panelSetup.targetNoSpace") || "Auf dem Zielbildschirm ist nicht genügend Platz für das Panel." };
+      }
+      applyBoxPx(state.layout[widget.id], position.x, position.y, position.w, position.h);
+      await persistLayout();
+    } catch (error) {
+      delete state.layout[widget.id];
+      return { ok: false, uncertain: true, message: error?.message || window.edexI18n?.t?.("panelSetup.targetSaveFailed") || "Panel auf dem Zielbildschirm konnte nicht gespeichert werden." };
+    }
+    try {
+      rebuildWorkspace();
+      const title = window.edexI18n?.translateDynamic?.(PANEL_META[widget.id].title) || PANEL_META[widget.id].title;
+      toast(window.edexI18n?.t?.("panelSetup.received", { name: title }) || `Panel „${title}“ übernommen.`);
+    } catch (error) {
+      console.error("Transferred panel was saved, but the target display could not be refreshed:", error);
+      return { ok: true, warning: window.edexI18n?.t?.("panelSetup.refreshFailed") || "Panel gespeichert, aber die Anzeige konnte nicht aktualisiert werden." };
+    }
+    return { ok: true };
+  } finally {
+    panelSetupTransferInProgress = false;
+  }
+}
+
 function receiveWidget(widget) {
   if (!widget?.type) return;
 
@@ -7436,17 +7586,7 @@ function receiveWidget(widget) {
       toast("此顯示器已有該插件");
       return;
     }
-    state.layout[widget.id] = findEmptyBox({
-      ...(widget.data?.box || {}),
-      x: widget.x ?? PANEL_META[widget.id].box?.x ?? 2,
-      y: widget.y ?? PANEL_META[widget.id].box?.y ?? 4,
-      w: widget.w ?? PANEL_META[widget.id].box?.w ?? 16,
-      h: widget.h ?? PANEL_META[widget.id].box?.h ?? 14,
-      gx: widget.gx,
-      gy: widget.gy,
-      gw: widget.gw,
-      gh: widget.gh
-    }, { panelId: widget.id });
+    state.layout[widget.id] = receivedPanelBox(widget);
     persistLayout();
     rebuildWorkspace();
     toast(`已接收面板「${PANEL_META[widget.id].title}」`);
@@ -7848,6 +7988,7 @@ window.addEventListener("keydown", (event) => {
   });
 
   window.edex.onSettingsUpdated((payload) => {
+    const previousSettings = state.settings;
     const prevGrid = gridSize();
     const prevGridSetting = settingsGridSize();
     const prevClock = clockScale();
@@ -7863,6 +8004,27 @@ window.addEventListener("keydown", (event) => {
       if (select && state.themes.includes(state.themeName)) select.value = state.themeName;
     }
     if (payload.displays) state.displays = payload.displays;
+    if (previousSettings.ramGaugeMode !== state.settings.ramGaugeMode) {
+      const mode = ramGaugeMode();
+      document.documentElement.dataset.ramGaugeMode = mode;
+      document.querySelectorAll("[data-ram-gauge]").forEach((button) => {
+        button.classList.toggle("on", button.dataset.ramGauge === mode);
+      });
+      window.edexEffects?.refreshMem?.().catch((error) => console.error("RAM display refresh failed:", error));
+    }
+    if (["taskDockAutoGrow", "taskDockMaxWidth", "taskDockTileSize", "taskDockShowLabels"]
+      .some((key) => previousSettings[key] !== state.settings[key])) {
+      const host = document.querySelector("[data-task-dock-items]");
+      if (host) applyTaskDockSizing(host);
+    }
+    if (previousSettings.weatherLocation !== state.settings.weatherLocation) {
+      const weather = document.querySelector(".weather-root");
+      const input = weather?.querySelector("[data-weather-location]");
+      if (input && input.value.trim() === String(previousSettings.weatherLocation || "Berlin")) {
+        input.value = String(state.settings.weatherLocation || "Berlin");
+        weather.querySelector("[data-weather-refresh]")?.click();
+      }
+    }
     if (payload.theme) {
       applyTheme(payload.theme, state.settings.wallpaper || "grid");
       applyTerminalTheme(payload.theme);
@@ -7888,7 +8050,16 @@ window.addEventListener("keydown", (event) => {
     }
   });
 
-  window.edex.onReceiveWidget((widget) => receiveWidget(widget));
+  window.edex.onReceiveWidget((widget, transferId) => {
+    if (!transferId) {
+      receiveWidget(widget);
+      return;
+    }
+    receivePanelSetupTransfer(widget).then(
+      (result) => window.edex.sendWidgetTransferReceipt(transferId, result),
+      (error) => window.edex.sendWidgetTransferReceipt(transferId, { ok: false, uncertain: true, message: error.message || String(error) })
+    );
+  });
   setupDesktopClickThrough();
   bindDesktopIconClicks();
 

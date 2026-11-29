@@ -6,6 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const {
   FEATURES,
+  windowsThemeCapabilities,
   normalizeFeatures,
   normalizeWindowsOptions,
   windowsAccentDword,
@@ -109,6 +110,79 @@ test("Rolls back every value and removes a newly-created backup when applying a 
   assert.equal(values.get(entryId(key, "First")).data, 9);
   assert.equal(values.has(entryId(key, "Second")), false);
   assert.equal(fs.existsSync(backupFile), false);
+});
+
+test("Rejects an unverified registry write and rolls back before committing", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-registry-readback-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const backupFile = path.join(directory, "backup.json");
+  const entry = FEATURES.windowTitleAccent.values[0];
+  const id = entryId(entry.key, entry.name);
+  let value = { exists: true, type: "REG_DWORD", data: 0 };
+  let ignoreNextWrite = true;
+  let committed = false;
+  const store = createWindowsThemeRegistryStore({
+    read: async () => ({ ...value }),
+    write: async (_key, _name, data) => {
+      if (ignoreNextWrite) ignoreNextWrite = false;
+      else value = { exists: true, type: "REG_DWORD", data };
+      return true;
+    },
+    remove: async () => { value = { exists: false }; return true; }
+  });
+
+  await assert.rejects(store.apply(backupFile, [entry], {
+    [id]: { exists: true, type: "REG_DWORD", data: 1 }
+  }, () => { committed = true; }), /stimmt nach dem Schreiben nicht überein/);
+  assert.equal(value.data, 0);
+  assert.equal(committed, false);
+  assert.equal(fs.existsSync(backupFile), false);
+  assert.equal(fs.existsSync(`${backupFile}.transaction.json`), false);
+});
+
+test("A malformed read-back cannot confirm a removed registry value", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-registry-invalid-readback-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const backupFile = path.join(directory, "backup.json");
+  const entry = FEATURES.windowTitleAccent.values[0];
+  const id = entryId(entry.key, entry.name);
+  let value = { exists: true, type: "REG_DWORD", data: 7 };
+  let reads = 0;
+  const store = createWindowsThemeRegistryStore({
+    read: async () => ++reads === 2 ? undefined : { ...value },
+    write: async (_key, _name, data) => { value = { exists: true, type: "REG_DWORD", data }; return true; },
+    remove: async () => { value = { exists: false }; return true; }
+  });
+
+  await assert.rejects(store.apply(backupFile, [entry], { [id]: { exists: false } }), /Ungültige Registry-Leseantwort/);
+  assert.equal(value.data, 7);
+  assert.equal(fs.existsSync(backupFile), false);
+  assert.equal(fs.existsSync(`${backupFile}.transaction.json`), false);
+});
+
+test("Keeps recovery information when rollback cannot be verified", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-registry-rollback-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const backupFile = path.join(directory, "backup.json");
+  const entry = FEATURES.windowTitleAccent.values[0];
+  const id = entryId(entry.key, entry.name);
+  let value = 0;
+  let writes = 0;
+  const store = createWindowsThemeRegistryStore({
+    read: async () => ({ exists: true, type: "REG_DWORD", data: value }),
+    write: async (_key, _name, data) => {
+      writes++;
+      if (writes === 1) value = data;
+      return true;
+    },
+    remove: async () => true
+  });
+
+  await assert.rejects(store.apply(backupFile, [entry], {
+    [id]: { exists: true, type: "REG_DWORD", data: 1 }
+  }, () => { throw new Error("commit failed"); }), /Rollback unvollständig/);
+  assert.equal(value, 1);
+  assert.equal(fs.existsSync(`${backupFile}.transaction.json`), true);
 });
 
 test("Preserves a preexisting Windows backup when an additional apply fails", async (t) => {
@@ -303,6 +377,47 @@ test("Covers distinct Windows switches and migrates the former combined toggle",
   assert.equal(FEATURES.taskbarSize.experimental, true);
 });
 
+test("Reports Windows build limits without treating experimental taskbar size as verified", () => {
+  const windows10 = windowsThemeCapabilities("win32", "10.0.19045");
+  assert.equal(windows10.features.taskbarAlignment.status, "requires-windows-11");
+  assert.equal(windows10.features.taskbarSize.status, "requires-windows-11");
+  const windows11 = windowsThemeCapabilities("win32", "10.0.26100");
+  assert.equal(windows11.features.taskbarAlignment.status, "available");
+  assert.equal(windows11.features.taskbarSize.status, "experimental");
+  assert.equal(windowsThemeCapabilities("win32", "unknown").features.taskbarSize.status, "unknown-build");
+  assert.equal(windowsThemeCapabilities("linux", "6.8").features.accentColor.status, "unsupported-platform");
+});
+
+test("Windows theme IPC reports verified registry writes without claiming a visual result", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
+  const start = source.indexOf('ipcMain.handle("apply-windows-theme",');
+  const end = source.indexOf("\nfunction loginItemOptions(", start);
+  let handler;
+  let release = "10.0.26100";
+  let writes = 0;
+  const context = {
+    ipcMain: { handle: (_channel, callback) => { handler = callback; } },
+    requireTrustedWindow() {}, FEATURES, windowsThemeCapabilities, normalizeFeatures,
+    process: { platform: "win32" }, os: { release: () => release },
+    app: { getPath: () => "unused" }, path,
+    fs: { existsSync: () => false },
+    loadSettings: () => ({ windowsThemeFeatures: {} }),
+    applyWindowsThemeFeature: async () => { writes++; return true; },
+    themeStudioStore: null
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  const result = await handler({}, { action: "test", feature: "taskbarSize" });
+  assert.equal(result.applied, true);
+  assert.equal(result.registryWritten, true);
+  assert.equal(result.registryVerified, true);
+  assert.equal(result.visibleEffect, "unverified");
+  release = "10.0.19045";
+  const unsupported = await handler({}, { action: "test", feature: "taskbarSize" });
+  assert.equal(unsupported.applied, false);
+  assert.match(unsupported.error, /Windows 11/);
+  assert.equal(writes, 1);
+});
+
 test("Encodes Windows accent and DWM colorization values in their respective byte orders", () => {
   assert.equal(windowsAccentDword({r:1,g:2,b:3}), 0xff030201);
   assert.equal(windowsColorizationDword({r:1,g:2,b:3}), 0xff010203);
@@ -329,6 +444,9 @@ test("Theme profile synchronization restores features removed from the active pr
   let stateWrite;
   const context = {
     FEATURES,
+    windowsThemeCapabilities,
+    process: { platform: "win32" },
+    os: { release: () => "10.0.26100" },
     normalizeFeatures,
     path,
     spawn:()=>{},

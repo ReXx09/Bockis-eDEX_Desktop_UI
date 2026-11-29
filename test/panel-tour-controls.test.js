@@ -43,6 +43,5 @@ test("tour opens setup on demand and cleans it up without persisting changes", (
   assert.match(source,/typeof options\.openSetup !== "function"/);
   assert.match(source,/tourSetup\?\.isConnected\) tourSetup\.remove\(\)/);
   assert.match(source,/target\.startsWith\("setup:"\)/);
-  assert.match(renderer,/openSetup: \(\) => openPanelSetup\(document\.getElementById/);
   assert.match(source,/menu: "panel-menu"/);
 });

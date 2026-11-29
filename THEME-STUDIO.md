@@ -34,9 +34,16 @@ title-bar display switches are separate. These registry values do not rebuild
 the complete Windows accent palette, so other Windows surfaces can retain a
 previous accent color. Enabled features are reapplied when
 eDEX synchronizes the active theme and at startup; a Windows update may reset
-a value, so use **Testen** to check it again. Live preview never changes
-Windows settings. `TaskbarSi` is explicitly experimental because Windows 11
-versions may ignore it or reset it.
+a value. **Testen** requires confirmation and changes real registry values
+until restored; it has no automatic timeout, and later synchronization can
+change them again. Writes and restorations are read back, but this does not
+verify their visible effect. Start/taskbar accents also depend on Windows
+dark mode and other system conditions. Taskbar alignment and size require
+Windows 11; `TaskbarSi` remains experimental and may be ignored or reset.
+
+The Studio preview updates as inputs change. **Desktop-Vorschau anzeigen**
+applies a snapshot to open eDEX displays without changing Windows; apply it
+again after further edits or reset it to return to the active theme.
 
 **BOCKIS Windows Style Integration 1.0** detects the installed Windhawk
 version and links to the Taskbar, Start Menu, and File Explorer Styler mods.

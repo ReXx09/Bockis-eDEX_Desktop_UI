@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { PassThrough, Writable } = require("node:stream");
+const path = require("node:path");
 const { createHardwareMonitor } = require("../lib/hardware-monitor");
 const dashboard = require("../src/panels/hardware-dashboard");
 
@@ -49,7 +50,7 @@ test("Requests live hardware snapshots from the bundled helper", async () => {
 
   const snapshot = await monitor.getSnapshot();
 
-  assert.equal(executable, "C:\\app\\build\\hardware-monitor\\BockisHardwareMonitor.exe");
+  assert.equal(executable, path.join("C:\\app", "build", "hardware-monitor", "BockisHardwareMonitor.exe"));
   assert.equal(spawned.requests.length, 1);
   assert.equal(snapshot.state, "ready");
   assert.equal(snapshot.sensors[0].value, 55.5);
@@ -106,7 +107,9 @@ test("Surfaces a missing helper executable", async () => {
   await assert.rejects(monitor.getSnapshot(), /helper missing/);
 });
 
-test("Stops a helper that times out while reading sensors", async () => {
+test("Stops a helper that times out while reading sensors", async (t) => {
+  const keepAlive = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(keepAlive));
   const spawned = fakeSpawn(() => ({}), { respond: false });
   const monitor = createHardwareMonitor({
     platform: "win32",

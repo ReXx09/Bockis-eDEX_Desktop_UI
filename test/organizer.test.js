@@ -3,7 +3,26 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const { executePlan, scanRoot, undoLast } = require("../lib/organizer");
+
+test("Organizer file operations load without Electron installed", () => {
+  const script = `
+    const Module = require("node:module");
+    const original = Module._load;
+    Module._load = function (id, ...args) {
+      if (id === "electron") throw new Error("Electron is unavailable");
+      return original.call(this, id, ...args);
+    };
+    const organizer = require("./lib/organizer");
+    if (typeof organizer.scanRoot !== "function") throw new Error("Organizer did not load");
+  `;
+  const result = spawnSync(process.execPath, ["-e", script], {
+    cwd: path.join(__dirname, ".."),
+    encoding: "utf8"
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
 
 test("Keeps failed undo entries available after a partial restore", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-organizer-test-"));

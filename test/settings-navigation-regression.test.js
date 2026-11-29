@@ -398,16 +398,19 @@ test('settings IPC persists and broadcasts a selected custom theme', (t) => {
   const store = createStore(dir, path.join(root, 'assets', 'themes'));
   store.save('blade-rexx', store.load('blade'));
   const broadcasts = [];
+  const writes = [];
   let handler;
   const context = {
     ipcMain: { handle: (_channel, callback) => { handler = callback; } },
     requireTrustedWindow() {}, getSenderWindow: () => ({}), getWindowDisplayId: () => 42,
     app: { getPath: () => dir }, process: { platform: 'linux' },
-    settings: loadSettings(dir), saveSettings, loadSettings, refreshPresetForSave,
+    settings: loadSettings(dir),
+    saveSettings: (...args) => { writes.push(args[1]); return saveSettings(...args); },
+    loadSettings, refreshPresetForSave,
     themeStudioStore: store,
     resolveThemeName: (name) => store.list().includes(name) ? name : 'tron',
     loadTheme: (name) => store.load(name), listDisplays: () => [{ id: 42 }],
-    appLog: { info() {} },
+    appLog: { info() {}, error() {} },
     broadcast: (channel, payload) => broadcasts.push({ channel, payload }),
     rezoomAllWindows() {}, scheduleWallpaper() {}
   };
@@ -424,7 +427,69 @@ test('settings IPC persists and broadcasts a selected custom theme', (t) => {
   assert.equal(saved.theme, 'blade-rexx');
   assert.equal(saved.keepThemeWallpaper, true);
   assert.equal(saved.displayLayouts['42'].uiScale, 1);
+  assert.equal(writes.length, 1, 'settings and display layout must be stored together');
   assert.equal(payload.themeName, 'blade-rexx');
   assert.equal(broadcasts[0].channel, 'settings-updated');
   assert.equal(broadcasts[0].payload.themeName, 'blade-rexx');
+});
+
+test('a failed combined settings save does not leave a partially saved display layout', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bockis-panel-atomic-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  saveSettings(dir, {
+    clockDisplayMode: 'digital',
+    displayLayoutPatch: { displayId: 42, layout: { layout: { clock: { fontScale: 1 } } } }
+  });
+  let handler;
+  const context = {
+    ipcMain: { handle: (_channel, callback) => { handler = callback; } },
+    requireTrustedWindow() {}, getSenderWindow: () => ({}), getWindowDisplayId: () => 42,
+    app: { getPath: () => dir }, process: { platform: 'linux' },
+    settings: loadSettings(dir), loadSettings, refreshPresetForSave,
+    resolveThemeName: (name) => name || 'tron',
+    loadTheme: () => ({}), listDisplays: () => [{ id: 42 }],
+    saveSettings: (directory, patch) => {
+      if (Object.hasOwn(patch, 'clockDisplayMode')) throw new Error('disk full');
+      return saveSettings(directory, patch);
+    }
+  };
+  const start = main.indexOf('ipcMain.handle("save-settings", (event, patch) => {');
+  const end = main.indexOf('\nipcMain.handle("save-display-layout"', start);
+  vm.runInNewContext(main.slice(start, end), context);
+  assert.throws(() => handler({}, {
+    clockDisplayMode: 'analog',
+    displayLayout: { layout: { clock: { fontScale: 1.5 } } }
+  }), /disk full/);
+  const saved = loadSettings(dir);
+  assert.equal(saved.clockDisplayMode, 'digital');
+  assert.equal(saved.displayLayouts['42'].layout.clock.fontScale, 1);
+});
+
+test('a post-save notification failure reports a warning without pretending the settings were rolled back', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bockis-panel-notify-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let handler;
+  const logged = [];
+  const context = {
+    ipcMain: { handle: (_channel, callback) => { handler = callback; } },
+    requireTrustedWindow() {}, getSenderWindow: () => ({}), getWindowDisplayId: () => 42,
+    app: { getPath: () => dir }, process: { platform: 'linux' },
+    settings: loadSettings(dir), loadSettings, saveSettings, refreshPresetForSave,
+    resolveThemeName: (name) => name || 'tron',
+    loadTheme: () => ({}), listDisplays: () => [{ id: 42 }],
+    themeStudioStore: null,
+    appLog: { info() {}, error: (...args) => logged.push(args) },
+    broadcast: () => { throw new Error('display closed'); }
+  };
+  const start = main.indexOf('ipcMain.handle("save-settings", (event, patch) => {');
+  const end = main.indexOf('\nipcMain.handle("save-display-layout"', start);
+  vm.runInNewContext(main.slice(start, end), context);
+  const result = handler({}, {
+    clockDisplayMode: 'analog',
+    displayLayout: { layout: { clock: { fontScale: 1.5 } } }
+  });
+  assert.equal(result.settings.clockDisplayMode, 'analog');
+  assert.match(result.warning, /gespeichert.*display closed/);
+  assert.equal(loadSettings(dir).displayLayouts['42'].layout.clock.fontScale, 1.5);
+  assert.equal(logged.length, 1);
 });

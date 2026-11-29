@@ -1017,5 +1017,5 @@
     stopGlobe();
   }
 
-  window.edexEffects = { start, stop, initGlobe, refreshNetstat, setRainOptions };
+  window.edexEffects = { start, stop, initGlobe, refreshNetstat, refreshMem, setRainOptions };
 })();

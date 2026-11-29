@@ -39,35 +39,36 @@
         <div class="studio-layout"><section class="studio-controls">
           <h3 data-i18n="studio.colors.heading" data-studio-anchor="edex-colors">Primär- und Sekundärfarben</h3><div class="studio-colors">
           ${[["accent", "Akzentfarbe"], ["black", "Panel-Hintergrund"], ["light_black", "Oberfläche"], ["grey", "Sekundärfarbe"], ["text", "Haupttext"], ["heading", "Überschriften"], ["secondaryText", "Sekundärer Text"], ["buttonText", "Button-Beschriftung"], ["red", "Warnfarbe"], ["yellow", "Hinweisfarbe"]].map(([key, label]) => `<label class="studio-color"><span data-i18n="${({accent:"studio.colors.accent",black:"studio.colors.background",light_black:"studio.colors.surface",grey:"studio.colors.secondary",text:"studio.colors.text",heading:"studio.colors.headingText",secondaryText:"studio.colors.secondaryText",buttonText:"studio.colors.buttonText",red:"studio.colors.warning",yellow:"studio.colors.notice"})[key]}">${label}</span><input data-color="${key}" type="color"><input data-hex="${key}" maxlength="7" spellcheck="false"></label>`).join("")}
-          <label class="studio-color"><span>Terminal-Text</span><input data-color="terminalForeground" type="color"><input data-hex="terminalForeground" maxlength="7" spellcheck="false"></label>
-          <label class="studio-color"><span>Terminal-Hintergrund</span><input data-color="terminalBackground" type="color"><input data-hex="terminalBackground" maxlength="7" spellcheck="false"></label>
+          <label class="studio-color"><span data-i18n="studio.colors.terminalText">Terminal-Text</span><input data-color="terminalForeground" type="color"><input data-hex="terminalForeground" maxlength="7" spellcheck="false"></label>
+          <label class="studio-color"><span data-i18n="studio.colors.terminalBackground">Terminal-Hintergrund</span><input data-color="terminalBackground" type="color"><input data-hex="terminalBackground" maxlength="7" spellcheck="false"></label>
           </div>
           <h3 data-i18n="studio.panels.heading" data-studio-anchor="panel-design">Panel-Design und Rahmen</h3>
-          <label class="studio-setting">Panel-Schrift<select data-theme-setting="font_main"><option>United Sans Medium</option><option>Rajdhani</option><option>Segoe UI</option><option>Consolas</option></select></label>
-          <label class="studio-setting">Rahmenstil<select data-theme-setting="panelStyle"><option value="square">Eckig</option><option value="rounded">Abgerundet</option><option value="glass">Glas</option></select></label>
-          <h3>Terminal-Schrift</h3>
-          <label class="studio-setting">Schriftfamilie<select data-theme-setting="terminalFont"><option>Fira Mono</option><option>Cascadia Mono</option><option>Consolas</option></select></label>
-          <label class="studio-setting">Cursor<select data-theme-setting="terminalCursor"><option value="block">Block</option><option value="underline">Unterstrich</option><option value="bar">Balken</option></select></label>
+          <label class="studio-setting"><span data-i18n="studio.panels.font">Panel-Schrift</span><select data-theme-setting="font_main"><option>United Sans Medium</option><option>Rajdhani</option><option>Segoe UI</option><option>Consolas</option></select></label>
+          <label class="studio-setting"><span data-i18n="studio.panels.border">Rahmenstil</span><select data-theme-setting="panelStyle"><option value="square" data-i18n="studio.panels.square">Eckig</option><option value="rounded" data-i18n="studio.panels.rounded">Abgerundet</option><option value="glass" data-i18n="studio.panels.glass">Glas</option></select></label>
+          <h3 data-i18n="studio.panels.terminalFont">Terminal-Schrift</h3>
+          <label class="studio-setting"><span data-i18n="studio.panels.fontFamily">Schriftfamilie</span><select data-theme-setting="terminalFont"><option>Fira Mono</option><option>Cascadia Mono</option><option>Consolas</option></select></label>
+          <label class="studio-setting"><span data-i18n="studio.panels.cursor">Cursor</span><select data-theme-setting="terminalCursor"><option value="block" data-i18n="studio.panels.block">Block</option><option value="underline" data-i18n="studio.panels.underline">Unterstrich</option><option value="bar" data-i18n="studio.panels.bar">Balken</option></select></label>
         </section><section class="studio-right"><h3>HUD, Widgets und Hintergrund</h3><div class="studio-preview">
           <div class="studio-preview-top"><span>BOCKIS // SYSTEM</span><span>● ONLINE</span></div>
           <div class="studio-preview-grid"><div><b>CPU / STATUS</b><svg viewBox="0 0 160 40"><polyline points="0,30 20,28 30,5 45,32 60,12 80,24 95,10 110,18 130,6 160,20"/></svg></div><div><b>NETWORK</b><svg viewBox="0 0 160 40"><polyline points="0,30 25,22 45,27 70,10 95,22 120,6 145,14 160,8"/></svg></div></div>
           <div class="studio-preview-color-types"><strong>Überschrift / Heading</strong><span>Nebeninformation / Secondary</span><button type="button" disabled>Beispiel-Button</button></div><div class="studio-preview-terminal">&gt; theme preview --live<br><span>Theme Engine online.</span><br>_</div>
-        </div><div class="studio-actions" data-studio-anchor="live-preview"><button data-act="preview" data-i18n="studio.preview">Auf eDEX live ansehen</button><button data-act="compare" data-i18n="studio.compare">Vorher / Nachher</button><button data-act="reset" data-i18n="studio.reset">Vorschau zurücksetzen</button><button data-act="apply" class="studio-primary" data-i18n="studio.activate">Theme aktivieren</button></div>
+        </div><div class="studio-actions" data-studio-anchor="live-preview"><button data-act="preview" data-i18n="studio.preview">Desktop-Vorschau anzeigen</button><button data-act="compare" data-i18n="studio.compare">Vorher / Nachher</button><button data-act="reset" data-i18n="studio.reset">Vorschau zurücksetzen</button><button data-act="apply" class="studio-primary" data-i18n="studio.activate">Theme aktivieren</button></div>
+        <p class="studio-help" data-i18n="studio.previewHelp">Die Studio-Vorschau folgt Eingaben sofort. Die Desktop-Vorschau zeigt den aktuellen Stand einmalig; nach Änderungen erneut anwenden oder zurücksetzen.</p>
         <p class="studio-help">Farben, Terminal-Schrift und Rahmenstil werden in deinem Theme-Paket gespeichert.</p></section></div>
       </section>
       <section class="studio-section" data-section-panel="windows" hidden>
-        <h3 data-studio-anchor="windows-manager">Windows 11 synchronisieren</h3>
-        <p class="studio-help">Akzentfarbe sowie die Schalter für Startmenü/Taskleiste und Fenstertitel sind getrennt. Jede Anpassung lässt sich testen und aus einem atomaren Original-Backup wiederherstellen; bei einem Fehler werden Teiländerungen zurückgerollt. Es werden keine Windows-Systemdateien gepatcht.</p>
+        <h3 data-studio-anchor="windows-manager" data-i18n="studio.windows.heading">Windows 11 synchronisieren</h3>
+        <p class="studio-help" data-i18n="studio.windows.help">Die Anpassungen ändern echte Windows-Registrywerte. Originalwerte werden gesichert und können wiederhergestellt werden.</p>
         <div class="studio-sync-features" data-id="windows-features"></div>
         <div class="studio-option-row">
-          <label>Taskleisten-Ausrichtung<select data-id="taskbar-alignment"><option value="center">Zentriert</option><option value="left">Links</option></select></label>
-          <label>Taskleisten-Größe<select data-id="taskbar-size"><option value="small">Klein</option><option value="medium">Mittel</option><option value="large">Groß</option></select></label>
-          <button data-act="save-windows-options">Optionen testen / anwenden</button>
+          <label><span data-i18n="studio.windows.feature.taskbarAlignment">Taskleisten-Ausrichtung</span><select data-id="taskbar-alignment"><option value="center" data-i18n="studio.windows.center">Zentriert</option><option value="left" data-i18n="studio.windows.left">Links</option></select></label>
+          <label><span data-i18n="studio.windows.feature.taskbarSize">Taskleisten-Größe</span><select data-id="taskbar-size"><option value="small" data-i18n="studio.windows.small">Klein</option><option value="medium" data-i18n="studio.windows.medium">Mittel</option><option value="large" data-i18n="studio.windows.large">Groß</option></select></label>
+          <button data-act="save-windows-options" data-i18n="studio.windows.saveOptions">Optionen speichern / anwenden</button>
         </div>
-        <div class="studio-actions"><button data-act="adopt-windows-theme">Windows-Systemtheme übernehmen</button></div>
-        <div class="studio-actions"><button data-act="import-windows-theme">.theme-Datei nur einlesen</button></div>
+        <div class="studio-actions"><button data-act="adopt-windows-theme" data-i18n="studio.windows.adopt">Windows-Systemtheme übernehmen</button></div>
+        <div class="studio-actions"><button data-act="import-windows-theme" data-i18n="studio.windows.import">.theme-Datei nur einlesen</button></div>
         <div class="studio-windows-import" data-id="windows-import-preview" hidden></div>
-        <p class="studio-help">TaskbarSi ist experimentell: Windows 11 kann die Taskleisten-Größe je nach Version ignorieren oder zurücksetzen. Kontrastmodus steuert zusätzlich die eDEX-Oberfläche.</p>
+        <p class="studio-help" data-i18n="studio.windows.limits">Ein erfolgreicher Registry-Abgleich bestätigt nicht die sichtbare Wirkung. Start/Taskleiste benötigen den dunklen Windows-Modus; Windows-Version und weitere Bedingungen können die Wirkung beeinflussen.</p>
         <h3 data-studio-anchor="windhawk">BOCKIS Windows Style Integration 1.0</h3>
         <p class="studio-help" data-i18n="studio.windhawk.beta.description">Windhawk und die benötigten Mods werden nicht automatisch installiert, aktualisiert oder aktiviert. Die optionale Farbsynchronisierung benötigt die Windhawk-2.0-Beta und für jedes Mod eine aktive eigene Benutzerkonfiguration.</p>
         <p class="studio-windhawk-status" data-id="windows-style-status" role="status">Windhawk-Status wird geprüft …</p>
@@ -128,7 +129,7 @@
         const help = document.createElement("p");
         help.className = "studio-help";
         const descriptionKey = `studio.page.${id}.description`;
-        if (["library", "colors", "panels", "preview"].includes(id)) help.dataset.i18n = descriptionKey;
+        if (["library", "colors", "panels", "preview", "windows", "windhawk"].includes(id)) help.dataset.i18n = descriptionKey;
         help.textContent = description;
         page.append(help);
       }
@@ -411,6 +412,7 @@
       ["taskbarAlignment", "Taskleisten-Ausrichtung"],
       ["taskbarSize", "Taskleisten-Größe (experimentell)"]
     ];
+    const windowsText = (key, values) => window.edexI18n?.t?.(`studio.windows.${key}`, values) || key;
     async function setWindowsFeature(id, enabled) {
       const colors = theme.colors;
       const result = await api().applyWindowsTheme({
@@ -427,7 +429,10 @@
       activeWindowsFeatures = { ...features };
       const container = get('[data-id="windows-features"]');
       container.replaceChildren();
-      for (const [id, label] of windowsFeatures) {
+      for (const [id, fallbackLabel] of windowsFeatures) {
+        const label = window.edexI18n?.t?.(`studio.windows.feature.${id}`) || fallbackLabel;
+        const capability = studioBootstrap?.windowsThemeCapabilities?.features?.[id]?.status;
+        const blocked = capability === "unsupported-platform" || capability === "requires-windows-11";
         const row = document.createElement("div");
         row.className = "studio-sync-feature";
         const featureDetails = document.createElement("span");
@@ -436,6 +441,7 @@
         const toggle = document.createElement("input");
         toggle.type = "checkbox";
         toggle.checked = features[id] === true;
+        toggle.disabled = capability === "unsupported-platform" || (blocked && !toggle.checked);
         toggle.addEventListener("change", busy(async () => {
           const enabled = toggle.checked;
           let result;
@@ -446,14 +452,28 @@
             throw error;
           }
           renderWindowsFeatures(result.features);
-          status(`${label} ${enabled ? "aktiviert" : "deaktiviert"}.${result.warning ? ` ${result.warning}` : ""}`, Boolean(result.warning));
+          const message = windowsText(enabled ? "enabled" : "disabled", { feature: label });
+          status(`${message}${result.warning ? ` ${result.warning}` : ""}`, Boolean(result.warning));
         }));
         title.append(toggle, document.createTextNode(label));
         featureDetails.append(title);
+        const capabilityKey = {
+          "unsupported-platform": "platform",
+          "requires-windows-11": "requires11",
+          "unknown-build": "unknownBuild",
+          experimental: "experimental"
+        }[capability];
+        if (capabilityKey) {
+          const note = document.createElement("small");
+          note.textContent = windowsText(`capability.${capabilityKey}`);
+          featureDetails.append(note);
+        }
         const test = document.createElement("button");
         test.type = "button";
-        test.textContent = "Testen";
+        test.textContent = windowsText("test");
+        test.disabled = blocked;
         test.addEventListener("click", busy(async () => {
+          if (!window.confirm(windowsText("testConfirm", { feature: label }))) return;
           const colors = theme.colors;
           const result = await api().applyWindowsTheme({
             action: "test",
@@ -462,17 +482,19 @@
           });
           if (!result.applied) throw new Error(result.error || `${label} konnte nicht getestet werden.`);
           const warning = await refreshHistoryAfterCommit(result.warning);
-          status(`${label} getestet. Mit „Wiederherstellen“ wird der Originalwert zurückgesetzt.${warning ? ` ${warning}` : ""}`, Boolean(warning));
+          status(`${windowsText("tested", { feature: label })}${warning ? ` ${warning}` : ""}`, Boolean(warning));
         }));
         const restore = document.createElement("button");
         restore.type = "button";
-        restore.textContent = "Wiederherstellen";
+        restore.textContent = windowsText("restore");
+        restore.disabled = capability === "unsupported-platform";
         restore.addEventListener("click", busy(async () => {
           const result = await api().applyWindowsTheme({ action: "restore", feature: id });
           if (!result.applied) throw new Error(result.error || `Kein Backup für „${label}“ vorhanden.`);
           renderWindowsFeatures(result.features);
           const warning = await refreshHistoryAfterCommit(result.warning);
-          status(`${label} aus dem Backup wiederhergestellt.${warning ? ` ${warning}` : ""}`, Boolean(warning));
+          const message = windowsText(result.registryVerified ? "restored" : "disabled", { feature: label });
+          status(`${message}${warning ? ` ${warning}` : ""}`, Boolean(warning));
         }));
         row.append(featureDetails, test, restore);
         container.append(row);
@@ -866,20 +888,32 @@
             windowsTaskbarAlignment: taskbarAlignmentInput.value,
             windowsTaskbarSize: taskbarSizeInput.value
           };
-          await api().saveSettings(patch);
+          const settingsResult = await api().saveSettings(patch);
+          desktopSettings = { ...desktopSettings, ...patch };
           if (!activeWindowsFeatures.taskbarAlignment && !activeWindowsFeatures.taskbarSize) {
-            desktopSettings = { ...desktopSettings, ...patch };
-            return status("Optionen gespeichert. Aktiviere oben mindestens eine Taskleisten-Anpassung, um sie anzuwenden.");
+            const warning = settingsResult?.warning;
+            return status(`${windowsText("optionsSaved")}${warning ? ` ${warning}` : ""}`, Boolean(warning));
           }
           const colors = theme.colors;
-          const result = await api().applyWindowsTheme({
-            action: "sync",
-            rgb: { r: colors.r, g: colors.g, b: colors.b }
-          });
-          if (!result.applied) throw new Error(result.error || "Windows-Optionen konnten nicht angewendet werden.");
-          desktopSettings = { ...desktopSettings, ...patch };
+          let result;
+          try {
+            result = await api().applyWindowsTheme({
+              action: "sync",
+              rgb: { r: colors.r, g: colors.g, b: colors.b }
+            });
+          } catch (error) {
+            const message = windowsText("optionsSavedSyncFailed", { error: error?.message || String(error) });
+            return status(`${message}${settingsResult?.warning ? ` ${settingsResult.warning}` : ""}`, true);
+          }
+          if (!result?.applied) {
+            const key = result?.registryVerified ? "optionsRegistryWrittenSyncFailed" : "optionsSavedSyncFailed";
+            const message = windowsText(key, { error: result?.error || windowsText("syncUnknownError") });
+            return status(`${message}${settingsResult?.warning ? ` ${settingsResult.warning}` : ""}`, true);
+          }
           const warning = await refreshHistoryAfterCommit(result.warning);
-          return status(`Windows-Optionen angewendet.${warning ? ` ${warning}` : ""}`, Boolean(warning));
+          const warnings = [settingsResult?.warning, warning].filter(Boolean).join(" ");
+          const message = windowsText(result.registryVerified ? "optionsApplied" : "optionsSavedNoRegistryChange");
+          return status(`${message}${warnings ? ` ${warnings}` : ""}`, Boolean(warnings));
         }
         if (action === "adopt-windows-theme") {
           const windows = await api().getWindowsColors();
@@ -1031,11 +1065,11 @@
       }
       if (action === "preview") {
         await api().themeStudioPreview(theme);
-        return status("Vorschau in eDEX aktiviert. Windows bleibt unverändert.");
+        return status(window.edexI18n?.t?.("studio.previewApplied") || "Desktop-Vorschau angezeigt. Windows bleibt unverändert.");
       }
       if (action === "reset") {
         await api().themeStudioResetPreview();
-        return status("Live-Vorschau zurückgesetzt.");
+        return status(window.edexI18n?.t?.("studio.previewReset") || "Desktop-Vorschau zurückgesetzt.");
       }
       if (action === "apply") {
         const name = get('[data-id="name"]').value.trim();
@@ -1080,6 +1114,7 @@
       window.addEventListener("edex:locale-changed", () => {
         if (root.isConnected) {
           window.edexI18n?.translatePage?.(root);
+          if (studioBootstrap) renderWindowsFeatures(activeWindowsFeatures);
           if (windowsStyleIntegration) renderWindowsStyleStatus(windowsStyleIntegration);
         }
       });

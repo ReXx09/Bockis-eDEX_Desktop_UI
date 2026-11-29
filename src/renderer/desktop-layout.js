@@ -233,6 +233,7 @@
         minimized: Boolean(card.minimized),
         fixedDisplayId: Number.isFinite(Number(card.fixedDisplayId)) ? Number(card.fixedDisplayId) : null,
         iconView: card.iconView === "list" ? "list" : "grid",
+        fontScale: Math.max(0.7, Math.min(1.8, Number(card.fontScale) || 1)),
         fileIconScale: Math.max(0.6, Math.min(2, Number(card.fileIconScale) || Number(current.settings.pathIconScale) || 1)),
         fileFontScale: Math.max(0.7, Math.min(1.8, Number(card.fileFontScale) || Number(current.settings.pathFontScale) || 1)),
         bg: card.bg || "",

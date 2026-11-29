@@ -241,6 +241,14 @@ test("tour explicitly holds mouse input, skip releases it, and highlighted panel
   buttons.get("skip").click();
   assert.equal(document.body.classList.contains("is-ui-hold"),true);
   document.body.classList.remove("is-ui-hold");
+  assert.equal(window.edexPanelTour.show("weather",()=>null),false,"a missing panel cannot start a tour");
+  let setups = 0;
+  assert.equal(window.edexPanelTour.show("weather",()=>panel,{openSetup:()=>{setups++;}}),true);
+  panel.isConnected = false;
+  buttons.get("next").click();
+  assert.equal(setups,0,"a removed panel cannot open a setup");
+  buttons.get("skip").click();
+  panel.isConnected = true;
   const css=load("src/panel-tour/panel-tour.css");
   assert.match(css,/\.bockis-panel-tour\{[^}]*background:transparent/);
   assert.match(css,/\.panel-tour-no-target\{background:rgba/);

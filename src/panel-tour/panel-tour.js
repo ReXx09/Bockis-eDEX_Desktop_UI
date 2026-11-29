@@ -19,7 +19,6 @@
   const COMMON = ["panel", "scale", "edge", "menu"].map((name) => ({
     id: `common-${name}`, titleKey: `panelGuide.common.${name}.title`,
     descriptionKey: `panelGuide.common.${name}.body`, target: COMMON_TARGETS[name],
-    ...(name === "panel" ? {interaction: "move-panel"} : {}),
     ...(name === "panel" ? {interaction: "move-panel"} : {})
   }));
   const FONT_STEP = Object.freeze({
@@ -54,7 +53,11 @@
   function show(id, targetGetter, options = {}) {
     if (running || document.querySelector("#bockis-first-run, #bockis-desktop-tour")) return false;
     const steps = getSteps(id, options.includeCommon === true);
-    if (!steps.length) return false;
+    const getPanel = () => {
+      const el = typeof targetGetter === "function" ? targetGetter() : document.getElementById(`card_${id}`);
+      return el?.isConnected ? el : null;
+    };
+    if (!steps.length || !getPanel()) return false;
     running = true;
     let index = 0;
     let tourSetup = null;
@@ -179,11 +182,8 @@
     card.className = "panel-tour-card";
     root.append(spot, zoneMask, card);
     document.body.append(root);
-    function getPanel() {
-      const el = typeof targetGetter === "function" ? targetGetter() : document.getElementById(`card_${id}`);
-      return el?.isConnected ? el : null;
-    }
     function ensureSetup() {
+      if (!getPanel()) return null;
       if (tourSetup?.isConnected) return tourSetup;
       // Only a trusted renderer callback can open the existing panel setup.
       // An untrusted tour profile cannot execute script or choose arbitrary selectors.

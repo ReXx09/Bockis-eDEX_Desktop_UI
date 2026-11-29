@@ -2,17 +2,17 @@
 
 ## Ziel und tatsächlicher Stand
 
-Die neue `.github/workflows/windows-release.yml` baut auf einem GitHub-Windows-Runner einen fertigen **grafischen BOCKIS-Bootstrapper**. Der Nutzer muss kein npm installieren. Ein Tag erzeugt **nur einen GitHub-Release-Entwurf**; er wird nicht ohne menschliche Prüfung veröffentlicht. Ein manueller Actions-Start erstellt ausschließlich ein temporär herunterladbares Workflow-Artefakt.
+Die wiederhergestellte `.github/workflows/windows-release.yml` baut auf einem GitHub-Windows-Runner einen fertigen **grafischen BOCKIS-Bootstrapper**. Der Nutzer muss kein npm installieren. Ein Tag erzeugt **nur einen GitHub-Release-Entwurf**; er wird nicht ohne menschliche Prüfung veröffentlicht. Ein manueller Actions-Start erstellt ausschließlich ein temporär herunterladbares Workflow-Artefakt.
 
-Die Pipeline wurde als Quellcode erstellt und lokal auf Syntax, Übersetzungsschlüssel, Versionslogik und künstliche Testartefakte geprüft. Ein realer Windows-Build mit C#-Compiler, nativen Electron-Abhängigkeiten, UI und Installationsdialogen kann nur auf einem passenden Windows-Runner bzw. Test-PC validiert werden.
+Die wiederhergestellte Pipeline muss nach dem Push auf einem Windows-Runner ausgeführt werden. Ein erfolgreicher Quellcode-Check ersetzt keinen realen Installer-, UI- und Installationstest.
 
 ## Vor der ersten Veröffentlichung: verbindliche Aufgaben
 
-1. Das komplette Projekt einschließlich der **fünf lizenzierten Font-Dateien** (`assets/fonts/*.ttf`) ins Repository übernehmen. In den zuletzt übergebenen Quellcode-ZIPs fehlen die Binärdateien; der neue `release:preflight` bricht mit einer konkreten Fehlermeldung ab. Ein unvollständiger Installer darf nicht veröffentlicht werden.
+1. Die **fünf benötigten Font-Dateien** (`assets/fonts/*.ttf`) und ihre Lizenzen in der Release-Quelle prüfen. Sie sind im aktuellen Repository vorhanden; `release:preflight` bricht bei fehlenden Dateien ab.
 2. In GitHub unter **Actions** die Ausführung von Workflows erlauben und unter **Settings → Actions → General → Workflow permissions** sicherstellen, dass der Release-Job seinen `contents: write`-Token erhalten darf (organisationsweite Regeln können es einschränken).
-3. Im Repository eine vollständige `package-lock.json` beibehalten; die Pipeline nutzt reproduzierbar `npm ci`.
+3. Im Repository eine vollständige `package-lock.json` beibehalten; die Pipeline installiert Node-Abhängigkeiten mit `npm ci`.
 4. Im Windows-Build den nativen `node-pty`-Build und .NET-Hardware-Helfer prüfen. `windows-2022`, Node 22 und .NET 8 sind im Workflow festgelegt; je nach verwendeter `node-pty`-Version können zusätzliche Visual-Studio-C++-Voraussetzungen oder Build-Anpassungen nötig sein.
-5. Drittanbieter-Lizenzen (Windhawk, Rainmeter, Icons, Fonts, Hardware-Monitor) prüfen. Die bestehenden Prepare-Scripts laden veröffentlichte Versionen mit fixen SHA-256-Werten. Ein Build darf bei falscher Prüfsumme nicht fortgesetzt werden.
+5. Drittanbieter-Lizenzen (Windhawk, Rainmeter, Icons, Fonts, Hardware-Monitor) prüfen. Windhawk und Rainmeter sind jeweils auf eine Version und SHA-256-Prüfsumme festgelegt; auch vorhandene Installer werden gegen die Prüfsumme geprüft. Herkunft und Signaturen vor der Veröffentlichung separat prüfen.
 6. Release-Installer auf einem echten Windows-11-Testrechner prüfen: Start, Deinstallation, Checkbox-Auswahl, First-Run-Setup, Panels, Sprachen, Multi-Monitor, Windhawk-Ablehnung und Wiederherstellung.
 7. Für öffentliches Vertrauen die Code-Signierung einrichten. Die aktuelle Anwendung erzwingt keine Signatur; Windows SmartScreen kann warnen. Die neue Pipeline signiert **nicht** selbstständig. Besonders der nachträglich verpackte C#-Bootstrapper müsste **nach** dem Wrapper-Build signiert werden; die vorhandene Pipeline macht dies nicht.
 
@@ -22,7 +22,7 @@ GitHub → **Actions** → **BOCKIS Windows Installer** → **Run workflow**. Na
 
 ## Versions-Release vorbereiten
 
-Die drei Versionsfelder `displayVersion`, `shortVersionWindows`, `build.buildVersion` in `package.json` müssen gleich sein. Dann einen Tag nach Schema `v<displayVersion>` pushen, z.B. `v1.2.7.8` für diese Quelle. Der Preflight blockiert einen falschen Tag.
+Die drei Versionsfelder `displayVersion`, `shortVersionWindows`, `build.buildVersion` in `package.json` müssen gleich sein. Dann einen Tag nach Schema `v<displayVersion>` pushen, z.B. `v1.2.7.9` für diese Quelle. Der Preflight blockiert einen falschen Tag.
 
 Nach erfolgreichem Build legt die Pipeline einen **Draft Release** mit folgenden Dateien an:
 
@@ -37,7 +37,7 @@ Vor dem **Publish release** auf GitHub Release-Notizen ergänzen und den Install
 1. `release:preflight` prüft Font-Dateien, Versionskonsistenz und Tag.
 2. `npm ci` installiert die abhängigen Build-Tools.
 3. `npm run i18n:check`, `npm test` müssen bestehen.
-4. `npm run dist -- --publish never` führt den vorhandenen `predist`- und `postdist`-Ablauf aus: Assets, native Module, optionale geprüfte Installer, .NET-Helfer, NSIS-Setup und danach den grafischen C#-Bootstrapper.
+4. `npm run dist -- --publish never` führt den vorhandenen `predist`- und `postdist`-Ablauf aus: Assets, native Module, Windhawk- und Rainmeter-Installer, .NET-Helfer, NSIS-Setup und danach den grafischen C#-Bootstrapper.
 5. `release:verify` prüft die fertige PE-Datei, deren Größe und die zu ihr passende `latest.yml`.
 6. `release:checksums` schreibt Prüfsummen und der Workflow lädt die drei Artefakte hoch.
 7. Nur bei einem gepushten Tag legt ein separater Job einen **Entwurf** an.

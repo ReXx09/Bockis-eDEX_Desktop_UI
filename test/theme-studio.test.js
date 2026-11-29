@@ -46,6 +46,95 @@ test("Theme Studio includes separate guided tours for theme editing and Windows 
   assert.match(source,/studioBootstrap\?\.settings/);
 });
 
+test("Windows feature controls localize, confirm real changes, and respect known build limits", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "src", "theme-studio.js"), "utf8");
+  const start = source.indexOf("    const windowsFeatures = [");
+  const end = source.indexOf("    function renderDesktopSettings(", start);
+  assert.ok(start !== -1 && end > start);
+  class Element {
+    constructor() { this.children = []; this.listeners = {}; this.disabled = false; }
+    append(...children) { this.children.push(...children); }
+    replaceChildren() { this.children = []; }
+    addEventListener(type, handler) { this.listeners[type] = handler; }
+  }
+  const container = new Element();
+  const messages = [];
+  const requests = [];
+  let locale = "en";
+  let confirmed = false;
+  const translations = Object.fromEntries(["en", "de"].map((language) => [
+    language, JSON.parse(fs.readFileSync(path.join(__dirname, "..", "src", "locales", `${language}.json`), "utf8"))
+  ]));
+  const context = {
+    document: {
+      createElement: () => new Element(),
+      createTextNode: (text) => ({ textContent: text })
+    },
+    window: {
+      confirm: () => confirmed,
+      edexI18n: { t: (key, values = {}) => translations[locale][key].replace(/\{(\w+)\}/g, (_, name) => values[name]) }
+    },
+    get: () => container,
+    busy: (fn) => fn,
+    studioBootstrap: { windowsThemeCapabilities: require("../lib/windows-theme-manager").windowsThemeCapabilities("win32", "10.0.19045") },
+    activeWindowsFeatures: {},
+    theme: { colors: { r: 1, g: 2, b: 3 } },
+    api: () => ({ applyWindowsTheme: async (request) => { requests.push(request); return { applied: true, registryVerified: true }; } }),
+    refreshHistoryAfterCommit: async () => "",
+    status: (message) => messages.push(message)
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  context.renderWindowsFeatures({});
+  const first = container.children[0];
+  assert.equal(first.children[0].children[0].children[1].textContent, "Windows accent color");
+  assert.equal(first.children[1].textContent, "Test");
+  assert.equal(first.children[2].textContent, "Restore");
+  assert.equal(container.children[6].children[1].disabled, true, "Windows 10 cannot test Windows 11 taskbar alignment");
+  await first.children[1].listeners.click();
+  assert.equal(requests.length, 0, "declining confirmation must not change Windows");
+  confirmed = true;
+  await first.children[1].listeners.click();
+  assert.equal(requests[0].action, "test");
+  assert.match(messages.at(-1), /visible effect is unverified/);
+  locale = "de";
+  context.renderWindowsFeatures({});
+  assert.equal(container.children[0].children[1].textContent, "Testen");
+  assert.equal(container.children[0].children[2].textContent, "Wiederherstellen");
+});
+
+test("saved taskbar options distinguish failed synchronization from verified or absent writes", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "src", "theme-studio.js"), "utf8");
+  const start = source.indexOf('        if (action === "save-windows-options") {');
+  const end = source.indexOf('        if (action === "adopt-windows-theme") {', start);
+  const translations = require("../src/locales/en.json");
+  for (const [outcome, expected] of [
+    [new Error("connection lost"), /Options saved, but Windows synchronization failed: connection lost/],
+    [{ applied: false, registryVerified: true, error: "Windhawk unavailable" }, /registry values verified.*Windhawk unavailable/],
+    [{ applied: true, registryVerified: false }, /Options saved\. No Windows registry values were changed/]
+  ]) {
+    const messages = [];
+    let writes = 0;
+    const context = {
+      taskbarAlignmentInput: { value: "left" }, taskbarSizeInput: { value: "small" },
+      activeWindowsFeatures: { taskbarAlignment: true }, desktopSettings: {},
+      theme: { colors: { r: 1, g: 2, b: 3 } },
+      windowsText: (key, values = {}) => translations[`studio.windows.${key}`].replace(/\{(\w+)\}/g, (_, name) => values[name]),
+      status: (message, warning) => messages.push({ message, warning }),
+      refreshHistoryAfterCommit: async () => "",
+      api: () => ({
+        saveSettings: async () => { writes++; return {}; },
+        applyWindowsTheme: async () => { if (outcome instanceof Error) throw outcome; return outcome; }
+      })
+    };
+    vm.runInNewContext(`async function saveOptions() { const action = "save-windows-options"; ${source.slice(start, end)} }`, context);
+    await context.saveOptions();
+    assert.equal(writes, 1);
+    assert.equal(context.desktopSettings.windowsTaskbarAlignment, "left");
+    assert.match(messages[0].message, expected);
+    assert.equal(messages[0].warning, outcome instanceof Error || outcome.applied === false);
+  }
+});
+
 test("Theme Studio keeps a shared draft and moves controls into separate pages", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "src", "theme-studio.js"), "utf8");
   assert.match(source, /while \(right\.firstChild\) previewPage\.append/);

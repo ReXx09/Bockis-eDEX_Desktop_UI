@@ -22,6 +22,7 @@ const { dirIcon } = require("./lib/icons");
 const { loadSettings, refreshPresetForSave, saveSettings } = require("./lib/settings-store");
 const {
   FEATURES,
+  windowsThemeCapabilities,
   normalizeFeatures,
   normalizeWindowsOptions,
   windowsAccentDword,
@@ -942,6 +943,7 @@ ipcMain.handle("get-bootstrap", (event) => {
     root: currentRoot,
     hostname: os.hostname(),
     platform: process.platform,
+    windowsThemeCapabilities: windowsThemeCapabilities(process.platform, os.release()),
     settings,
     displays,
     displayId,
@@ -1248,6 +1250,9 @@ async function syncWindowsThemeSettings(userData, currentSettings, rgb) {
   const disabledIds = Object.keys(FEATURES).filter((id) => previousFeatures[id] && !features[id]);
   const backupFile = path.join(userData, "windows-theme-backup.json");
   const activeIds = Object.keys(FEATURES).filter((id) => features[id]);
+  const capabilities = windowsThemeCapabilities(process.platform, os.release());
+  const unsupported = activeIds.find((id) => capabilities.features[id].status === "requires-windows-11");
+  if (unsupported) throw new Error(`Windows-Anpassung ${unsupported} erfordert Windows 11.`);
   const activeEntries = windowsThemeEntries(activeIds);
   const restored = await windowsThemeRegistryStore.reconcile(
     backupFile,
@@ -1259,7 +1264,8 @@ async function syncWindowsThemeSettings(userData, currentSettings, rgb) {
   if (activeIds.length || restored) {
     spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
   }
-  return true;
+  const registryWritten = activeIds.length > 0 || restored;
+  return { registryWritten, registryVerified: registryWritten };
 }
 
 ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
@@ -1277,24 +1283,28 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
     if (!rgb && fs.existsSync(stateFile)) rgb = readWindowsThemeState(stateFile).rgb;
     if (!rgb || typeof rgb !== "object") rgb = { r: 0, g: 234, b: 255 };
     if (action === "sync") {
-      if (!(await syncWindowsThemeSettings(userData, currentSettings, rgb))) {
-        return { applied: false, error: "Mindestens eine aktive Windows-Anpassung konnte nicht angewendet werden." };
-      }
+      const registry = await syncWindowsThemeSettings(userData, currentSettings, rgb);
       try {
         await syncWindhawkStyle(currentSettings);
       } catch (error) {
         reportWindhawkSyncError(error);
-        return { applied: false, error: error.message || String(error), features: currentFeatures };
+        return { applied: false, ...registry, visibleEffect: "unverified", error: error.message || String(error), features: currentFeatures };
       }
       const warning = themeStudioStore?.recordActivityWarning("windows-sync", "active");
-      return { applied: true, features: currentFeatures, ...(warning && { warning }) };
+      return { applied: true, ...registry, visibleEffect: "unverified", features: currentFeatures, ...(warning && { warning }) };
     }
     if (action === "test") {
       if (!FEATURES[featureId]) return { applied: false, error: "Unbekannte Windows-Anpassung." };
+      if (windowsThemeCapabilities(process.platform, os.release()).features[featureId].status === "requires-windows-11") {
+        return { applied: false, error: "Diese Taskleisten-Anpassung erfordert Windows 11." };
+      }
       const applied = await applyWindowsThemeFeature(userData, featureId, rgb, currentSettings);
       const warning = applied ? themeStudioStore?.recordActivityWarning("windows-test", featureId) : "";
       return {
         applied,
+        registryWritten: applied,
+        registryVerified: applied,
+        visibleEffect: "unverified",
         error: applied ? undefined : "Windows hat mindestens einen Registry-Wert abgelehnt.",
         ...(warning && { warning })
       };
@@ -1318,20 +1328,25 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
         themeName: settings.theme || "tron",
         displays: listDisplays()
       });
-      return { applied: true, features, ...(warning && { warning }) };
+      return { applied: true, registryWritten: applied, registryVerified: applied, visibleEffect: "unverified", features, ...(warning && { warning }) };
     }
     if (action !== "set-feature" || !FEATURES[featureId] || typeof payload.enabled !== "boolean") {
       return { applied: false, error: "Ungültige Windows-Anpassung oder Aktion." };
     }
     const enabled = payload.enabled;
+    if (enabled && windowsThemeCapabilities(process.platform, os.release()).features[featureId].status === "requires-windows-11") {
+      return { applied: false, error: "Diese Taskleisten-Anpassung erfordert Windows 11." };
+    }
     const features = { ...currentFeatures, [featureId]: enabled };
     const commit = () => commitWindowsFeatureSettings(userData, stateFile, features, rgb, currentSettings, currentFeatures);
+    let registryWritten = enabled;
     if (enabled) {
       await applyWindowsThemeFeature(userData, featureId, rgb, currentSettings, commit);
     } else {
       const state = readWindowsThemeState(stateFile);
       const activeFeatures = normalizeFeatures(state.features, state.mode);
       const restored = await restoreWindowsThemeFeature(userData, featureId, commit);
+      registryWritten = restored;
       const legacyStartSwitch = featureId === "startTaskbarAccent"
         && state.features?.taskbarWindowAccent === true
         && state.features.startTaskbarAccent === undefined;
@@ -1347,7 +1362,7 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
       themeName: settings.theme || "tron",
       displays: listDisplays()
     });
-    return { applied: true, features, ...(warning && { warning }) };
+    return { applied: true, registryWritten, registryVerified: registryWritten, visibleEffect: "unverified", features, ...(warning && { warning }) };
   } catch (error) {
     return { applied: false, error: error.message || String(error) };
   }
@@ -1379,15 +1394,10 @@ ipcMain.handle("save-settings", (event, patch) => {
   requireTrustedWindow(event);
   const win = getSenderWindow(event);
   const displayId = getWindowDisplayId(win);
-
-  if (patch.displayLayout) {
-    settings = saveSettings(app.getPath("userData"), {
-      displayLayoutPatch: {
-        displayId,
-        layout: patch.displayLayout
-      }
-    });
-    delete patch.displayLayout;
+  const hasDisplayLayout = Object.prototype.hasOwnProperty.call(patch, "displayLayout");
+  const displayLayout = patch.displayLayout;
+  if (hasDisplayLayout && (!displayLayout || typeof displayLayout !== "object" || Array.isArray(displayLayout))) {
+    throw new Error("Ungültiges Display-Layout");
   }
 
   const globalPatch = { ...patch };
@@ -1398,45 +1408,67 @@ ipcMain.handle("save-settings", (event, patch) => {
   if (Object.prototype.hasOwnProperty.call(globalPatch, "theme")) {
     globalPatch.theme = resolveThemeName(globalPatch.theme);
   }
+  const themeName = resolveThemeName(globalPatch.theme || settings.theme || "tron");
+  const theme = loadTheme(themeName);
+  const displays = listDisplays();
   if (Object.prototype.hasOwnProperty.call(globalPatch, "startWithWindows")) {
     const startWithWindows = process.platform === "win32" && globalPatch.startWithWindows === true;
     if (process.platform === "win32") app.setLoginItemSettings(loginItemOptions(startWithWindows));
     globalPatch.startWithWindows = startWithWindows;
   }
   if (refreshStartupPresetName) {
-    globalPatch.presets = refreshPresetForSave(settings, refreshStartupPresetName, globalPatch, displayId);
+    const presetSettings = hasDisplayLayout
+      ? { ...settings, displayLayouts: { ...settings.displayLayouts, [String(displayId)]: displayLayout } }
+      : settings;
+    globalPatch.presets = refreshPresetForSave(presetSettings, refreshStartupPresetName, globalPatch, displayId);
   }
-  if (Object.keys(globalPatch).length) {
-    settings = saveSettings(app.getPath("userData"), globalPatch);
+  const storePatch = hasDisplayLayout
+    ? { ...globalPatch, displayLayoutPatch: { displayId, layout: displayLayout } }
+    : globalPatch;
+  if (Object.keys(storePatch).length) {
+    settings = saveSettings(app.getPath("userData"), storePatch);
   } else {
     settings = loadSettings(app.getPath("userData"));
   }
+  const warnings = [];
   if (themeStudioStore && [
     "displayWallpapers", "desktopSyncAcrossDisplays", "gridSize", "desktopIconPack",
     "desktopCursorPack", "panelOpacity", "contrastMode"
   ].some((key) => Object.prototype.hasOwnProperty.call(globalPatch, key))) {
-    themeStudioStore.recordActivity("desktop-settings", "display");
+    const warning = themeStudioStore.recordActivityWarning("desktop-settings", "display");
+    if (warning) warnings.push(warning);
   }
   appLog.info("settings.update", "Einstellungen aktualisiert", {
     theme: settings.theme,
     wallpaper: settings.wallpaper,
   });
 
-  const themeName = resolveThemeName(settings.theme || "tron");
   const payload = {
     settings,
-    theme: loadTheme(themeName),
+    theme,
     themeName,
-    displays: listDisplays()
+    displays
   };
 
   // Sync appearance to every independent display page (layouts stay per-display).
-  broadcast("settings-updated", payload);
+  try {
+    broadcast("settings-updated", payload);
+  } catch (error) {
+    const warning = `Einstellungen gespeichert, aber die Aktualisierung anderer Fenster ist fehlgeschlagen: ${error.message || String(error)}`;
+    appLog.error("settings.broadcast", warning);
+    warnings.push(warning);
+  }
   if (
     Object.prototype.hasOwnProperty.call(globalPatch, "uiScale")
     || Object.prototype.hasOwnProperty.call(globalPatch, "layoutMode")
   ) {
-    rezoomAllWindows();
+    try {
+      rezoomAllWindows();
+    } catch (error) {
+      const warning = `Einstellungen gespeichert, aber die Fensterskalierung ist fehlgeschlagen: ${error.message || String(error)}`;
+      appLog.error("settings.rezoom", warning);
+      warnings.push(warning);
+    }
   }
   if (
     Object.prototype.hasOwnProperty.call(globalPatch, "theme")
@@ -1445,8 +1477,15 @@ ipcMain.handle("save-settings", (event, patch) => {
     || Object.prototype.hasOwnProperty.call(globalPatch, "gridSize")
     || Object.prototype.hasOwnProperty.call(globalPatch, "windowsWallpaper")
   ) {
-    scheduleWallpaper();
+    try {
+      scheduleWallpaper();
+    } catch (error) {
+      const warning = `Einstellungen gespeichert, aber der Hintergrund konnte nicht aktualisiert werden: ${error.message || String(error)}`;
+      appLog.error("settings.wallpaper", warning);
+      warnings.push(warning);
+    }
   }
+  if (warnings.length) payload.warning = warnings.join(" ");
   return payload;
 });
 
@@ -1470,7 +1509,7 @@ ipcMain.handle("raise-overlay", async (event) => {
   return raiseOverlayWindow(win);
 });
 
-ipcMain.handle("transfer-widget", (event, payload) => {
+ipcMain.handle("transfer-widget", async (event, payload) => {
   requireTrustedWindow(event);
   const { targetDisplayId, widget } = payload || {};
   const target = windows.get(Number(targetDisplayId));
@@ -1483,9 +1522,48 @@ ipcMain.handle("transfer-widget", (event, payload) => {
       return { ok: false, message: "系統桌面僅能顯示在主顯示器" };
     }
   }
-  target.webContents.send("receive-widget", widget);
-  target.focus();
-  return { ok: true };
+  if (!payload.confirmReceipt) {
+    target.webContents.send("receive-widget", widget);
+    target.focus();
+    return { ok: true };
+  }
+  const contents = target.webContents;
+  const transferId = crypto.randomUUID();
+  return new Promise((resolve) => {
+    let timer;
+    let finished = false;
+    const finish = (result) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      ipcMain.removeListener("widget-transfer-receipt", onReceipt);
+      target.removeListener("closed", onClosed);
+      resolve(result);
+    };
+    const onReceipt = (reply, receipt) => {
+      if (reply.sender !== contents || receipt?.transferId !== transferId) return;
+      if (typeof receipt.ok !== "boolean") {
+        finish({ ok: false, uncertain: true, reason: "invalidReceipt", message: "Ungültige Bestätigung vom Zielbildschirm." });
+        return;
+      }
+      finish({
+        ok: receipt.ok,
+        ...(receipt.uncertain === true && { uncertain: true }),
+        ...(typeof receipt.message === "string" && { message: receipt.message }),
+        ...(typeof receipt.warning === "string" && { warning: receipt.warning })
+      });
+    };
+    const onClosed = () => finish({ ok: false, uncertain: true, reason: "targetClosed", message: "Zielbildschirm wurde während der Übertragung geschlossen." });
+    ipcMain.on("widget-transfer-receipt", onReceipt);
+    target.once("closed", onClosed);
+    timer = setTimeout(() => finish({ ok: false, uncertain: true, reason: "timeout", message: "Der Zielbildschirm hat die Übertragung nicht rechtzeitig bestätigt." }), 15000);
+    try {
+      contents.send("receive-widget", widget, transferId);
+      target.focus();
+    } catch (error) {
+      finish({ ok: false, uncertain: true, message: error.message || String(error) });
+    }
+  });
 });
 
 function showThemeStudio() {
@@ -1727,7 +1805,7 @@ ipcMain.handle("theme-studio-restore-backup", async (event, id) => {
   broadcast("settings-updated", payload);
   scheduleWallpaper();
   const windowsApplied = process.platform === "win32"
-    ? await syncWindowsThemeSettings(app.getPath("userData"), settings, theme.colors)
+    ? Boolean(await syncWindowsThemeSettings(app.getPath("userData"), settings, theme.colors))
     : false;
   return { name, windowsApplied, ...(warning && { warning }) };
 });
