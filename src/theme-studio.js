@@ -75,7 +75,7 @@
           <div class="studio-preview-top"><span>BOCKIS // SYSTEM</span><span>● ONLINE</span></div>
           <div class="studio-preview-grid"><div><b>CPU / STATUS</b><svg viewBox="0 0 160 40"><polyline points="0,30 20,28 30,5 45,32 60,12 80,24 95,10 110,18 130,6 160,20"/></svg></div><div><b>NETWORK</b><svg viewBox="0 0 160 40"><polyline points="0,30 25,22 45,27 70,10 95,22 120,6 145,14 160,8"/></svg></div></div>
           <div class="studio-preview-color-types"><strong>Überschrift / Heading</strong><span>Nebeninformation / Secondary</span><button type="button" disabled>Beispiel-Button</button></div><div class="studio-preview-terminal">&gt; theme preview --live<br><span>Theme Engine online.</span><br>_</div>
-        </div><div class="studio-actions" data-studio-anchor="live-preview"><button data-act="preview" data-i18n="studio.edexPreview.preview">eDEX auf Desktop ansehen</button><label><input data-id="live-preview-toggle" type="checkbox"> <span data-i18n="studio.edexPreview.live">eDEX live auf Desktop anzeigen</span></label><button data-act="compare" data-i18n="studio.compare">Vorher / Nachher</button><button data-act="reset" data-i18n="studio.reset">Vorschau zurücksetzen</button><button data-act="apply" class="studio-primary" data-i18n="studio.activate">Theme aktivieren</button></div>
+        </div><div class="studio-actions" data-studio-anchor="live-preview"><label><input data-id="live-preview-toggle" type="checkbox"> <span data-i18n="studio.edexPreview.live">eDEX live auf Desktop anzeigen</span></label><button data-act="compare" data-i18n="studio.compare">Vorher / Nachher</button><button data-act="reset" data-i18n="studio.reset">Vorschau zurücksetzen</button><button data-act="apply" class="studio-primary" data-i18n="studio.activate">Theme aktivieren</button></div>
         <p class="studio-preview-source" data-id="preview-source" role="status"></p>
         <button type="button" class="studio-use-desktop" data-act="use-desktop-theme" data-i18n="studio.preview.useDesktop" hidden>Aktuelle Desktop-Farben in den Entwurf übernehmen</button>
         <p class="studio-help" data-i18n="studio.edexPreview.help">Die Studio-Vorschau folgt Eingaben sofort. Die Desktop-Vorschau zeigt den aktuellen Stand einmalig; nach Änderungen erneut anwenden oder zurücksetzen.</p>
@@ -303,7 +303,7 @@
       return true;
     };
     root.__bockisShowPage = showPage;
-    showPage("library");
+    Promise.resolve().then(() => showPage("library"));
     const get = (selector) => root.querySelector(selector);
     function updateSelectedThemeIndicator() {
       const indicator = get('[data-id="selected-theme"]');
@@ -327,7 +327,6 @@
           {page:"library", selector:'[data-id="themes"]', key:"themeLibrary"},
           {page:"colors", selector:'[data-color="accent"]', key:"themeColors"},
           {page:"panels", selector:'[data-theme-setting="panelStyle"]', key:"themePanels"},
-          {page:"preview", selector:'[data-act="preview"]', key:"themePreview"}
         ];
       let index = 0;
       const previousFocus = document.activeElement;
@@ -529,11 +528,13 @@
     ])].sort((a, b) => a.localeCompare(b));
     const filteredThemeNames = () => {
       const filter = themeFilter?.value || "all";
-      if (filter === "favorites") return allThemeNames().filter((name) => favoriteThemes.has(name));
-      if (filter === "all" || !Array.isArray(themeCatalog[filter])) return allThemeNames();
+      const available = allThemeNames();
+      if (filter === "favorites") return available.filter((name) => favoriteThemes.has(name));
+      if (filter === "all" || !Array.isArray(themeCatalog[filter])) return available;
       // Theme update notifications may only contain the flat list. Do not
       // blank the visible library while category metadata is being refreshed.
-      return themeCatalog[filter].length ? themeCatalog[filter] : allThemeNames();
+      const category = themeCatalog[filter].filter((name) => available.includes(name));
+      return category.length ? category : available;
     };
     const status = (message, error = false) => {
       const element = get('[data-id="status"]');
@@ -1401,17 +1402,17 @@
       divider.setAttribute("aria-hidden", "true");
       const beforeLabel = document.createElement("span");
       beforeLabel.className = "studio-compare-label studio-compare-label-before";
-      beforeLabel.textContent = "Vorher";
+      beforeLabel.textContent = `Vorher · ${activeDesktopThemeName || "Aktiver Desktop"}`;
       const afterLabel = document.createElement("span");
       afterLabel.className = "studio-compare-label studio-compare-label-after";
-      afterLabel.textContent = "Nachher";
+      afterLabel.textContent = `Nachher · ${selected || "Entwurf"}`;
       const beforePreview = sourcePreview.cloneNode(true);
       const afterPreview = sourcePreview.cloneNode(true);
       beforePreview.hidden = false;
       afterPreview.hidden = false;
       beforePreview.className = "studio-compare-preview studio-compare-preview-before";
       afterPreview.className = "studio-compare-preview studio-compare-preview-after";
-      applyPreviewTheme(beforePreview, originalTheme);
+      applyPreviewTheme(beforePreview, currentRuntimeTheme || originalTheme);
       applyPreviewTheme(afterPreview, theme);
       viewport.append(afterPreview);
       beforeLayer.append(beforePreview);
@@ -1519,7 +1520,6 @@
       for (const [action, icon, label] of [
         ["load", "▶", "Theme laden"],
         ["edit", "✎", "Theme bearbeiten"],
-        ["save", "⇩", "Theme speichern"],
         ["delete", "×", "Theme löschen"],
         ["favorite", "★", "Favorit markieren"]
       ]) {
@@ -1534,6 +1534,9 @@
           button.textContent = "★";
           button.title = "Favorit entfernen";
           button.setAttribute("aria-label", "Favorit entfernen");
+          button.setAttribute("aria-pressed", "true");
+        } else if (action === "favorite") {
+          button.setAttribute("aria-pressed", "false");
         }
         actions.append(button);
       }
@@ -1559,10 +1562,26 @@
           button.addEventListener("click", busy(async () => {
             const rowAction = button.dataset.libraryAction;
             if (rowAction === "favorite") {
-              if (favoriteThemes.has(entry.name)) favoriteThemes.delete(entry.name);
+              const wasFavorite = favoriteThemes.has(entry.name);
+              if (wasFavorite) favoriteThemes.delete(entry.name);
               else favoriteThemes.add(entry.name);
+              const isFavorite = favoriteThemes.has(entry.name);
+              button.classList.toggle("is-favorite", isFavorite);
+              button.setAttribute("aria-pressed", String(isFavorite));
+              button.title = isFavorite ? "Favorit entfernen" : "Favorit markieren";
+              button.setAttribute("aria-label", button.title);
               const favorites = [...favoriteThemes].sort((a, b) => a.localeCompare(b));
-              await api().saveSettings({ favoriteThemes: favorites });
+              try {
+                await api().saveSettings({ favoriteThemes: favorites });
+              } catch (error) {
+                if (wasFavorite) favoriteThemes.add(entry.name);
+                else favoriteThemes.delete(entry.name);
+                button.classList.toggle("is-favorite", wasFavorite);
+                button.setAttribute("aria-pressed", String(wasFavorite));
+                button.title = wasFavorite ? "Favorit entfernen" : "Favorit markieren";
+                button.setAttribute("aria-label", button.title);
+                throw error;
+              }
               if (runtimeSettings) runtimeSettings.favoriteThemes = favorites;
               await renderThemeLibrary(filteredThemeNames());
               return status(favoriteThemes.has(entry.name)
@@ -1578,11 +1597,6 @@
             if (rowAction === "edit") {
               await loadSelection(entry.name, true);
               showPage("colors");
-              return;
-            }
-            if (rowAction === "save") {
-              const result = await api().themeStudioExport(entry.name);
-              if (!result.canceled) status(`Theme-Paket „${result.name}“ gespeichert.`);
               return;
             }
             if (rowAction === "delete") {
@@ -1666,6 +1680,31 @@
         try { return await lockThemeFields(fn); }
         catch (error) { status(errorMessage(error), true); }
       };
+    }
+    function requestThemeName(defaultName) {
+      return new Promise((resolve) => {
+        const dialog = document.createElement("dialog");
+        dialog.innerHTML = `
+          <form method="dialog">
+            <h2>Eigenes Theme speichern</h2>
+            <p>Original-Themes sind schreibgeschützt. Bitte einen Namen vergeben.</p>
+            <input name="name" type="text" maxlength="80" value="${String(defaultName).replace(/"/g, "&quot;")}" autofocus>
+            <div class="settings-footer">
+              <button value="cancel" type="submit">Abbrechen</button>
+              <button value="save" type="submit">Speichern</button>
+            </div>
+          </form>`;
+        root.appendChild(dialog);
+        const input = dialog.querySelector("input");
+        const finish = () => {
+          const value = dialog.returnValue === "save" ? input.value.trim() : "";
+          dialog.remove();
+          resolve(value);
+        };
+        dialog.addEventListener("close", finish, { once: true });
+        dialog.showModal();
+        input.select();
+      });
     }
     async function lockThemeFields(fn) {
       if (inProgress) return;
@@ -1977,7 +2016,7 @@
           && typeof themeCatalog !== "undefined"
           && !themeCatalog.custom.includes(selected);
         if (isBuiltin && name === selected) {
-          name = window.prompt("Original-Themes sind schreibgeschützt. Neuer Name für das eigene Theme:", `${selected}-custom`)?.trim() || "";
+          name = await requestThemeName(`${selected}-custom`);
           if (!name) return;
           get('[data-id="name"]').value = name;
         }
@@ -2032,16 +2071,6 @@
         importedDesktop = null;
         refreshInputs();
         return status(previewText("preview.useDesktopApplied"));
-      }
-      if (action === "preview") {
-        const runtimeAccent = currentRuntimeTheme?.colors ? toHex(currentRuntimeTheme.colors) : "";
-        if (runtimeAccent && activeDesktopThemeName === selected && runtimeAccent !== toHex(theme.colors)
-          && !window.confirm(previewText("preview.confirmMismatch", { actual: runtimeAccent, draft: toHex(theme.colors) }))) return;
-        const applied = await previewQueue.preview(theme);
-        if (!applied) return;
-        const name = selected || previewText("preview.unnamed");
-        const color = toHex(theme.colors);
-        return status(previewText("preview.appliedNamed", { name, color }));
       }
       if (action === "reset") {
         await resetDesktopPreview();

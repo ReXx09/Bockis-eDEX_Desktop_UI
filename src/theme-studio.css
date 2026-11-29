@@ -50,7 +50,7 @@
 .bockis-studio .studio-library-identity small {margin-top:5px;color:#8daeb7;font-size:11px;line-height:1.4}
 .bockis-studio .studio-library-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 .bockis-studio .studio-library-actions button {width:32px;min-height:30px;padding:4px;font-size:16px;line-height:1}
-.bockis-studio .studio-library-actions button.is-favorite{color:#ffd17d;border-color:#ffb84d;background:#2a1c0d}
+.bockis-studio .studio-library-actions button.is-favorite{color:#ffd17d!important;border-color:#ffb84d!important;background:#2a1c0d!important;box-shadow:0 0 0 2px #ffb84d66,0 0 12px #ffb84d55}
 .bockis-studio .studio-subpage[data-studio-page="colors"] .studio-colors {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:970px;
 }

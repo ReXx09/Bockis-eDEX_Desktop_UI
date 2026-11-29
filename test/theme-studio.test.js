@@ -169,7 +169,8 @@ test("Theme Studio keeps a shared draft and moves controls into separate pages",
   assert.match(source, /showPage\("colors"\)/);
   assert.match(source, /const allThemeNames = \(\) => \[\.\.\.new Set\([\s\S]*?themeCatalog\.builtin[\s\S]*?themeCatalog\.custom/);
   assert.match(source, /filter === "all" \|\| !Array\.isArray\(themeCatalog\[filter\]\)/);
-  assert.match(source, /return themeCatalog\[filter\]\.length \? themeCatalog\[filter\] : allThemeNames\(\)/);
+  assert.match(source, /const category = themeCatalog\[filter\]\.filter\(\(name\) => available\.includes\(name\)\)/);
+  assert.match(source, /return category\.length \? category : available/);
   assert.match(source, /themes\.filter\(\(name\) => !knownCustom\.includes\(name\)\)/);
   assert.match(source, /renderWindowsImport\(theme\.windowsThemeImport\);[\s\S]*?await renderThemeLibrary\(filteredThemeNames\(\)\);/);
   assert.match(source, /if \(page === "library"[\s\S]*?renderThemeLibrary\(filteredThemeNames\(\)\)/);
