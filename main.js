@@ -222,7 +222,8 @@ function makeDesktopRecovery() {
     userData: app.getPath("userData"),
     restoreIcons: restoreDesktopIcons,
     restoreWallpaper,
-    restoreStyles: () => getWindhawkStyleSync().restore()
+    restoreStyles: () => getWindhawkStyleSync().restore(),
+    allowMissingWallpaperBackup: true
   });
 }
 
@@ -1855,11 +1856,12 @@ ipcMain.handle("theme-studio-open", (event) => {
 
 ipcMain.handle("theme-studio-list", (event) => {
   requireTrustedWindow(event);
+  const categories = themeStudioStore?.categories?.() || { builtin: [], custom: [] };
   const active = resolveDisplayedThemeName(settings);
   const preset = Array.isArray(settings.presets)
     ? settings.presets.find((item) => item && item.name === settings.startupPreset)
     : null;
-  return { themes: listThemes(), active, configured: resolveThemeName(settings.theme || "tron"),
+  return { themes: listThemes(), builtinThemes: categories.builtin, customThemes: categories.custom, active, configured: resolveThemeName(settings.theme || "tron"),
     preset: preset?.settings?.theme ? preset.name : "" };
 });
 

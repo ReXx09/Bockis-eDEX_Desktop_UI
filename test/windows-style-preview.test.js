@@ -64,7 +64,7 @@ test("Both embedded and standalone Windows preview scripts load before theme-stu
   assert.match(studio, /createPage\("windowsPreview"/);
   assert.match(studio, /BockisWindowsStylePreview\?\.mount\(windowsPreviewHost/);
   assert.match(studio, /"windows-preview": "windowsPreview"/);
-  assert.match(read("src/renderer.js"), /id: "windows-style"[\s\S]*anchor: "windows-manager"/);
+  assert.match(read("src/renderer.js"), /id: "windows-style"[\s\S]*anchor: "windows-style-overview"/);
 });
 
 test("The Windows simulation is separate from native Windows theme actions", () => {

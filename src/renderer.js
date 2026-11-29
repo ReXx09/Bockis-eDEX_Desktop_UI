@@ -6722,6 +6722,54 @@ function openSettings(focusPanel = "") {
   if (document.getElementById("settingsEditor")) return;
   const modal = document.createElement("div");
   modal.className = "modal_popup info settings-modal";
+  const enableSettingsDragging = () => {
+    const handle = modal.querySelector(":scope > h1");
+    if (!handle) return;
+    handle.classList.add("settings-drag-handle");
+    handle.title = "Zum Verschieben ziehen";
+    handle.setAttribute("aria-label", "Einstellungen verschieben");
+    let drag = null;
+    const stopDragging = (event) => {
+      if (!drag || (event.pointerId !== undefined && event.pointerId !== drag.pointerId)) return;
+      handle.releasePointerCapture?.(drag.pointerId);
+      drag = null;
+      modal.classList.remove("settings-is-dragging");
+    };
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      const rect = modal.getBoundingClientRect?.();
+      if (!rect) return;
+      const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1;
+      const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 1;
+      modal.style.setProperty("left", `${rect.left}px`, "important");
+      modal.style.setProperty("top", `${rect.top}px`, "important");
+      modal.style.setProperty("transform", "none", "important");
+      drag = {
+        pointerId: event.pointerId,
+        offsetX: event.clientX - rect.left,
+        offsetY: event.clientY - rect.top,
+        width: rect.width,
+        height: rect.height,
+        viewportWidth,
+        viewportHeight
+      };
+      modal.classList.add("settings-is-dragging");
+      handle.setPointerCapture?.(event.pointerId);
+      event.preventDefault?.();
+    });
+    handle.addEventListener("pointermove", (event) => {
+      if (!drag || (event.pointerId !== undefined && event.pointerId !== drag.pointerId)) return;
+      const maxLeft = Math.max(8, drag.viewportWidth - drag.width - 8);
+      const maxTop = Math.max(8, drag.viewportHeight - drag.height - 8);
+      const left = Math.max(8, Math.min(maxLeft, event.clientX - drag.offsetX));
+      const top = Math.max(8, Math.min(maxTop, event.clientY - drag.offsetY));
+      modal.style.setProperty("left", `${left}px`, "important");
+      modal.style.setProperty("top", `${top}px`, "important");
+      modal.dispatchEvent(new CustomEvent("settings-modal-moved"));
+    });
+    handle.addEventListener("pointerup", stopDragging);
+    handle.addEventListener("pointercancel", stopDragging);
+  };
   const themeOpts = state.themes.map((t) =>
     `<option value="${escapeHtml(t)}" ${t === state.themeName ? "selected" : ""}>${escapeHtml(t)}</option>`
   ).join("");
@@ -7077,8 +7125,7 @@ function openSettings(focusPanel = "") {
           { id: "theme-library", label: "Theme-Bibliothek", panel: "studio", section: "edex", anchor: "theme-library" },
           { id: "studio-colors", label: "eDEX-Farben", panel: "studio", section: "edex", anchor: "edex-colors" },
           { id: "studio-panels", label: "Fenster & Panels", panel: "studio", section: "edex", anchor: "panel-design" },
-          { id: "studio-preview", label: "eDEX-Vorschau", panel: "studio", section: "edex", anchor: "live-preview" },
-          { id: "windows-style", label: "Windows Style", panel: "studio", section: "windows", anchor: "windows-manager" }
+          { id: "windows-style", label: "Windows Style", panel: "studio", section: "windows", anchor: "windows-style-overview" }
         ]
       },
       {
@@ -7136,7 +7183,7 @@ function openSettings(focusPanel = "") {
         button.type = "button";
         button.className = "settings-submenu";
         button.dataset.submenu = child.id;
-        button.dataset.i18n = ({"language":"settings.nav.language","presets":"settings.nav.presets","startup":"settings.nav.startup","tours":"settings.nav.tours","layout":"settings.nav.layout","background":"settings.nav.background","panels":"settings.nav.panels","extensions":"settings.nav.extensions","theme-library":"settings.nav.library","studio-colors":"settings.nav.colors","studio-panels":"settings.nav.design","studio-preview":"settings.nav.preview","windows-style":"settings.nav.windowsStyle","windows-sync":"settings.nav.sync","profiles":"settings.nav.profiles"})[child.id];
+        button.dataset.i18n = ({"language":"settings.nav.language","presets":"settings.nav.presets","startup":"settings.nav.startup","tours":"settings.nav.tours","layout":"settings.nav.layout","background":"settings.nav.background","panels":"settings.nav.panels","extensions":"settings.nav.extensions","theme-library":"settings.nav.library","studio-colors":"settings.nav.colors","studio-panels":"settings.nav.design","windows-style":"settings.nav.windowsStyle","windows-sync":"settings.nav.sync","profiles":"settings.nav.profiles"})[child.id];
         button.textContent = window.edexI18n?.t?.(button.dataset.i18n) || child.label;
         button.setAttribute("aria-current", "false");
         children.append(button);
@@ -7336,6 +7383,7 @@ function openSettings(focusPanel = "") {
     });
   }
   document.body.appendChild(modal);
+  enableSettingsDragging();
   // Reopen the onboarding without forcing it on existing installations.
   const reopen = document.createElement("button");
   reopen.type = "button";

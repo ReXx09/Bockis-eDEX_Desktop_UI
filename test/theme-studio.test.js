@@ -19,7 +19,6 @@ test("Theme Studio submenu routes to independent pages without remounting", () =
     ["edex", "theme-library", "library"],
     ["edex", "edex-colors", "colors"],
     ["edex", "panel-design", "panels"],
-    ["edex", "live-preview", "preview"],
     ["windows", "windows-manager", "windows"],
     ["windows", "windhawk", "windhawk"],
     ["desktop", "desktop", "desktop"],
@@ -47,6 +46,8 @@ test("Theme Studio includes separate guided tours for theme editing and Windows 
   assert.match(source,/data-id="windows-recovery-status"/);
   assert.match(source,/studio-windows-overview/);
   assert.match(source,/data-act="scroll-windows-apply"/);
+  assert.match(source,/data-act="toggle-studio-preview"/);
+  assert.match(source,/studio-preview-drawer/);
   assert.match(source,/data-theme-setting="panelStyle"/);
   assert.match(source,/studioBootstrap\?\.settings/);
 });
@@ -150,6 +151,23 @@ test("Theme Studio keeps a shared draft and moves controls into separate pages",
   assert.match(source, /while \(controls\.firstChild\) panelsPage\.append/);
   assert.match(source, /previewPage\.append\(comparison\)/);
   assert.match(source, /JSON\.stringify\(theme\) !== JSON\.stringify\(originalTheme\)/);
+  assert.match(source, /libraryList\.dataset\.id = "theme-library-list"/);
+  assert.match(source, /data-library-action/);
+  assert.match(source, /showPage\("colors"\)/);
+  assert.match(source, /const allThemeNames = \(\) => \[\.\.\.new Set\([\s\S]*?themeCatalog\.builtin[\s\S]*?themeCatalog\.custom/);
+  assert.match(source, /filter === "all" \|\| !Array\.isArray\(themeCatalog\[filter\]\)/);
+  assert.match(source, /button\.addEventListener\("click", busy\(async \(\) => \{[\s\S]*?\}\)\);/);
+  assert.doesNotMatch(source, /button\.addEventListener\("click", busy\(async \(\) => \{[\s\S]*?\}\)\(\)\);/);
+  assert.doesNotMatch(source, /themePreviewColor|studio-library-swatch|studio-library-font/);
+  const studioCss = fs.readFileSync(path.join(__dirname, "..", "src", "theme-studio.css"), "utf8");
+  assert.match(studioCss, /\.studio-library-row/);
+  assert.doesNotMatch(studioCss, /\.studio-library-swatch|\.studio-library-font/);
+  assert.match(studioCss, /\.studio-subpage\[data-studio-page="panels"\]\s*\{display:grid/);
+  assert.match(studioCss, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(studioCss, /\.settings-modal\.settings-with-external-preview \.theme-studio-in-settings \.studio-preview-drawer[\s\S]*?width:min\(23vw,520px\)/);
+  assert.match(studioCss, /\.settings-modal\.settings-with-external-preview[\s\S]*?position:fixed/);
+  assert.match(source, /syncExternalPreviewPosition/);
+  assert.match(source, /settings-modal-moved/);
   const css = fs.readFileSync(path.join(__dirname, "..", "src", "organizer.css"), "utf8");
   assert.match(css, /\.settings-submenu\.active/);
   assert.match(css, /\.settings-navigation-children/);
@@ -217,12 +235,12 @@ test("Theme Studio attaches Windows pages and their moved controls to the root",
   assert.equal(root.querySelector('[data-id="windows-import-preview"]'), imported);
   assert.equal(root.querySelector('[data-id="windows-style-mods"]'), mods);
   assert.equal(imported.parent.dataset.studioPage, "windows");
-  assert.equal(mods.parent.dataset.studioPage, "windhawk");
+  assert.equal(mods.parent.dataset.studioPage, "windows");
   root.__bockisShowPage("windows");
   assert.equal(imported.parent.hidden, false);
-  assert.equal(mods.parent.hidden, true);
+  assert.equal(mods.parent.hidden, false);
   root.__bockisShowPage("windhawk");
-  assert.equal(imported.parent.hidden, true);
+  assert.equal(imported.parent.hidden, false);
   assert.equal(mods.parent.hidden, false);
 });
 

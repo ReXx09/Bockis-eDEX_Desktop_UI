@@ -59,6 +59,12 @@ function recovery(dir, app, overrides = {}) {
   });
 }
 
+function missingWallpaperBackupError() {
+  const error = new Error("Für den aktiven eDEX-Hintergrund ist keine Windows-Hintergrundsicherung vorhanden.");
+  error.code = "MISSING_WALLPAPER_BACKUP";
+  return error;
+}
+
 function diskApp(file) {
   const read = () => JSON.parse(fs.readFileSync(file, "utf8"));
   const write = (value) => fs.writeFileSync(file, JSON.stringify(value));
@@ -237,6 +243,33 @@ test("A recovery login does not alter the desktop while the normal app owns it",
   assert.equal([...app.entries.values()].some((item) => item.args.includes(RECOVERY_ARGUMENT)), true);
   await normal.finish();
   assert.equal(app.entries.size, 0);
+});
+
+test("A missing wallpaper backup does not block the normal app startup", async (t) => {
+  const dir = directory(t);
+  const app = memoryApp();
+  const normal = recovery(dir, app, {
+    allowMissingWallpaperBackup: true,
+    restoreWallpaper: async () => { throw missingWallpaperBackupError(); }
+  });
+
+  assert.equal(await normal.start(), true);
+  await normal.activate();
+  await normal.finish();
+});
+
+test("A recovery-only start still reports a missing wallpaper backup", async (t) => {
+  const dir = directory(t);
+  const app = memoryApp();
+  const recoveryOnly = recovery(dir, app, {
+    allowMissingWallpaperBackup: true,
+    restoreWallpaper: async () => { throw missingWallpaperBackupError(); }
+  });
+
+  await assert.rejects(
+    recoveryOnly.start({ recoveryOnly: true }),
+    (error) => error.message.includes("keine Windows-Hintergrundsicherung")
+  );
 });
 
 test("The existing application autostart is unchanged by the recovery entry", async (t) => {

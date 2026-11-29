@@ -24,7 +24,7 @@
     if (embedded && externalNavigation) root.classList.add("studio-external-navigation");
     root.innerHTML = `
       <div class="studio-header"><div><strong data-i18n="studio.header">BOCKIS // THEME STUDIO 2.0</strong><small data-i18n="studio.subtitle">Theme-, Windows- und Desktop-Manager</small></div>
-      <span class="studio-guide-actions"><button type="button" data-act="guide-theme" data-i18n="studio.tour.theme">Theme-Tour</button><button type="button" data-act="guide-windows" data-i18n="studio.tour.windows">Windows-Tour</button>${embedded ? '<button data-act="popout" data-i18n="studio.popout">↗ Eigenes Fenster öffnen</button>' : '<span class="studio-version">2.0</span>'}</span></div>
+      <span class="studio-guide-actions"><button type="button" data-act="guide-theme" data-i18n="studio.tour.theme">Theme-Tour</button><button type="button" data-act="guide-windows" data-i18n="studio.tour.windows">Windows-Tour</button>${embedded ? '<button data-act="popout" data-i18n="studio.popout">↗ Eigenes Fenster öffnen</button>' : '<span class="studio-version">2.0</span>'}<button type="button" data-act="save-as" class="studio-primary" data-i18n="studio.save">Speichern</button><button type="button" class="studio-preview-toggle" data-act="toggle-studio-preview" data-i18n="studio.preview.toggle.open" aria-expanded="false">Vorschau öffnen</button></span></div>
       <nav class="studio-nav" aria-label="Theme-Studio-Bereiche">
         <button type="button" class="is-active" data-section="edex" aria-pressed="true"><span>▣</span><span data-i18n="studio.nav.edex">eDEX Design</span></button>
         <button type="button" data-section="windows" aria-pressed="false"><span>▱</span><span data-i18n="studio.nav.windows">Windows 11</span></button>
@@ -32,10 +32,10 @@
         <button type="button" data-section="profiles" aria-pressed="false"><span>⛨</span><span data-i18n="studio.nav.profiles">Profile &amp; Sicherheit</span></button>
       </nav>
       <div class="studio-toolbar" data-studio-anchor="theme-library">
-       <label>Theme <select data-id="themes" aria-label="Theme auswählen"></select></label>
-       <button data-act="load" data-i18n="studio.load">Laden</button><button data-act="new" data-i18n="studio.new">Neues Theme</button>
-       <label><span data-i18n="studio.name">Speichername</span> <input data-id="name" maxlength="48" placeholder="mein_theme" spellcheck="false"></label>
-       <button data-act="save" class="studio-primary" data-i18n="studio.save">Speichern</button><button data-act="delete" data-i18n="studio.delete">Löschen</button>
+       <label><span>Theme-Filter</span> <select data-id="theme-filter" aria-label="Theme-Filter"><option value="all">Alle Themes</option><option value="builtin">eDEX-Themes</option><option value="custom">Eigene Themes</option></select></label>
+       <select data-id="themes" class="studio-internal-control" aria-hidden="true" tabindex="-1"></select>
+       <input data-id="name" class="studio-internal-control" maxlength="48" placeholder="mein_theme" spellcheck="false" aria-hidden="true" tabindex="-1">
+       <button data-act="new" data-i18n="studio.new">Neues Theme</button>
       </div>
       <section class="studio-section is-active" data-section-panel="edex">
         <div class="studio-layout"><section class="studio-controls">
@@ -81,8 +81,17 @@
         <p class="studio-help">Farben, Terminal-Schrift und Rahmenstil werden in deinem Theme-Paket gespeichert.</p></section></div>
       </section>
       <section class="studio-section" data-section-panel="windows" hidden>
-        <h3 data-studio-anchor="windows-manager" data-i18n="studio.windows.heading">Windows 11 synchronisieren</h3>
-        <p class="studio-help" data-i18n="studio.windows.help">Die Anpassungen ändern echte Windows-Registrywerte. Originalwerte werden gesichert und können wiederhergestellt werden.</p>
+        <div class="studio-windows-role-intro">
+          <div>
+            <h3 data-i18n="studio.windows.roleHeading">Windows Style Editor</h3>
+            <p data-i18n="studio.windows.roleHelp">Bearbeite Akzent, Hintergrund und Text getrennt für Taskleiste, Startmenü und Explorer. Die Vorschau ist sicher; Änderungen werden erst nach deiner Bestätigung angewendet.</p>
+          </div>
+          <span class="studio-capability-badge" data-i18n="studio.windows.roleBadge">Windhawk optional</span>
+        </div>
+        <details class="studio-windows-native">
+          <summary data-i18n="studio.windows.nativeSummary">Windows-Grundfunktionen (Registry)</summary>
+          <p class="studio-help" data-i18n="studio.windows.help">Diese Optionen ändern echte Windows-Registrywerte. Originalwerte werden gesichert und können wiederhergestellt werden.</p>
+          <h3 data-studio-anchor="windows-manager" data-i18n="studio.windows.heading">Windows 11 synchronisieren</h3>
         <div class="studio-sync-features" data-id="windows-features"></div>
         <div class="studio-option-row">
           <label><span data-i18n="studio.windows.feature.taskbarAlignment">Taskleisten-Ausrichtung</span><select data-id="taskbar-alignment"><option value="center" data-i18n="studio.windows.center">Zentriert</option><option value="left" data-i18n="studio.windows.left">Links</option></select></label>
@@ -93,9 +102,10 @@
         <div class="studio-actions"><button data-act="import-windows-theme" data-i18n="studio.windows.import">.theme-Datei nur einlesen</button></div>
         <div class="studio-windows-import" data-id="windows-import-preview" hidden></div>
         <p class="studio-help" data-i18n="studio.windows.limits">Ein erfolgreicher Registry-Abgleich bestätigt nicht die sichtbare Wirkung. Start/Taskleiste benötigen den dunklen Windows-Modus; Windows-Version und weitere Bedingungen können die Wirkung beeinflussen.</p>
+        </details>
         <h3 data-studio-anchor="windhawk" data-i18n="studio.style3.heading">BOCKIS // WINDOWS STYLE MANAGER 3.0</h3>
         <section class="studio-style3" data-id="style3-main">
-          <p class="studio-help" data-i18n="studio.style3.intro">Gestalte Taskleiste, Startmenü oder Explorer zuerst in einer sicheren Vorschau. Erst beim Anwenden prüfen wir die benötigten Erweiterungen.</p>
+          <p class="studio-help" data-i18n="studio.style3.intro">Wähle ein Windows-Element und bearbeite seine Farbrollen wie im eDEX-Theme-Editor. Erst beim Anwenden prüfen wir die benötigten Erweiterungen.</p>
           <div class="studio-style3-tabs" data-id="style3-tabs" role="tablist" aria-label="Windows-Element auswählen"></div>
           <div class="studio-style3-demo" data-id="style3-demo" aria-label="Simulierte Windows-Style-Vorschau"></div>
           <div class="studio-windhawk-simple" data-id="windhawk-simple-editor"></div>
@@ -195,9 +205,15 @@
     libraryDetail.className = "studio-library-detail";
     libraryDetail.dataset.id = "library-detail";
     libraryPage.append(libraryDetail);
+    const libraryList = document.createElement("div");
+    libraryList.className = "studio-library-list";
+    libraryList.dataset.id = "theme-library-list";
+    libraryList.setAttribute?.("aria-live", "polite");
+    libraryPage.append(libraryList);
     const colorsPage = createPage("colors", "eDEX-Farben", "Akzent-, Hintergrund- und Terminalfarben bearbeiten. Die Vorschau bleibt beim Seitenwechsel erhalten.");
     const panelsPage = createPage("panels", "Fenster & Panels", "Schriftarten, Panelrahmen und Terminal-Cursor des aktuellen Themes anpassen.");
     const previewPage = createPage("preview", "eDEX-Vorschau", "eDEX-Panels unverbindlich ansehen, vergleichen oder nach dem Speichern aktivieren.");
+    previewPage.classList.add?.("studio-preview-drawer");
     const controls = legacyEdex.querySelector(".studio-controls");
     const colorHeading = controls.querySelector('[data-studio-anchor="edex-colors"]');
     const colorFields = controls.querySelector(".studio-colors");
@@ -241,12 +257,9 @@
     windowsTestHelp.dataset.i18n = "studio.windows.restoreExplanation";
     windowsTestHelp.textContent = "Testen stellt nach 15 Sekunden den Stand vor dem Test wieder her. Wiederherstellen während des Tests setzt nur den Test zurück; danach bedeutet es ursprüngliches Windows-Backup, das eine andere Farbe haben kann.";
     windowsPage.append(windowsTestHelp);
-    const windhawkPage = createPage("windhawk", "Windows Style Integration", "Windhawk und benötigte Mods prüfen. Keine automatische Mod-Installation.");
     legacyEdex.remove();
-    let windhawkStart = false;
     for (const child of Array.from(legacyWindows.children)) {
-      if (child.matches('[data-studio-anchor="windhawk"]')) windhawkStart = true;
-      (windhawkStart ? windhawkPage : windowsPage).append(child);
+      windowsPage.append(child);
     }
     legacyWindows.remove();
     // Comparison belongs to the preview page, not the hidden backup page.
@@ -255,13 +268,15 @@
 
     const pages = new Map([
       ["library", libraryPage], ["colors", colorsPage], ["panels", panelsPage],
-      ["preview", previewPage], ["windows", windowsPage], ["windowsPreview", windowsPreviewPage], ["windhawk", windhawkPage],
+      ["preview", previewPage], ["windows", windowsPage], ["windowsPreview", windowsPreviewPage],
       ["desktop", root.querySelector('[data-section-panel="desktop"]')],
       ["profiles", root.querySelector('[data-section-panel="profiles"]')]
     ]);
-    const pageSections = { library: "edex", colors: "edex", panels: "edex", preview: "edex", windows: "windows", windowsPreview: "windows", windhawk: "windows", desktop: "desktop", profiles: "profiles" };
+    const pageSections = { library: "edex", colors: "edex", panels: "edex", preview: "edex", windows: "windows", windowsPreview: "windows", desktop: "desktop", profiles: "profiles" };
+    const pageAliases = { windhawk: "windows" };
     const showPage = (pageName) => {
-      const page = pages.get(pageName) ? pageName : "library";
+      const requestedPage = pageAliases[pageName] || pageName;
+      const page = pages.get(requestedPage) ? requestedPage : "library";
       root.dataset.activeStudioPage = page;
       pages.forEach((element, name) => {
         element.hidden = name !== page;
@@ -485,6 +500,19 @@
       return result;
     }
     const themeDropdown = get('[data-id="themes"]');
+    const themeFilter = get('[data-id="theme-filter"]');
+    let themeCatalog = { all: [], builtin: [], custom: [] };
+    const allThemeNames = () => [...new Set([
+      ...(Array.isArray(themeCatalog.all) ? themeCatalog.all : []),
+      ...(Array.isArray(themeCatalog.builtin) ? themeCatalog.builtin : []),
+      ...(Array.isArray(themeCatalog.custom) ? themeCatalog.custom : [])
+    ])].sort((a, b) => a.localeCompare(b));
+    const filteredThemeNames = () => {
+      const filter = themeFilter?.value || "all";
+      return filter === "all" || !Array.isArray(themeCatalog[filter])
+        ? allThemeNames()
+        : themeCatalog[filter];
+    };
     const status = (message, error = false) => {
       const element = get('[data-id="status"]');
       element.textContent = message;
@@ -522,6 +550,60 @@
       terminalPreview.style.color = theme.terminal?.foreground || toHex(colors);
       terminalPreview.style.backgroundColor = theme.terminal?.background || colors.light_black;
       updatePreviewSource();
+    }
+    function setStudioPreviewOpen(open) {
+      root.dataset.previewOpen = String(open);
+      const settingsModal = root.closest(".settings-modal");
+      if (settingsModal) {
+        settingsModal.classList.toggle("settings-with-external-preview", open);
+        if (open) {
+          if (!settingsModal.dataset.previewPosition) {
+            settingsModal.dataset.previewPosition = JSON.stringify({
+              left: settingsModal.style.left || "",
+              top: settingsModal.style.top || ""
+            });
+          }
+          const previewDrawer = root.querySelector(".studio-preview-drawer");
+          const syncExternalPreviewPosition = () => {
+            if (root.dataset.previewOpen !== "true" || !previewDrawer) return;
+            const settingsRect = settingsModal.getBoundingClientRect();
+            const previewRect = previewDrawer.getBoundingClientRect();
+            const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1;
+            const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 1;
+            const gap = 16;
+            const left = Math.max(8, Math.round((viewportWidth - settingsRect.width - previewRect.width - gap) / 2));
+            const top = Math.max(8, Math.round((viewportHeight - settingsRect.height) / 2));
+            settingsModal.style.setProperty("left", `${left}px`, "important");
+            settingsModal.style.setProperty("top", `${top}px`, "important");
+            previewDrawer.style.setProperty("left", `${left + settingsRect.width + gap}px`, "important");
+            previewDrawer.style.setProperty("right", "auto", "important");
+            previewDrawer.style.setProperty("top", `${top}px`, "important");
+          };
+          if (!settingsModal.dataset.externalPreviewSyncBound) {
+            settingsModal.dataset.externalPreviewSyncBound = "1";
+            window.addEventListener("resize", syncExternalPreviewPosition);
+            settingsModal.addEventListener("settings-modal-moved", syncExternalPreviewPosition);
+          }
+          syncExternalPreviewPosition();
+        } else if (settingsModal.dataset.previewPosition) {
+          const position = JSON.parse(settingsModal.dataset.previewPosition);
+          if (position.left) settingsModal.style.setProperty("left", position.left, "important");
+          else settingsModal.style.removeProperty("left");
+          if (position.top) settingsModal.style.setProperty("top", position.top, "important");
+          else settingsModal.style.removeProperty("top");
+          const previewDrawer = root.querySelector(".studio-preview-drawer");
+          previewDrawer?.style.removeProperty("left");
+          previewDrawer?.style.removeProperty("right");
+          previewDrawer?.style.removeProperty("top");
+          delete settingsModal.dataset.previewPosition;
+        }
+      }
+      const previewToggle = get('[data-act="toggle-studio-preview"]');
+      previewToggle?.setAttribute("aria-expanded", String(open));
+      if (previewToggle) {
+        previewToggle.dataset.i18n = open ? "studio.preview.toggle.close" : "studio.preview.toggle.open";
+        previewToggle.textContent = window.edexI18n?.t?.(previewToggle.dataset.i18n) || (open ? "Vorschau schließen" : "Vorschau öffnen");
+      }
     }
     function scheduleDesktopPreview() {
       if (!livePreviewActive || previewClosed) return;
@@ -970,7 +1052,7 @@
         tab.addEventListener("click", () => {
           windhawkArea = modId;
           for (const item of tabs.querySelectorAll("button")) item.setAttribute("aria-selected", String(item.dataset.style3Area === modId));
-          for (const item of editor.querySelectorAll("fieldset")) item.hidden = item.dataset.windhawkId !== modId;
+          for (const item of editor.querySelectorAll("fieldset")) item.dataset.style3Selected = String(item.dataset.windhawkId === modId);
           updateStyle3Demo();
         });
         tabs.append(tab);
@@ -978,7 +1060,7 @@
         const card = document.createElement("fieldset");
         card.className = "studio-windhawk-simple-card";
         card.dataset.windhawkId = modId;
-        card.hidden = modId !== windhawkArea;
+        card.dataset.style3Selected = String(modId === windhawkArea);
         const legend = document.createElement("legend");
         legend.textContent = translate(localId, fallbackName);
         card.append(legend);
@@ -1350,8 +1432,90 @@
       }
       themeDropdown.value = themes.includes(name) ? name : "";
     }
+    let libraryRenderToken = 0;
+    function createThemeLibraryRow(name) {
+      const row = document.createElement("article");
+      row.className = "studio-library-row";
+      row.dataset.themeName = name;
+      const identity = document.createElement("div");
+      identity.className = "studio-library-identity";
+      const title = document.createElement("strong");
+      title.textContent = name;
+      const meta = document.createElement("small");
+      meta.textContent = themeCatalog.custom.includes(name) ? "Eigenes Theme" : "eDEX-Theme";
+      identity.append(title, meta);
+
+      const actions = document.createElement("div");
+      actions.className = "studio-library-actions";
+      for (const [action, label] of [
+        ["load", "Laden"],
+        ["edit", "Bearbeiten"],
+        ["save", "Speichern"],
+        ["delete", "Löschen"]
+      ]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.libraryAction = action;
+        button.textContent = label;
+        actions.append(button);
+      }
+      row.append(identity, actions);
+      return { row, identity, meta, actions };
+    }
+    async function renderThemeLibrary(themes) {
+      const token = ++libraryRenderToken;
+      libraryList.replaceChildren();
+      if (!themes.length) {
+        libraryList.textContent = "Keine Themes verfügbar.";
+        return;
+      }
+      const entries = themes.map((name) => {
+        const elements = createThemeLibraryRow(name);
+        libraryList.append(elements.row);
+        return { name, ...elements };
+      });
+      if (token !== libraryRenderToken) return;
+      entries.forEach((entry) => {
+        entry.actions.querySelectorAll("[data-library-action]").forEach((button) => {
+          button.addEventListener("click", busy(async () => {
+            const rowAction = button.dataset.libraryAction;
+            if (rowAction === "load") {
+              await loadSelection(entry.name, true);
+              showPage("preview");
+              setStudioPreviewOpen(true);
+              return;
+            }
+            if (rowAction === "edit") {
+              await loadSelection(entry.name, true);
+              showPage("colors");
+              return;
+            }
+            if (rowAction === "save") {
+              const result = await api().themeStudioExport(entry.name);
+              if (!result.canceled) status(`Theme-Paket „${result.name}“ gespeichert.`);
+              return;
+            }
+            if (rowAction === "delete") {
+              if (!window.confirm(`Eigenes Theme „${entry.name}“ löschen? Es wird vorher gesichert.`)) return;
+              await api().themeStudioDelete(entry.name);
+              const result = await refreshList();
+              await load(result.active === "tron" ? "tron" : result.active);
+              return status("Theme gelöscht; Sicherung erstellt.");
+            }
+          }));
+        });
+      });
+    }
     root.__bockisSetThemeList = (themes) => {
-      try { setThemeOptions(themes, selected); }
+      try {
+        setThemeOptions(themes, selected);
+        themeCatalog = {
+          all: themes,
+          builtin: themeCatalog.builtin.filter((name) => themes.includes(name)),
+          custom: themeCatalog.custom.filter((name) => themes.includes(name))
+        };
+        void renderThemeLibrary(filteredThemeNames()).catch((error) => status(errorMessage(error), true));
+      }
       catch (error) { status(error.message || String(error), true); }
     };
     async function refreshList(selectName) {
@@ -1360,6 +1524,19 @@
         ? runtimeThemeName : (result.active || "tron");
       activeDesktopPreset = result.preset || "";
       setThemeOptions(result.themes, result.themes.includes(selectName) ? selectName : result.active);
+      themeCatalog = {
+        all: result.themes,
+        builtin: Array.isArray(result.builtinThemes) ? result.builtinThemes : result.themes,
+        custom: Array.isArray(result.customThemes) ? result.customThemes : []
+      };
+      const filterControl = root.querySelector('[data-id="theme-filter"]');
+      if (filterControl && !filterControl.dataset.filterBound) {
+        filterControl.dataset.filterBound = "1";
+        filterControl.addEventListener("change", () => {
+          void renderThemeLibrary(filteredThemeNames()).catch((error) => status(errorMessage(error), true));
+        });
+      }
+      await renderThemeLibrary(filteredThemeNames());
       updatePreviewSource();
       return result;
     }
@@ -1473,9 +1650,31 @@
       if (action === "popout") return api().themeStudioOpen();
       if (action === "guide-theme") return startStudioTour("theme");
       if (action === "guide-windows") return startStudioTour("windows");
+      if (action === "toggle-studio-preview") {
+        const open = root.dataset.previewOpen !== "true";
+        setStudioPreviewOpen(open);
+        return;
+      }
+      if (action === "save-as") {
+        const suggested = selected || "mein_theme";
+        const name = window.prompt("Theme-Name für die interne Speicherung:", suggested);
+        if (!name?.trim()) return;
+        const saved = await api().themeStudioSave(name.trim(), theme);
+        theme = saved.theme;
+        selected = saved.name;
+        originalTheme = JSON.parse(JSON.stringify(theme));
+        get('[data-id="name"]').value = selected;
+        await refreshList(selected);
+        refreshInputs();
+        const exported = await api().themeStudioExport(selected);
+        if (!exported.canceled) return status(`Theme „${selected}“ gespeichert und als Paket exportiert.`);
+        return status(`Theme „${selected}“ gespeichert.`);
+      }
       if (action === "show-windows-preview") return showPage("windowsPreview");
       if (action === "scroll-windows-apply") {
         const target = get('[data-studio-anchor="windows-manager"]');
+        const native = target?.closest?.(".studio-windows-native");
+        if (native) native.open = true;
         target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
         target?.querySelector?.("input, select, button")?.focus?.();
         return;
@@ -1844,10 +2043,13 @@
     const pages = {
       "theme-library": "library", "edex-colors": "colors",
       "panel-design": "panels", "live-preview": "preview",
-      "windows-manager": "windows", "windows-preview": "windowsPreview", windhawk: "windhawk",
+      "windows-style-overview": "windows", "windows-manager": "windows", "windows-preview": "windowsPreview", windhawk: "windhawk",
       desktop: "desktop", profiles: "profiles"
     };
     const defaultPage = { edex: "library", windows: "windows", desktop: "desktop", profiles: "profiles" };
+    if (anchor === "windows-manager") {
+      root.querySelector?.(".studio-windows-native")?.setAttribute("open", "");
+    }
     return root.__bockisShowPage(pages[anchor] || defaultPage[section] || "library");
   }
   window.BockisThemeStudio = {

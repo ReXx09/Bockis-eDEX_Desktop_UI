@@ -16,6 +16,13 @@ const nsis = fs.readFileSync(path.join(root, 'build/installer.nsh'), 'utf8');
 test('collapsed settings children stay hidden even with display:flex', () => {
   assert.match(css, /\.settings-navigation-children\[hidden\][\s\S]*?\{\s*display:\s*none\s*!important/);
 });
+test('settings tile can be dragged without persisting its position', () => {
+  assert.match(renderer, /settings-drag-handle/);
+  assert.match(renderer, /setPointerCapture/);
+  assert.match(renderer, /modal\.style\.setProperty\("left", `\$\{left\}px`, "important"\)/);
+  assert.match(renderer, /modal\.dispatchEvent\(new CustomEvent\("settings-modal-moved"\)\)/);
+  assert.match(css, /\.settings-modal \.settings-drag-handle[\s\S]*?cursor:\s*move/);
+});
 test('bootstrap consent controls silent Windhawk setup and background launch', () => {
   assert.match(bootstrap, /selection\.WindhawkSilent = selection\.Windhawk && windhawkSilent\.Checked/);
   assert.match(bootstrap, /selection\.WindhawkTray = windhawk\.Checked && windhawkTray\.Checked/);
