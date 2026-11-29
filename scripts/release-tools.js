@@ -7,6 +7,14 @@ const root = path.resolve(__dirname, "..");
 const meta = require(path.join(root, "package.json"));
 const version = meta.displayVersion || meta.build?.buildVersion;
 const baseName = `Bockis-eDEX-Desktop-UI-Setup-${version}.exe`;
+// Source files are needed to compile the BOCKIS graphical installer, and must
+// not be accidentally removed together with generated build artifacts.
+const REQUIRED_INSTALLER_SOURCES = [
+  "build/tron_bootstrap.cs",
+  "build/tron_bootstrap.manifest",
+  "build/installer.nsh",
+  "build/installer-language.generated.cs"
+];
 const REQUIRED_FONTS = [
   "assets/fonts/press-start-2p.ttf",
   "assets/fonts/rajdhani-500.ttf",
@@ -24,7 +32,11 @@ function sha512base64(file) {
 function verifySource(directory = root) {
   const missing = REQUIRED_FONTS.filter(name => !fs.existsSync(path.join(directory, name)));
   if (missing.length) {
-    throw new Error(`Release abgebrochen: Schriftdateien fehlen:\n- ${missing.join("\n- ")}\nDie Dateien aus der Original-Projektquelle rechtmaessig wiederherstellen und neu bauen.`);
+    throw new Error(`Release abgebrochen: Schriftdateien fehlen:\n- ${missing.join("\n- ")}\nBuild-BOCKIS.bat starten oder mit npm run fonts:core die offiziell lizenzierten Schriftdateien laden.`);
+  }
+  const missingSources = REQUIRED_INSTALLER_SOURCES.filter(name => !fs.existsSync(path.join(directory, name)));
+  if (missingSources.length) {
+    throw new Error(`Release abgebrochen: Installer-Quelldateien fehlen:\n- ${missingSources.join("\n- ")}\nBitte die vollstaendigen build/ Quelldateien aus dem Projekt wiederherstellen.`);
   }
   if (!/^\d+\.\d+\.\d+\.\d+$/.test(version)) throw new Error(`Ungueltige Windows-Versionsnummer: ${version}`);
   if (meta.build?.buildVersion !== version || meta.shortVersionWindows !== version) {

@@ -658,17 +658,23 @@
   function renderGroupedDesktop(stage, all, buckets, view, fileOpts) {
     stage.classList.remove("view-list", "view-grid");
     stage.classList.add("view-grouped");
-    const visibleBuckets = buckets.filter((bucket) => all.some((item) => matchesDeskFilter(item, bucket.id)));
+    // A user-assigned category wins over the original type for grouped views.
+    // Individual filters (e.g. "Documents") still include these items when chosen.
+    const bucketItems = (bucket) => all.filter((item) =>
+      matchesDeskFilter(item, bucket.id) && (
+        bucket.id.startsWith("c_") || !window.edexDesktopCustomizations?.isCategorized(item)
+      ));
+    const visibleBuckets = buckets.filter((bucket) => bucketItems(bucket).length > 0);
     const list = visibleBuckets.length ? visibleBuckets : buckets;
     stage.innerHTML = list.map((bucket) => {
-      const count = all.filter((item) => matchesDeskFilter(item, bucket.id)).length;
+      const count = bucketItems(bucket).length;
       const label = window.edexI18n?.translateDynamic?.(bucket.label) || bucket.label;
       return `<section class="desk-group" data-bucket="${bucket.id}"><h4>${escapeHtml(label)}<em>${count}</em></h4><div class="desk-group-items"></div></section>`;
     }).join("");
     list.forEach((bucket) => {
       const inner = stage.querySelector(`[data-bucket="${bucket.id}"] .desk-group-items`);
       if (!inner) return;
-      const items = all.filter((item) => matchesDeskFilter(item, bucket.id));
+      const items = bucketItems(bucket);
       if (!items.length) {
         inner.className = "desk-group-items";
         const label = window.edexI18n?.translateDynamic?.(bucket.label) || bucket.label;
@@ -754,7 +760,8 @@
     document.documentElement.style.setProperty("--color_grey", c.grey || "#262828");
     document.documentElement.style.setProperty("--color_red", c.red || "#ff3c3c");
     document.documentElement.style.setProperty("--color_yellow", c.yellow || "#ffd23c");
-    document.documentElement.style.setProperty("--font_main", `"${theme.cssvars?.font_main || "United Sans Medium"}", "Segoe UI", sans-serif`);
+    document.documentElement.style.setProperty("--font_main", `"${theme.cssvars?.font_main || "United Sans Medium"}", "Rajdhani", "Segoe UI", sans-serif`);
+    document.documentElement.style.setProperty("--font_main_light", `"${theme.cssvars?.font_main_light || theme.cssvars?.font_main || "United Sans Light"}", "Rajdhani", "Segoe UI", sans-serif`);
     document.documentElement.style.setProperty("--panel-opacity", String(opacity));
     document.documentElement.style.setProperty("--panel-radius", theme.panelStyle === "rounded" ? "14px" : theme.panelStyle === "glass" ? "8px" : "2px");
     document.documentElement.style.setProperty("--panel-bg", panelBase);
@@ -766,6 +773,8 @@
     document.documentElement.style.setProperty("--snap-gap", `${snapGap()}px`);
     applyUiMetrics();
     window.__edexTheme = theme;
+    window.edexFrameLayouts?.applyVariables?.(document.documentElement, theme);
+    window.edexFrameLayouts?.decorate?.(document, theme);
 
     const displayId = String(current.displayId ?? window.edex?.displayId ?? "");
     const perDisplayWallpaper = current.settings.desktopSyncAcrossDisplays === false

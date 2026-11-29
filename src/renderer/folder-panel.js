@@ -626,6 +626,9 @@
       && item.kind !== "recycle" && !isDriveRoot(item.path);
     const favoriteToggle = ctx.onFavoriteToggle || current.toggleDesktopFavorite;
     const favoriteCheck = ctx.isFavorite || current.isDesktopFavorite;
+    if (isDesktopStage && canFavorite && window.edexDesktopCustomizations) {
+      items.push({ label: window.edexI18n?.t?.("desktopCustom.editTitle") || "Desktop-Kachel gestalten", action: () => window.edexDesktopCustomizations.editItem(item) });
+    }
     if (canFavorite && favoriteToggle) {
       items.push(
         {

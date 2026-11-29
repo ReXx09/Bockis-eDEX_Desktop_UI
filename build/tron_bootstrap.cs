@@ -44,6 +44,8 @@ internal static class TronBootstrap
         public bool Windhawk;
         public bool WindhawkSilent;
         public bool WindhawkTray;
+        public string WindhawkChannel = "stable";
+        public bool WindhawkBetaUpgradeApproved;
         public bool Rainmeter;
         public bool ExplorerPage;
         public bool TaskbarPage;
@@ -151,9 +153,55 @@ internal static class TronBootstrap
         return null;
     }
 
+    // The CLI is the feature BOCKIS requires; the existence of windhawk.exe alone
+    // does not mean an existing 1.x installation supports the BOCKIS mod editor.
+    private static bool HasCompatibleWindhawkCli(string executable)
+    {
+        if (string.IsNullOrEmpty(executable)) return false;
+        string directory = Path.GetDirectoryName(executable);
+        if (string.IsNullOrEmpty(directory)) return false;
+        string cli = Path.Combine(directory, "windhawk-cli.exe");
+        if (!File.Exists(cli)) return false;
+        try
+        {
+            using (Process process = new Process())
+            {
+                process.StartInfo = new ProcessStartInfo {
+                    FileName = cli,
+                    Arguments = "--version",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = false
+                };
+                process.Start();
+                if (!process.WaitForExit(3500)) {
+                    try { process.Kill(); } catch { }
+                    return false;
+                }
+                string version = process.StandardOutput.ReadToEnd();
+                return process.ExitCode == 0
+                    && version.IndexOf("2.0.0-beta.1", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+        }
+        catch { return false; }
+    }
+
+    private static bool HasDifferentWindhawkCli(string executable)
+    {
+        if (string.IsNullOrEmpty(executable)) return false;
+        string directory = Path.GetDirectoryName(executable);
+        return !string.IsNullOrEmpty(directory)
+            && File.Exists(Path.Combine(directory, "windhawk-cli.exe"))
+            && !HasCompatibleWindhawkCli(executable);
+    }
+
     private static bool ConfigureGraphically(SetupChoice selection)
     {
-        bool installed = IsWindhawkInstalled();
+        string existingExe = FindWindhawkExecutable();
+        bool installed = existingExe != null;
+        bool hasBetaCli = HasCompatibleWindhawkCli(existingExe);
+        bool differentCli = HasDifferentWindhawkCli(existingExe);
         using (Form form = new Form())
         {
             form.Text = "BOCKIS // eDEX INSTALL SYSTEM";
@@ -204,9 +252,21 @@ internal static class TronBootstrap
             CheckBox startmenu = checkbox(InstallerLanguage.T("installer.shortcut.start"), true);
             y += 8;
             section(InstallerLanguage.T("installer.section.windows"));
-            CheckBox windhawk = checkbox(installed ? InstallerLanguage.T("installer.windhawk.existing") : InstallerLanguage.T("installer.windhawk.install"), installed);
+            CheckBox windhawk = checkbox(installed ? InstallerLanguage.T("installer.windhawk.existing") : InstallerLanguage.T("installer.windhawk.install"), false);
             desc(installed ? InstallerLanguage.T("installer.windhawk.existing.desc") : InstallerLanguage.T("installer.windhawk.install.desc"));
-            CheckBox windhawkSilent = checkbox(InstallerLanguage.T("installer.windhawk.silent"), true);
+            // A stable runtime is the default. A beta requires an explicit choice;
+            // upgrading an already installed runtime requires a second opt-in.
+            Label channelLabel = new Label { Text = InstallerLanguage.T("installer.windhawk.channel.title"), Left = 15, Top = y, Width = 500, Height = 23, ForeColor = cyan };
+            list.Controls.Add(channelLabel); y += 24;
+            ComboBox windhawkChannel = new ComboBox { Left = 15, Top = y, Width = 505, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(26, 45, 62), ForeColor = Color.White };
+            windhawkChannel.Items.Add(InstallerLanguage.T("installer.windhawk.channel.stable"));
+            windhawkChannel.Items.Add(InstallerLanguage.T("installer.windhawk.channel.beta"));
+            windhawkChannel.SelectedIndex = hasBetaCli ? 1 : 0;
+            list.Controls.Add(windhawkChannel); y += 37;
+            desc(InstallerLanguage.T("installer.windhawk.channel.desc"));
+            CheckBox betaUpgrade = checkbox(InstallerLanguage.T("installer.windhawk.upgrade"), false);
+            desc(InstallerLanguage.T("installer.windhawk.upgrade.desc"));
+            CheckBox windhawkSilent = checkbox(InstallerLanguage.T("installer.windhawk.silent"), false);
             desc(InstallerLanguage.T("installer.windhawk.silent.desc"));
             CheckBox windhawkTray = checkbox(InstallerLanguage.T("installer.windhawk.tray"), true);
             desc(InstallerLanguage.T("installer.windhawk.tray.desc"));
@@ -232,21 +292,36 @@ internal static class TronBootstrap
             details.Controls.Add(infoTitle); details.Controls.Add(info); details.Controls.Add(status);
             Action refresh = () => {
                 bool requested = explorer.Checked || taskbar.Checked || startStyler.Checked;
+                // Selected mod help requires an explicit Windhawk choice but never forces installation.
                 if (requested && !windhawk.Checked) windhawk.Checked = true;
-                status.Text = "CORE ............ READY\nWINDHAWK ........ " + (installed ? "DETECTED" : windhawk.Checked ? "SELECTED" : "REQUIRED") + "\nMOD LINKS ........ " + (requested ? "SELECTED" : "NONE") + "\nRAINMETER ........ " + (rainmeter.Checked ? "SELECTED" : "SKIPPED");
-            };
-            windhawkSilent.Enabled = windhawk.Checked && !installed;
-            windhawkTray.Enabled = windhawk.Checked;
-            windhawk.CheckedChanged += (sender, ev) => {
-                windhawkSilent.Enabled = windhawk.Checked && !installed;
+                bool beta = windhawkChannel.SelectedIndex == 1;
+                betaUpgrade.Enabled = installed && !hasBetaCli && windhawk.Checked && beta;
+                if (!betaUpgrade.Enabled) betaUpgrade.Checked = false;
+                windhawkChannel.Enabled = windhawk.Checked && !hasBetaCli;
+                windhawkSilent.Enabled = windhawk.Checked && (!installed || betaUpgrade.Enabled && betaUpgrade.Checked);
                 windhawkTray.Enabled = windhawk.Checked;
+                status.Text = "CORE ............ READY\nWINDHAWK ........ " + (windhawk.Checked ? installed ? hasBetaCli ? "2.0 CLI READY" : beta && betaUpgrade.Checked ? "BETA UPGRADE" : "EXISTING" : beta ? "2.0 BETA" : "STABLE" : "SKIPPED")
+                    + "\nMOD GUIDANCE .... " + (requested ? "SELECTED" : "NONE") + "\nRAINMETER ........ " + (rainmeter.Checked ? "SELECTED" : "SKIPPED");
+            };
+            windhawk.CheckedChanged += (sender, ev) => {
                 if (!windhawk.Checked) { explorer.Checked = false; taskbar.Checked = false; startStyler.Checked = false; }
                 info.Text = InstallerLanguage.T("installer.details.windhawk");
                 refresh();
             };
-            explorer.CheckedChanged += (sender, ev) => { info.Text = InstallerLanguage.T("installer.details.explorer"); refresh(); };
-            taskbar.CheckedChanged += (sender, ev) => { info.Text = InstallerLanguage.T("installer.details.taskbar"); refresh(); };
-            startStyler.CheckedChanged += (sender, ev) => { info.Text = InstallerLanguage.T("installer.details.start"); refresh(); };
+            windhawkChannel.SelectedIndexChanged += (sender, ev) => refresh();
+            betaUpgrade.CheckedChanged += (sender, ev) => refresh();
+            explorer.CheckedChanged += (sender, ev) => {
+                if (explorer.Checked && !hasBetaCli) windhawkChannel.SelectedIndex = 1;
+                info.Text = InstallerLanguage.T("installer.details.explorer"); refresh();
+            };
+            taskbar.CheckedChanged += (sender, ev) => {
+                if (taskbar.Checked && !hasBetaCli) windhawkChannel.SelectedIndex = 1;
+                info.Text = InstallerLanguage.T("installer.details.taskbar"); refresh();
+            };
+            startStyler.CheckedChanged += (sender, ev) => {
+                if (startStyler.Checked && !hasBetaCli) windhawkChannel.SelectedIndex = 1;
+                info.Text = InstallerLanguage.T("installer.details.start"); refresh();
+            };
             rainmeter.CheckedChanged += (sender, ev) => { info.Text = InstallerLanguage.T("installer.details.rainmeter"); refresh(); };
             refresh();
 
@@ -260,13 +335,23 @@ internal static class TronBootstrap
             form.CancelButton = cancel;
             proceed.Click += (sender, ev) => {
                 if (string.IsNullOrWhiteSpace(pathField.Text)) { MessageBox.Show(form, InstallerLanguage.T("installer.path.required"), "BOCKIS Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-                if (!windhawk.Checked)
-                {
-                    MessageBox.Show(form, "Windhawk ist für die Windows Style Integration erforderlich. Bitte bestätige die Komponente oder brich das Setup ab.", "BOCKIS Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                bool wantsBeta = windhawk.Checked && windhawkChannel.SelectedIndex == 1;
+                bool upgrading = installed && !hasBetaCli && wantsBeta;
+                if (upgrading && differentCli) {
+                    MessageBox.Show(form, InstallerLanguage.T("installer.windhawk.differentCli"), "Windhawk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
+                if (upgrading && !betaUpgrade.Checked) {
+                    MessageBox.Show(form, InstallerLanguage.T("installer.windhawk.upgrade.required"), "Windhawk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if (wantsBeta && !hasBetaCli && MessageBox.Show(form,
+                    InstallerLanguage.T("installer.windhawk.beta.warning"), "BOCKIS // WINDHAWK 2.0 BETA",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                string channel = wantsBeta ? "beta" : "stable";
                 string summary = InstallerLanguage.Format("installer.confirm.summary", new System.Collections.Generic.Dictionary<string, string> {
-                    { "windhawk", windhawk.Checked ? (installed ? InstallerLanguage.T("installer.status.existing") : InstallerLanguage.T("installer.status.install")) : InstallerLanguage.T("installer.status.skip") },
+                    { "channel", wantsBeta ? "2.0.0-beta.1 (pre-release)" : "1.7.3 (stable)" },
+                    { "windhawk", windhawk.Checked ? (!installed || upgrading ? InstallerLanguage.T("installer.status.install") : InstallerLanguage.T("installer.status.existing")) : InstallerLanguage.T("installer.status.skip") },
                     { "silent", windhawk.Checked && !installed && windhawkSilent.Checked ? InstallerLanguage.T("installer.yes") : InstallerLanguage.T("installer.no") },
                     { "tray", windhawk.Checked && windhawkTray.Checked ? InstallerLanguage.T("installer.yes") : InstallerLanguage.T("installer.no") },
                     { "rainmeter", rainmeter.Checked ? InstallerLanguage.T("installer.status.install") : InstallerLanguage.T("installer.status.skip") },
@@ -274,7 +359,10 @@ internal static class TronBootstrap
                     { "path", pathField.Text }
                 });
                 if (MessageBox.Show(form, summary, InstallerLanguage.T("installer.confirm.title"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                selection.Path = pathField.Text.Trim(); selection.Windhawk = windhawk.Checked && !installed;
+                selection.Path = pathField.Text.Trim();
+                selection.Windhawk = windhawk.Checked && (!installed || upgrading);
+                selection.WindhawkChannel = channel;
+                selection.WindhawkBetaUpgradeApproved = upgrading && betaUpgrade.Checked;
                 selection.WindhawkSilent = selection.Windhawk && windhawkSilent.Checked;
                 selection.WindhawkTray = windhawk.Checked && windhawkTray.Checked;
                 selection.Rainmeter = rainmeter.Checked;
@@ -341,13 +429,8 @@ internal static class TronBootstrap
         }
         else
         {
-            if (!IsWindhawkInstalled())
-            {
-                WriteLine("  [ABORT] Windhawk is required; silent setup cannot obtain consent to install it.", ConsoleColor.Red);
-                return 1;
-            }
             choice.Windhawk = false;
-            WriteLine("  [AUTO] Existing Windhawk detected; no optional components will be installed", ConsoleColor.DarkGray);
+            WriteLine("  [AUTO] Optional Windhawk and mod installation skipped (no explicit selection)", ConsoleColor.DarkGray);
         }
         string installPath = choice.Path;
         bool installRainmeter = choice.Rainmeter;
@@ -378,6 +461,8 @@ internal static class TronBootstrap
 
             Environment.SetEnvironmentVariable("EDEX_INSTALL_RAINMETER", installRainmeter ? "1" : "0");
             Environment.SetEnvironmentVariable("EDEX_INSTALL_WINDHAWK", choice.Windhawk ? "1" : "0");
+            Environment.SetEnvironmentVariable("EDEX_WINDHAWK_CHANNEL", choice.WindhawkChannel);
+            Environment.SetEnvironmentVariable("EDEX_WINDHAWK_UPGRADE_APPROVED", choice.WindhawkBetaUpgradeApproved ? "1" : "0");
             Environment.SetEnvironmentVariable("EDEX_WINDHAWK_SILENT", choice.WindhawkSilent ? "1" : "0");
             Environment.SetEnvironmentVariable("EDEX_WINDHAWK_EXE", FindWindhawkExecutable() ?? "");
             Environment.SetEnvironmentVariable("EDEX_CREATE_DESKTOP_SHORTCUT", choice.DesktopShortcut ? "1" : "0");
@@ -441,6 +526,8 @@ internal static class TronBootstrap
 
             if (!silent)
             {
+                if (choice.Windhawk && choice.WindhawkChannel == "beta" && !HasCompatibleWindhawkCli(FindWindhawkExecutable()))
+                    WriteLine("  [WARN] " + InstallerLanguage.T("installer.windhawk.checkfailed"), ConsoleColor.DarkYellow);
                 if (choice.WindhawkTray)
                 {
                     string windhawkExecutable = FindWindhawkExecutable();

@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Edge-panel focus (1.0)
+
+- Edge-zone panels no longer offer the 1/2–1/4 Snap Grid; their former Snap button opens a temporary focus view in the central scaling zone instead.
+- Closing focus (header button, Escape or outside click) restores the exact edge-zone position without saving new coordinates. Workspace rebuilds and panel removal also clean up the focus overlay.
+- Scaling-zone panels retain their original Snap Grid; focus labels are translated into English, German and Traditional Chinese.
+
+### Audit follow-up (2026-11-29)
+
+- Cross-monitor panel moves now use a transfer ID with destination confirmation,
+  source-side rollback and coordinated cancellation/completion events. Pending
+  transfers expire in the main process, and a destination can remove a panel
+  again when the source save fails.
+- Windows theme tests now snapshot managed registry values, apply both DWORD and
+  binary values, verify the read-back and restore the original state
+  automatically after 15 seconds. Manual restore, synchronization and feature
+  changes cancel the pending restore.
+- Windows capability results distinguish registry read-back from visible
+  Windows effects. The accent palette is written as `REG_BINARY`; a successful
+  registry verification does not claim that Windows visibly applied the color.
+- Theme Studio includes an optional debounced live desktop preview. It changes
+  only the eDEX preview, never the Windows registry, and resets when disabled,
+  manually reset, activated or closed. The feature is available in English,
+  German and Traditional Chinese.
+- Release metadata no longer describes Windhawk as a mandatory installer
+  component; Windhawk remains an optional, consent-controlled integration.
+
 ### Fixed
 
 - **Desktop recovery:** restore the saved Windows wallpaper and desktop-icon
@@ -47,6 +73,9 @@
   fail explicitly.
 - Windhawk is verified by its executable, required for the Windows Style
   Integration installer flow, and installed only after explicit consent.
+- Custom theme startup now keeps the active theme selection synchronized with
+  the theme actually loaded from the startup preset, including custom themes
+  such as `blade-rexx`.
 
 ### Added
 
@@ -68,6 +97,19 @@
   the matching settings page directly.
 - German and Traditional Chinese tour strings repaired; generated locale
   modules are rebuilt from the canonical JSON resources.
+- Theme Studio navigation, preview controls and Windows test messages are now
+  localized from the canonical locale files.
+
+### Validation
+
+- `npm run i18n:check` passes for en, de and zh-Hant with 820 canonical keys;
+  the generated browser and installer locale modules are synchronized.
+- JavaScript syntax checks pass; the workspace is not a Git checkout, so no
+  Git diff validation was available.
+- The complete project test suite passes with 306 tests and 0 failures.
+- Windows visual theme application, physical multi-monitor behavior, a real
+  GitHub Windows runner, code signing and installer install/uninstall behavior
+  remain pending real Windows/release validation.
 
 ## [1.2.7.9] - 2026-11-25
 

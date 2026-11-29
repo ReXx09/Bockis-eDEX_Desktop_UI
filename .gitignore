@@ -34,3 +34,15 @@ Desktop.ini
 scripts/_t*.txt
 scripts/_extract-*.js
 scripts/_find-*.js
+
+# Font pack downloads are opt-in and are not committed or redistributed by BOCKIS.
+assets/fonts/optional/
+
+# Core fonts are fetched from pinned OFL sources by the Windows build.
+# Files already tracked in Git remain tracked unless explicitly removed.
+assets/fonts/press-start-2p.ttf
+assets/fonts/rajdhani-500.ttf
+assets/fonts/rajdhani-600.ttf
+assets/fonts/rajdhani-700.ttf
+assets/fonts/share-tech-mono.ttf
+assets/fonts/licenses/

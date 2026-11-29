@@ -1,0 +1,188 @@
+/* BOCKIS Frame Pack 1.1 — structural layouts for desktop cards and Studio samples.
+   All marks are decorative, have pointer-events:none, and never change panel dimensions.
+   The default data-frame-layout="standard" is intentionally unstyled. */
+:root {
+  --frame-accent: rgba(0,234,255,.72);
+  --frame-muted: rgba(0,234,255,.29);
+  --frame-faint: rgba(0,234,255,.11);
+  --frame-ruler-step: 14px;
+  --frame-grid-step: 20px;
+  --frame-line-width: 1px;
+  --frame-ticks-visible: 1;
+  --frame-grid-visible: 1;
+  --frame-sections-visible: 1;
+}
+
+/* Shared: the inner structure does not alter the outer panel border selection. */
+:is(.hud-card,.path-card,.program-card,.desktop-card,.studio-design-sample,.studio-preview)[data-frame-layout]:not([data-frame-layout="standard"]) {
+  --frame-line: var(--frame-accent, rgba(0,234,255,.72));
+  --frame-subtle: var(--frame-muted, rgba(0,234,255,.29));
+  --frame-dot: var(--frame-faint, rgba(0,234,255,.11));
+}
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout]:not([data-frame-layout="standard"]) > .card-title,
+.studio-design-sample[data-frame-layout]:not([data-frame-layout="standard"]) > .studio-design-sample-head,
+.studio-preview[data-frame-layout]:not([data-frame-layout="standard"]) .studio-preview-top {
+  position:relative;
+  padding-bottom:7px;
+  border-bottom:var(--frame-line-width) solid var(--frame-line);
+}
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout]:not([data-frame-layout="standard"]) > .card-title::after,
+.studio-design-sample[data-frame-layout]:not([data-frame-layout="standard"]) > .studio-design-sample-head::after,
+.studio-preview[data-frame-layout]:not([data-frame-layout="standard"]) .studio-preview-top::after {
+  content:"";
+  position:absolute;
+  inset:auto 0 -4px;
+  height:5px;
+  pointer-events:none;
+  background:repeating-linear-gradient(90deg,var(--frame-line) 0 1px,transparent 1px var(--frame-ruler-step));
+  opacity:var(--frame-ticks-visible);
+}
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout]:not([data-frame-layout="standard"]) > .card-body {
+  position:relative;
+  isolation:isolate;
+}
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout]:not([data-frame-layout="standard"]) > .card-body::before,
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout]:not([data-frame-layout="standard"]) > .card-body::after,
+.studio-design-sample[data-frame-layout]:not([data-frame-layout="standard"])::before,
+.studio-design-sample[data-frame-layout]:not([data-frame-layout="standard"]) .studio-frame-metrics::after,
+.studio-preview[data-frame-layout]:not([data-frame-layout="standard"])::before {
+  content:"";
+  pointer-events:none;
+  position:absolute;
+  z-index:0;
+}
+
+/* HUD Divider: end-cap dividers + fine section marks. */
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout="hud-divider"] > .card-body::after,
+.studio-design-sample[data-frame-layout="hud-divider"]::before,
+.studio-preview[data-frame-layout="hud-divider"]::before {
+  inset:5px 0 5px;
+  background:
+    linear-gradient(var(--frame-line),var(--frame-line)) left top/13px var(--frame-line-width),
+    linear-gradient(var(--frame-line),var(--frame-line)) right top/13px var(--frame-line-width),
+    linear-gradient(var(--frame-line),var(--frame-line)) left bottom/13px var(--frame-line-width),
+    linear-gradient(var(--frame-line),var(--frame-line)) right bottom/13px var(--frame-line-width),
+    linear-gradient(var(--frame-line),var(--frame-line)) left top/var(--frame-line-width) 10px,
+    linear-gradient(var(--frame-line),var(--frame-line)) right top/var(--frame-line-width) 10px,
+    linear-gradient(var(--frame-line),var(--frame-line)) left bottom/var(--frame-line-width) 10px,
+    linear-gradient(var(--frame-line),var(--frame-line)) right bottom/var(--frame-line-width) 10px;
+  background-repeat:no-repeat;
+  opacity:var(--frame-sections-visible);
+}
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout="hud-divider"] > .card-body > :is(h2,h3,h4,.panel-section,.metric-row,.stat-row) {
+  border-bottom:var(--frame-line-width) solid var(--frame-subtle);
+}
+.studio-design-sample[data-frame-layout="hud-divider"] .studio-frame-metrics > div {border-top:var(--frame-line-width) solid var(--frame-subtle);border-bottom:var(--frame-line-width) solid var(--frame-subtle)}
+
+/* Tactical Grid: dotted instrument backing and reticle-like edge marks. */
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout="tactical-grid"] > .card-body::before,
+.studio-design-sample[data-frame-layout="tactical-grid"]::before,
+.studio-preview[data-frame-layout="tactical-grid"]::before {
+  inset:0;
+  background-image:radial-gradient(circle at 1px 1px,var(--frame-dot) 1px,transparent 1.5px);
+  background-size:var(--frame-grid-step) var(--frame-grid-step);
+  opacity:var(--frame-grid-visible);
+}
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout="tactical-grid"] > .card-body::after,
+.studio-design-sample[data-frame-layout="tactical-grid"] .studio-frame-metrics::after {
+  inset:8px;
+  background:
+    linear-gradient(var(--frame-line),var(--frame-line)) center top/1px 10px,
+    linear-gradient(var(--frame-line),var(--frame-line)) center bottom/1px 10px,
+    linear-gradient(var(--frame-line),var(--frame-line)) left center/10px 1px,
+    linear-gradient(var(--frame-line),var(--frame-line)) right center/10px 1px;
+  background-repeat:no-repeat;
+  opacity:var(--frame-sections-visible);
+}
+.studio-design-sample[data-frame-layout="tactical-grid"] .studio-frame-metrics > div {border:1px dotted var(--frame-subtle)}
+
+/* Instrument Panel: separate, framed metric bays and a double instrumentation rule. */
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout="instrument"] > .card-title,
+.studio-design-sample[data-frame-layout="instrument"] > .studio-design-sample-head,
+.studio-preview[data-frame-layout="instrument"] .studio-preview-top {
+  border-bottom:calc(var(--frame-line-width) * 3) double var(--frame-line);
+  background:linear-gradient(90deg,var(--frame-dot),transparent 65%);
+}
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout="instrument"] > .card-body::after {
+  inset:7px;
+  border:var(--frame-line-width) solid var(--frame-subtle);
+  box-shadow:inset 0 0 0 3px var(--frame-dot);
+  opacity:var(--frame-sections-visible);
+}
+.studio-design-sample[data-frame-layout="instrument"] .studio-frame-metrics > div {border:var(--frame-line-width) solid var(--frame-line);box-shadow:inset 0 0 0 3px var(--frame-dot);background:linear-gradient(180deg,var(--frame-dot),transparent)}
+.studio-preview[data-frame-layout="instrument"] .studio-preview-grid > div {box-shadow:inset 0 0 0 3px var(--frame-dot)}
+
+/* Terminal Divider: data-console scanlines, broken section lines. */
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout="terminal-divider"] > .card-title,
+.studio-design-sample[data-frame-layout="terminal-divider"] > .studio-design-sample-head,
+.studio-preview[data-frame-layout="terminal-divider"] .studio-preview-top {border-bottom:var(--frame-line-width) dashed var(--frame-line);letter-spacing:.09em}
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout="terminal-divider"] > .card-body::before,
+.studio-design-sample[data-frame-layout="terminal-divider"]::before,
+.studio-preview[data-frame-layout="terminal-divider"]::before {
+  inset:0;
+  background:repeating-linear-gradient(0deg,transparent 0 7px,var(--frame-dot) 7px 8px);
+  opacity:var(--frame-grid-visible);
+}
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout="terminal-divider"] > .card-body::after {
+  inset:7px auto 7px 0;
+  width:3px;
+  background:repeating-linear-gradient(180deg,var(--frame-line) 0 9px,transparent 9px var(--frame-ruler-step));
+  opacity:var(--frame-ticks-visible);
+}
+.studio-design-sample[data-frame-layout="terminal-divider"] .studio-frame-metrics > div {border-bottom:var(--frame-line-width) dashed var(--frame-subtle)}
+
+/* Scale / Ruler: clearly visible measuring rails on all sides. */
+:is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout="scale-ruler"] > .card-body::before,
+.studio-design-sample[data-frame-layout="scale-ruler"]::before,
+.studio-preview[data-frame-layout="scale-ruler"]::before {
+  inset:4px;
+  background:
+    repeating-linear-gradient(90deg,var(--frame-line) 0 1px,transparent 1px var(--frame-ruler-step)) top/100% 8px,
+    repeating-linear-gradient(90deg,var(--frame-line) 0 1px,transparent 1px var(--frame-ruler-step)) bottom/100% 8px,
+    repeating-linear-gradient(0deg,var(--frame-line) 0 1px,transparent 1px var(--frame-ruler-step)) left/8px 100%,
+    repeating-linear-gradient(0deg,var(--frame-line) 0 1px,transparent 1px var(--frame-ruler-step)) right/8px 100%;
+  background-repeat:no-repeat;
+  opacity:var(--frame-ticks-visible);
+}
+.studio-design-sample[data-frame-layout="scale-ruler"] .studio-frame-metrics > div {border-top:2px solid var(--frame-line);border-bottom:2px solid var(--frame-line)}
+
+/* Configurable dividers; the first selector applies to real desktop cards; the
+   second and third to the Studio samples, without touching arbitrary dialogs. */
+:root[data-frame-divider="dashed"] :is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout]:not([data-frame-layout="standard"]) > .card-title,
+.studio-design-sample[data-frame-divider="dashed"] > .studio-design-sample-head,
+.studio-preview[data-frame-divider="dashed"] .studio-preview-top {border-bottom-style:dashed}
+:root[data-frame-divider="double"] :is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout]:not([data-frame-layout="standard"]) > .card-title,
+.studio-design-sample[data-frame-divider="double"] > .studio-design-sample-head,
+.studio-preview[data-frame-divider="double"] .studio-preview-top {border-bottom-style:double;border-bottom-width:calc(var(--frame-line-width) * 3)}
+:root[data-frame-divider="solid"] :is(.hud-card,.path-card,.program-card,.desktop-card)[data-frame-layout]:not([data-frame-layout="standard"]) > .card-title::after,
+.studio-design-sample[data-frame-divider="solid"] > .studio-design-sample-head::after,
+.studio-preview[data-frame-divider="solid"] .studio-preview-top::after {background:linear-gradient(90deg,var(--frame-line),var(--frame-line)) left center/100% var(--frame-line-width) no-repeat}
+
+/* Studio demonstration: three instrument sections; no interaction blocked. */
+.bockis-studio .studio-frame-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin:12px 0}
+.bockis-studio .studio-frame-controls .studio-setting{min-width:0}
+.bockis-studio .studio-frame-switches{display:flex;flex-wrap:wrap;gap:9px 16px;margin:12px 0 16px}
+.bockis-studio .studio-frame-switches label{display:flex;align-items:center;gap:7px;font-size:12px;color:#bce3ed}
+.bockis-studio .studio-frame-switches input{min-height:0;accent-color:#38cfff}
+.bockis-studio .studio-frame-metrics{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.bockis-studio .studio-frame-metrics > div{min-width:0;padding:8px 5px;display:flex;flex-direction:column;gap:6px;color:var(--studio-text,#ddf8ff)}
+.bockis-studio .studio-frame-metrics small{font:10px/1.2 var(--studio-terminal-font,monospace);opacity:.82}
+.bockis-studio .studio-frame-metrics b{color:var(--studio-accent,#00eaff);font:700 15px/1.2 var(--studio-terminal-font,monospace)}
+.bockis-studio .studio-design-sample{min-height:200px}
+.bockis-studio .studio-preview[data-frame-layout]:not([data-frame-layout="standard"]) {overflow:hidden}
+@media(max-width:650px){.bockis-studio .studio-frame-controls{grid-template-columns:1fr}}
+
+/* Recognized eDEX module sections: additional genuine section boundaries, not
+   invented fixed-position stripes across data, charts or editable controls. */
+.hud-card[data-frame-layout="hud-divider"] .card-body :is(.cpu-total-row,.cpu-meta-row,.ramwatcher-meta,.ram-stack-legend,.weather-days,.toplist-columns),
+.hud-card[data-frame-layout="terminal-divider"] .card-body :is(.toplist-columns,.ram-gauge-filters,.log-filter-bar,.weather-toolbar),
+.hud-card[data-frame-layout="scale-ruler"] .card-body :is(.ramwatcher-meta,.cpu-total-row,.weather-current) {
+  border-bottom:var(--frame-line-width) solid var(--frame-section-border-color,var(--frame-subtle));
+}
+.hud-card[data-frame-layout="instrument"] .card-body :is(.cpu-total-row,.cpu-meta-row,.weather-current,.weather-days,.hwinfo-prereq,.ram-stack-track) {
+  outline:var(--frame-line-width) solid var(--frame-section-border-color,var(--frame-subtle));
+  outline-offset:-1px;
+}
+.hud-card[data-frame-layout="tactical-grid"] .card-body :is(.globe-meta,.globe-view-switch,.radar-filters,.cpu-total-row,.toplist-columns) {
+  border-left:var(--frame-line-width) solid var(--frame-section-border-color,var(--frame-subtle));
+}

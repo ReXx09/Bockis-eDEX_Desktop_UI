@@ -4,13 +4,34 @@ const fs = require("fs");
 const crypto = require("crypto");
 const https = require("https");
 const path = require("path");
+const { Transform } = require("stream");
+const { pipeline } = require("stream/promises");
 
-const output = path.join(__dirname, "..", "build", "Windhawk-Setup.exe");
-const releaseTag = "v1.7.3";
-const assetName = "windhawk_setup.exe";
-const expectedSha256 = "5116cc1703384aac88b8d7a3b57f172aea5da32b6df7355fb2f8247d23813c8f";
-const apiUrl = `https://api.github.com/repos/ramensoftware/windhawk/releases/tags/${releaseTag}`;
-const maxInstallerBytes = 20 * 1024 * 1024;
+// Pin both official GitHub release assets; a changing or replaced asset fails the build.
+// Users choose the channel in the *interactive* bootstrapper. Neither channel is mandatory.
+const releases = Object.freeze({
+  stable: Object.freeze({
+    tag: "v1.7.3",
+    asset: "windhawk_setup.exe",
+    file: "Windhawk-Setup.exe",
+    sha256: "5116cc1703384aac88b8d7a3b57f172aea5da32b6df7355fb2f8247d23813c8f",
+    size: 25 * 1024 * 1024,
+    prerelease: false
+  }),
+  beta: Object.freeze({
+    tag: "2.0.0-beta.1",
+    asset: "windhawk_setup.exe",
+    file: "Windhawk-2-Beta-Setup.exe",
+    sha256: "c1b437e0a4684966aafa19a61f74994d069f72d602df273d7ebf7b6bc0fce4f4",
+    size: 30 * 1024 * 1024,
+    prerelease: true
+  })
+});
+const output = path.join(__dirname, "..", "build", releases.stable.file);
+const releaseTag = releases.stable.tag;
+const assetName = releases.stable.asset;
+const expectedSha256 = releases.stable.sha256;
+
 
 function githubHeaders(url) {
   const headers = { "User-Agent": "Bockis-eDEX-Desktop-UI-build" };
@@ -54,63 +75,74 @@ function sha256(file) {
   return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 }
 
-function isVerifiedInstaller(file) {
+function isVerifiedInstaller(file, expected = expectedSha256) {
   try {
-    return fs.existsSync(file) && sha256(file) === expectedSha256;
+    return fs.existsSync(file) && sha256(file) === expected;
   } catch {
     return false;
   }
 }
 
-async function download() {
-  if (isVerifiedInstaller(output)) {
-    console.log("[prepare-windhawk] using verified stable installer");
-    return;
-  }
+function releaseMetadataValid(release, target) {
+  if (!release || release.tag_name !== target.tag || Boolean(release.draft)
+    || Boolean(release.prerelease) !== target.prerelease) return false;
+  const asset = (release.assets || []).find((item) => item.name === target.asset);
+  if (!asset || asset.digest !== `sha256:${target.sha256}` || !Number.isSafeInteger(asset.size)
+    || asset.size < 1024 * 1024 || asset.size > target.size) return false;
+  const expectedUrl = `https://github.com/ramensoftware/windhawk/releases/download/${target.tag}/${target.asset}`;
+  return asset.browser_download_url === expectedUrl;
+}
 
-  const releaseResponse = await request(apiUrl);
+async function downloadRelease(channel, dependencies = {}) {
+  if (!Object.hasOwn(releases, channel)) throw new Error("Unsupported Windhawk release channel.");
+  const target = releases[channel];
+  const file = path.join(__dirname, "..", "build", target.file);
+  const fetchResponse = dependencies.request || request;
+  if (isVerifiedInstaller(file, target.sha256)) {
+    console.log(`[prepare-windhawk] using verified ${target.tag} installer`);
+    return file;
+  }
+  const releaseResponse = await fetchResponse(`https://api.github.com/repos/ramensoftware/windhawk/releases/tags/${target.tag}`);
   let releaseText = "";
-  for await (const chunk of releaseResponse) releaseText += chunk;
+  for await (const chunk of releaseResponse) {
+    releaseText += chunk;
+    if (releaseText.length > 1024 * 1024) throw new Error("Windhawk release metadata is unexpectedly large.");
+  }
   const release = JSON.parse(releaseText);
-  if (release.tag_name !== releaseTag || release.draft || release.prerelease) {
-    throw new Error(`Windhawk release ${releaseTag} is not a published stable release.`);
+  if (!releaseMetadataValid(release, target)) {
+    throw new Error(`Pinned Windhawk ${target.tag} release metadata did not match.`);
   }
-  const asset = (release.assets || []).find((entry) => entry.name === assetName);
-  if (!asset || asset.digest !== `sha256:${expectedSha256}` || asset.size > maxInstallerBytes) {
-    throw new Error("Official Windhawk installer metadata did not match the pinned release.");
-  }
-
-  fs.mkdirSync(path.dirname(output), { recursive: true });
-  const temporary = `${output}.download`;
+  const assetUrl = `https://github.com/ramensoftware/windhawk/releases/download/${target.tag}/${target.asset}`;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = `${file}.download`;
   fs.rmSync(temporary, { force: true });
-  console.log(`[prepare-windhawk] downloading official ${releaseTag} installer`);
-  const installerResponse = await request(asset.browser_download_url);
-  await new Promise((resolve, reject) => {
-    const file = fs.createWriteStream(temporary, { flags: "wx" });
-    let bytes = 0;
-    installerResponse.on("data", (chunk) => {
-      bytes += chunk.length;
-      if (bytes > maxInstallerBytes) {
-        installerResponse.destroy(new Error("Windhawk installer exceeded the expected size limit."));
+  console.log(`[prepare-windhawk] fetching pinned official ${target.tag} installer`);
+  try {
+    const installerResponse = await fetchResponse(assetUrl);
+    let count = 0;
+    const limiter = new Transform({
+      transform(chunk, encoding, callback) {
+        count += chunk.length;
+        if (count > target.size) callback(new Error("Installer exceeds pinned size limit."));
+        else callback(null, chunk);
       }
     });
-    installerResponse.pipe(file);
-    file.on("finish", () => file.close(resolve));
-    file.on("error", (error) => {
-      file.close(() => fs.rmSync(temporary, { force: true }));
-      reject(error);
-    });
-    installerResponse.on("error", (error) => {
-      file.close(() => fs.rmSync(temporary, { force: true }));
-      reject(error);
-    });
-  });
-  if (sha256(temporary) !== expectedSha256) {
+    // pipeline closes and destroys both streams on failure, including on Windows.
+    await pipeline(installerResponse, limiter, fs.createWriteStream(temporary, { flags: "wx" }));
+    if (count !== release.assets.find((entry) => entry.name === target.asset).size || sha256(temporary) !== target.sha256) {
+      throw new Error(`Windhawk ${target.tag} file size or SHA-256 mismatch.`);
+    }
+    fs.renameSync(temporary, file);
+    return file;
+  } catch (error) {
     fs.rmSync(temporary, { force: true });
-    throw new Error(`Windhawk installer checksum mismatch for ${releaseTag}.`);
+    throw error;
   }
-  fs.rmSync(output, { force: true });
-  fs.renameSync(temporary, output);
+}
+
+async function download() {
+  await downloadRelease("stable");
+  await downloadRelease("beta");
 }
 
 if (require.main === module) {
@@ -120,4 +152,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { download, expectedSha256, releaseTag, assetName, output };
+module.exports = { download, downloadRelease, isVerifiedInstaller, releaseMetadataValid, releases, expectedSha256, releaseTag, assetName, output };

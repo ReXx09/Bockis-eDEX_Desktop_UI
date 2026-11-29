@@ -404,7 +404,13 @@ test("Windows theme IPC reports verified registry writes without claiming a visu
     app: { getPath: () => "unused" }, path,
     fs: { existsSync: () => false },
     loadSettings: () => ({ windowsThemeFeatures: {} }),
-    applyWindowsThemeFeature: async () => { writes++; return true; },
+    windowsThemeRegistryStore: { preview: async () => { writes++; return true; } },
+    windowsThemeEntries: (ids) => ids.flatMap((id) => FEATURES[id].values),
+    windowsThemeTargets: () => ({}),
+    spawn: () => ({}),
+    cancelWindowsThemeTest() {},
+    windowsThemeTestTimers: new Map(),
+    setTimeout: () => ({unref() {}}),
     themeStudioStore: null
   };
   vm.runInNewContext(source.slice(start, end), context);
@@ -420,10 +426,13 @@ test("Windows theme IPC reports verified registry writes without claiming a visu
   assert.equal(writes, 1);
 });
 
-test("Encodes Windows accent and DWM colorization values in their respective byte orders", () => {
+test("Encodes DWM DWORD separately from the RGBA Windows AccentPalette", () => {
   assert.equal(windowsAccentDword({r:1,g:2,b:3}), 0xff030201);
   assert.equal(windowsColorizationDword({r:1,g:2,b:3}), 0xff010203);
-  assert.equal(FEATURES.accentColor.values.find((entry) => entry.name === "ColorizationColor").value, "colorizationAccent");
+  assert.equal(FEATURES.accentColor.values.some((entry) => entry.name === "ColorizationColor"), false,
+    "Do not overwrite the DWM ColorizationColor that Windows may manage itself");
+  const rgba = windowsAccentPalette({r: 0x41,g: 0xd9,b: 0xff});
+  assert.deepEqual(rgba.slice(8,12), [0x41,0xd9,0xff,0], "accent shade is RGBA, not BGRA");
 
   const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
   const start = source.indexOf("function windowsThemeTargets(");
@@ -433,7 +442,7 @@ test("Encodes Windows accent and DWM colorization values in their respective byt
   vm.runInNewContext(source.slice(start,end),context);
   const targets = context.windowsThemeTargets(FEATURES.accentColor.values,{r:1,g:2,b:3});
   assert.equal(targets[entryId("HKCU\\Software\\Microsoft\\Windows\\DWM","AccentColor")].data,0xff030201);
-  assert.equal(targets[entryId("HKCU\\Software\\Microsoft\\Windows\\DWM","ColorizationColor")].data,0xff010203);
+  assert.equal(targets[entryId("HKCU\\Software\\Microsoft\\Windows\\DWM","ColorizationColor")],undefined);
   assert.equal(targets[entryId("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent","AccentPalette")].type, "REG_BINARY");
   assert.equal(targets[entryId("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent","AccentPalette")].data.length, 32);
 });

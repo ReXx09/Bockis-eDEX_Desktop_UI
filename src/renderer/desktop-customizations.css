@@ -1,0 +1,26 @@
+/* BOCKIS Desktop tile metadata — no Windows shortcut or folder is modified. */
+#desktop-stage .desk-icon.bockis-custom-tile,
+#desktop-stage .desk-icon.bockis-custom-tile:hover,
+#desktop-stage .desk-icon.bockis-custom-tile.selected {
+  background: color-mix(in srgb, var(--bockis-tile-color) 40%, #050b12);
+  outline: 1px solid var(--bockis-tile-color);
+  box-shadow: inset 0 0 0.75rem color-mix(in srgb, var(--bockis-tile-color) 25%, transparent);
+}
+#desktop-stage .bockis-custom-glyph { display:flex; align-items:center; justify-content:center; width:100%; height:100%; font-size:clamp(1.2rem, 2.8vw, 3rem); line-height:1; }
+#desktop-stage .bockis-custom-image { object-fit:contain; width:100%; height:100%; display:block; }
+.desktop-custom-editor { width:min(860px, 92vw); max-height:86vh; overflow:auto; z-index:100000; }
+.desktop-custom-editor .bockis-custom-body { display:grid; gap:0.85rem; }
+.desktop-custom-editor .bockis-custom-row { display:flex; flex-wrap:wrap; align-items:end; gap:0.65rem; }
+.desktop-custom-editor .bockis-custom-row label { display:flex; flex-direction:column; gap:0.3rem; min-width:8rem; flex:1; }
+.desktop-custom-editor .bockis-custom-row label:has(input[type="checkbox"]) { flex-direction:row; align-items:center; }
+.desktop-custom-editor input[type="color"] { width:5rem; height:2.3rem; }
+.desktop-custom-editor input[type="text"], .desktop-custom-editor input:not([type]), .desktop-custom-editor select { max-width:100%; }
+.desktop-custom-editor .bockis-custom-categories { display:grid; gap:0.35rem; max-height:13rem; overflow:auto; }
+.desktop-custom-editor .bockis-custom-category-row { display:flex; align-items:center; gap:0.7rem; border:1px solid rgba(var(--color_r),var(--color_g),var(--color_b),0.25); padding:0.3rem 0.5rem; }
+.desktop-custom-editor .bockis-custom-category-row span:nth-child(2) { flex:1; overflow-wrap:anywhere; }
+.desktop-custom-editor .bockis-custom-path { overflow-wrap:anywhere; font-family:var(--font_mono); font-size:0.8em; }
+.desktop-custom-editor .bockis-custom-error { color:#ff7272; min-height:1.2rem; }
+#desk-filter-bar .bockis-filter-manage { border-style:dashed; }
+
+#desk-filter-bar button[style*="--bockis-filter-color"] { border-color: var(--bockis-filter-color); }
+#desk-filter-bar button[style*="--bockis-filter-color"].on { box-shadow: inset 0 -2px 0 var(--bockis-filter-color); }

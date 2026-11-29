@@ -78,6 +78,9 @@ test("Windows feature controls localize, confirm real changes, and respect known
     busy: (fn) => fn,
     studioBootstrap: { windowsThemeCapabilities: require("../lib/windows-theme-manager").windowsThemeCapabilities("win32", "10.0.19045") },
     activeWindowsFeatures: {},
+    windowsStylePreview: null,
+    toHex: (colors) => `#${[colors.r,colors.g,colors.b].map(x => x.toString(16).padStart(2, "0")).join("")}`,
+    fromHex: (hex) => ({ r:parseInt(hex.slice(1,3),16), g:parseInt(hex.slice(3,5),16), b:parseInt(hex.slice(5,7),16) }),
     theme: { colors: { r: 1, g: 2, b: 3 } },
     api: () => ({ applyWindowsTheme: async (request) => { requests.push(request); return { applied: true, registryVerified: true }; } }),
     refreshHistoryAfterCommit: async () => "",
@@ -282,6 +285,7 @@ test("Editing a selected custom theme saves to that theme and leaves the origina
     refreshList: async () => {},
     refreshProfileHistory: async () => {},
     refreshHistoryAfterCommit: async () => "",
+    resetDesktopPreview: async () => {},
     setThemeOptions: (themes, name) => { themeDropdown.options = themes.map((item) => ({ value: item })); themeDropdown.value = name; },
     errorMessage: (error) => error.message,
     status: () => {}
@@ -610,7 +614,10 @@ test("Closing or saving settings cannot silently discard a studio draft", () => 
   let allowed = false;
   let removed = false;
   let reset = false;
-  const studio = { __bockisConfirmDiscardDraft: () => allowed };
+  const studio = {
+    __bockisConfirmDiscardDraft: () => allowed,
+    __bockisStopDesktopPreview: () => { reset = true; return Promise.resolve(); }
+  };
   const modal = {
     querySelector: () => studio,
     remove: () => { removed = true; }
@@ -636,7 +643,7 @@ test("Closing or saving settings cannot silently discard a studio draft", () => 
 test("Activating an edited theme requires saving the current draft first", async () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "src", "theme-studio.js"), "utf8");
   const start = source.indexOf('      if (action === "apply") {');
-  const end = source.indexOf("\n    })));", start);
+  const end = source.indexOf("\n    }));", start);
   assert.ok(start !== -1 && end > start);
   let dirty = true;
   const activated = [];
@@ -644,10 +651,14 @@ test("Activating an edited theme requires saving the current draft first", async
   const context = {
     selected: "blade-rexx",
     importedDesktop: null,
+    theme: { colors: { r: 100, g: 20, b: 30 } },
+    currentRuntimeTheme: null,
     get: () => ({ value: "blade-rexx" }),
     isDraftDirty: () => dirty,
     window: { edexI18n: { t: () => "Save changes first" } },
     status: (message, error) => messages.push({ message, error }),
+    resetDesktopPreview: async () => {},
+    updatePreviewSource: () => {},
     refreshProfileHistory: async () => {},
     refreshHistoryAfterCommit: async () => "",
     api: () => ({

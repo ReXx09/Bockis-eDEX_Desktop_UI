@@ -358,7 +358,7 @@ test("Beta CLI uses the published JSON protocol and only accepts active per-user
   );
 });
 
-test("The IPC requires explicit consent and an active desktop before using the persisted theme", async () => {
+test("The IPC requires explicit consent and uses the visible preset theme", async () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
   const start = source.indexOf('ipcMain.handle("theme-studio-windows-style-set",');
   const end = source.indexOf("\nipcMain.handle(", start + 1);
@@ -377,8 +377,9 @@ test("The IPC requires explicit consent and an active desktop before using the p
     desktopOverlayReady: false,
     desktopRestoring: false,
     quitting: false,
-    settings: { theme: "active-saved-theme" },
+    settings: { theme: "active-saved-theme", startupPreset: "Gaming", presets: [{ name: "Gaming", settings: { theme: "preset-visible-theme" } }] },
     getWindhawkStyleSync: () => sync,
+    resolveDisplayedThemeName: (settings) => settings.presets?.find(p => p.name === settings.startupPreset)?.settings?.theme || settings.theme,
     resolveThemeName: (name) => name,
     loadTheme: (name) => ({ name })
   };
@@ -388,12 +389,12 @@ test("The IPC requires explicit consent and an active desktop before using the p
   assert.deepEqual(calls, []);
   context.desktopOverlayReady = true;
   await handler({}, { enabled: true, confirmed: true });
-  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["enable", { name: "active-saved-theme" }]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["enable", { name: "preset-visible-theme" }]]);
   await handler({}, { enabled: false });
   assert.deepEqual(calls.at(-1), ["restore", true]);
 });
 
-test("Background color sync is skipped outside the active desktop and reads the saved theme", async () => {
+test("Background color sync is skipped outside the desktop and reads the visible theme", async () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
   const start = source.indexOf("async function syncWindhawkStyle(");
   const end = source.indexOf("\nfunction reportWindhawkSyncError(", start);
@@ -406,6 +407,7 @@ test("Background color sync is skipped outside the active desktop and reads the 
     desktopRestoring: false,
     lastWindhawkSyncError: "",
     settings: { theme: "saved" },
+    resolveDisplayedThemeName: (settings) => settings.presets?.find(p => p.name === settings.startupPreset)?.settings?.theme || settings.theme,
     resolveThemeName: (name) => name,
     loadTheme: (name) => ({ name }),
     getWindhawkStyleSync: () => ({

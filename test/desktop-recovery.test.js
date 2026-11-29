@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { RECOVERY_ARGUMENT, createDesktopRecovery } = require("../lib/desktop-recovery");
+const { resolveDisplayedThemeName } = require("../lib/themes");
 
 function directory(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-recovery-test-"));
@@ -120,7 +121,7 @@ function diskDesktop(file) {
   };
 }
 
-function mainDesktopFixture(dir, coordinator, app, events) {
+function mainDesktopFixture(dir, coordinator, app, events, options = {}) {
   const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
   const start = source.indexOf("let quitting = false;");
   const end = source.indexOf("let tray = null;", start);
@@ -136,7 +137,7 @@ function mainDesktopFixture(dir, coordinator, app, events) {
     console: { error() {} },
     path,
     process: { platform: "win32" },
-    settings: { theme: "tron", wallpaper: "grid" },
+    settings: options.settings || { theme: "tron", wallpaper: "grid" },
     fs: { existsSync: () => false },
     setTimeout: (callback) => { timer = callback; return 1; },
     clearTimeout: () => { timer = null; },
@@ -145,8 +146,11 @@ function mainDesktopFixture(dir, coordinator, app, events) {
       sync: async () => { events.push("styles synchronized"); return { enabled: false }; }
     }),
     resolveThemeName: (name) => name,
+    // The main process imports this helper at module scope. The VM fixture must
+    // expose it too, otherwise a test-only ReferenceError breaks recovery.
+    resolveDisplayedThemeName,
     applyAppWallpaper: async () => { events.push("wallpaper applied"); },
-    loadTheme: () => ({ colors: {} })
+    loadTheme: (name) => { options.onLoadTheme?.(name); return { colors: {} }; }
   };
   vm.runInNewContext(`${source.slice(start, end)}\n${source.slice(wallpaperStart, wallpaperEnd)}
     this.actions = {
@@ -260,6 +264,9 @@ test("The main process arms recovery before changing the desktop and restores it
     restoreWallpaper: async () => { events.push("wallpaper restored"); }
   });
   await normal.start();
+  // Never leak the recovery lock when an assertion fails: an open recovery
+  // server can otherwise make the test runner appear to hang indefinitely.
+  t.after(async () => { await normal.finish(); });
   events.length = 0;
   const main = mainDesktopFixture(dir, normal, app, events);
   main.scheduleWallpaper();
@@ -272,6 +279,34 @@ test("The main process arms recovery before changing the desktop and restores it
   assert.deepEqual(events, ["icons hidden", "styles synchronized", "wallpaper applied"]);
   await main.restoreDesktopStateOnExit();
   assert.deepEqual(events, ["icons hidden", "styles synchronized", "wallpaper applied", "icons restored", "wallpaper restored"]);
+  assert.equal(app.entries.size, 0);
+});
+
+test("Desktop wallpaper and Windhawk styling follow the active startup preset theme", async (t) => {
+  const dir = directory(t);
+  const app = memoryApp();
+  const events = [];
+  const loadedThemes = [];
+  const normal = recovery(dir, app);
+  await normal.start();
+  t.after(async () => { await normal.finish(); });
+  const main = mainDesktopFixture(dir, normal, app, events, {
+    settings: {
+      theme: "tron",
+      startupPreset: "Gaming",
+      presets: [{ name: "Gaming", settings: { theme: "blade" } }],
+      wallpaper: "grid"
+    },
+    onLoadTheme: (name) => loadedThemes.push(name)
+  });
+
+  main.activateDesktopOverlay();
+  assert.equal(main.hasTimer(), true);
+  main.runTimer();
+  // Allow queued desktop updates to enter the running state before shutdown.
+  await new Promise(setImmediate);
+  assert.deepEqual(loadedThemes, ["blade", "blade"]);
+  await main.restoreDesktopStateOnExit();
   assert.equal(app.entries.size, 0);
 });
 

@@ -47,3 +47,18 @@ Die visuelle Sprache, Themes und Teile der Panel-/CSS-Struktur basieren auf eDEX
 Dieses Projekt wird als GPL-3.0-Software weitergegeben. Bei Binärdistributionen ist der zugehörige Quellcode über die aktuelle Repository-URL verfügbar. Copyright- und Herkunftshinweise bleiben erhalten.
 
 Die Namen eDEX-UI, eDEX Desktop Organizer und Bockis-eDEX Desktop UI werden hier nur zur Beschreibung der Herkunft und dieses Projekts verwendet. Es besteht keine offizielle Verbindung zu den ursprünglichen Autoren, sofern nicht ausdrücklich angegeben.
+
+## Optionaler Font-Download
+
+BOCKIS stellt nur einen optionalen Downloadmechanismus bereit. Er lädt bei ausdrücklicher Ausführung von `npm run fonts:install` SIL-OFL-Schriften aus dem offiziellen Google Fonts Repository. Die für die heruntergeladenen Fonts geltenden Lizenztexte werden in `assets/fonts/optional/licenses` abgelegt und müssen bei jeder Weitergabe entsprechender Schriftdateien erhalten bleiben.
+
+## Required open-license fonts fetched during building
+
+When a source checkout omits the five BOCKIS base font binaries, the interactive
+builder can obtain Press Start 2P, Rajdhani (Medium/SemiBold/Bold), and Share
+Tech Mono from the pinned google/fonts repository. Each binary and its per-family
+SIL Open Font License are verified against the upstream Git object hash before
+being placed in `assets/fonts/` and `assets/fonts/licenses/`. These font files
+are not included in this source ZIP and are never installed into Windows.
+See `scripts/core-fonts.js`, `scripts/ensure-core-fonts.js` and
+`BUILD-WINDOWS-ANLEITUNG.md`.

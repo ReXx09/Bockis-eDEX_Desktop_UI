@@ -179,6 +179,49 @@ body.desktop-shell.panel-style-glass .hud-card,
 body.desktop-shell.panel-style-glass .path-card,
 body.desktop-shell.panel-style-glass .program-card,
 body.desktop-shell.panel-style-glass .desktop-card { backdrop-filter: blur(8px); }
+/* Theme Studio Typography & Frame Pack 1.0: real desktop panel styles.
+   Selectors target cards, not modal dialogs or panel menus. */
+body.desktop-shell.panel-style-chamfer :is(.hud-card,.path-card,.program-card,.desktop-card) {
+    border-radius:0 !important;
+    clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px);
+}
+body.desktop-shell.panel-style-double :is(.hud-card,.path-card,.program-card,.desktop-card) {
+    border:4px double var(--panel-border-strong) !important;
+    border-radius:2px !important;
+}
+body.desktop-shell.panel-style-brackets :is(.hud-card,.path-card,.program-card,.desktop-card) {
+    border-color:transparent !important;
+    border-radius:0 !important;
+}
+body.desktop-shell.panel-style-brackets :is(.hud-card,.path-card,.program-card,.desktop-card)::after {
+    content:"";
+    pointer-events:none;
+    position:absolute;
+    inset:0;
+    background:
+        linear-gradient(var(--panel-border-strong),var(--panel-border-strong)) 0 0/28px 2px,
+        linear-gradient(var(--panel-border-strong),var(--panel-border-strong)) 0 0/2px 24px,
+        linear-gradient(var(--panel-border-strong),var(--panel-border-strong)) 100% 0/28px 2px,
+        linear-gradient(var(--panel-border-strong),var(--panel-border-strong)) 100% 0/2px 24px,
+        linear-gradient(var(--panel-border-strong),var(--panel-border-strong)) 0 100%/28px 2px,
+        linear-gradient(var(--panel-border-strong),var(--panel-border-strong)) 0 100%/2px 24px,
+        linear-gradient(var(--panel-border-strong),var(--panel-border-strong)) 100% 100%/28px 2px,
+        linear-gradient(var(--panel-border-strong),var(--panel-border-strong)) 100% 100%/2px 24px;
+    background-repeat:no-repeat;
+}
+body.desktop-shell.panel-style-minimal :is(.hud-card,.path-card,.program-card,.desktop-card) {
+    border-left-color:transparent !important;
+    border-right-color:transparent !important;
+    border-radius:0 !important;
+}
+body.desktop-shell.panel-style-glow :is(.hud-card,.path-card,.program-card,.desktop-card) {
+    border-radius:2px !important;
+    box-shadow:0 0 14px var(--panel-border-strong),inset 0 0 10px var(--panel-border);
+}
+body.desktop-shell.panel-style-heavy :is(.hud-card,.path-card,.program-card,.desktop-card) {
+    border:3px solid var(--panel-border-strong) !important;
+    border-radius:0 !important;
+}
 body.desktop-shell.contrast-high .hud-card,
 body.desktop-shell.contrast-high .path-card,
 body.desktop-shell.contrast-high .program-card,

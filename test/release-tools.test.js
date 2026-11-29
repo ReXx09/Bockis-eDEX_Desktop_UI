@@ -16,6 +16,18 @@ test("release:preflight refuses missing bundled fonts", () => {
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("release:preflight refuses missing graphical installer build sources", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-release-sources-"));
+  try {
+    const srcFonts = path.join(__dirname, "../assets/fonts");
+    const requiredFonts = ["press-start-2p.ttf", "rajdhani-500.ttf", "rajdhani-600.ttf", "rajdhani-700.ttf", "share-tech-mono.ttf"];
+    const dest = path.join(dir,"assets/fonts");
+    fs.mkdirSync(dest, {recursive:true});
+    for (const f of requiredFonts) fs.writeFileSync(path.join(dest,f), Buffer.from("placeholder"));
+    assert.throws(() => verifySource(dir), /Installer-Quelldateien fehlen/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("Rainmeter release requests never send the GitHub token to download hosts", () => {
   const previous = process.env.GITHUB_TOKEN;
   process.env.GITHUB_TOKEN = "test-token";

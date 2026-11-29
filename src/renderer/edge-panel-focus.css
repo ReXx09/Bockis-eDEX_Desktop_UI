@@ -1,0 +1,16 @@
+/* Edge-zone panels are visually focused in the scaling zone without changing layout data. */
+#edge-panel-focus-shade {
+  position: absolute; inset: 0; z-index: 90;
+  background: rgba(0, 5, 12, .68);
+  backdrop-filter: blur(2px);
+  cursor: zoom-out;
+}
+#workspace > .hud-card.edge-panel-focused {
+  z-index: 91 !important;
+  box-shadow: 0 0 0 2px rgb(var(--color_r), var(--color_g), var(--color_b)),
+              0 0 36px rgba(var(--color_r), var(--color_g), var(--color_b), .42);
+  opacity: 1 !important;
+}
+#workspace > .hud-card.edge-panel-focused .resize-handle { display: none !important; }
+#workspace > .hud-card.edge-panel-focused .card-title { cursor: default; }
+#workspace > .hud-card.edge-panel-focused .snap-btn { outline: 1px solid rgb(var(--color_r), var(--color_g), var(--color_b)); }

@@ -144,9 +144,12 @@ div#mod_hardwareInspector_inner > .hwinfo-prereq {
 }
 
 .hwinfo-panel {
+    /* Derive all surfaces from the active eDEX theme; do not tint the
+       whole tile with the warning/accent color (which made red themes maroon). */
     --hardware-accent: rgb(var(--color_r), var(--color_g), var(--color_b));
-    --hardware-line: rgba(var(--color_r), var(--color_g), var(--color_b), 0.55);
-    --hardware-track: rgba(var(--color_r), var(--color_g), var(--color_b), 0.16);
+    --hardware-line: var(--panel-border-strong, rgba(var(--color_r), var(--color_g), var(--color_b), 0.55));
+    --hardware-track: color-mix(in srgb, var(--panel-surface, #05080d) 72%, var(--hardware-accent) 28%);
+    --hardware-surface: color-mix(in srgb, var(--card-bg, var(--panel-bg, #05080d)) 95%, var(--hardware-accent) 5%);
     box-sizing: border-box;
     color: var(--panel-text, var(--hardware-accent));
     container: hardware-panel / inline-size;
@@ -193,7 +196,7 @@ div#mod_hardwareInspector_inner > .hwinfo-prereq {
 .hwinfo-panel [data-hardware-status][data-state="missing-driver"],
 .hwinfo-panel [data-hardware-status][data-state="unsupported"],
 .hwinfo-panel [data-hardware-status][data-state="error"] {
-    color: var(--color_red);
+    color: var(--color_red, #ff5d61);
 }
 
 .hwinfo-panel-hint {
@@ -222,30 +225,35 @@ div#mod_hardwareInspector_inner > .hwinfo-prereq {
     opacity: 0.6;
 }
 
+/* 12-column flow grid: hidden sections leave no holes and the visible tiles
+   grow/shrink with their panel rather than assuming a fixed 6-column layout. */
 .hardware-dashboard {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    grid-template-areas:
-        "cpu cpu cpu gpu gpu gpu"
-        "ram ram storage storage vram vram"
-        "network network storage storage fans fans";
-    gap: 0.6em;
-}
-
-.hardware-cpu { grid-area: cpu; }
-.hardware-gpu { grid-area: gpu; }
-.hardware-ram { grid-area: ram; }
-.hardware-vram { grid-area: vram; }
-.hardware-storage { grid-area: storage; }
-.hardware-network { grid-area: network; }
-.hardware-fans { grid-area: fans; }
-
-.hardware-tile {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-flow: row dense;
+    align-content: start;
+    gap: clamp(0.35rem, 0.85cqw, 0.7rem);
     min-width: 0;
-    border: 1px solid var(--hardware-line);
-    background: var(--hardware-track);
-    padding: 0.65em;
 }
+.hardware-tile {
+    grid-column: span 4;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--hardware-line);
+    background: var(--hardware-surface);
+    padding: clamp(0.4rem, 0.9cqw, 0.7rem);
+    color: var(--panel-text, var(--color_text));
+}
+.hardware-cpu, .hardware-gpu { grid-column: span 6; }
+.hardware-empty {
+    grid-column: 1 / -1;
+    padding: 1em;
+    border: 1px dashed var(--hardware-line);
+    color: var(--panel-text, inherit);
+}
+.hardware-compact-metrics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+.hardware-compact-values { font-size: 0.77em; overflow-wrap: anywhere; }
 
 .hardware-tile header {
     display: flex;
@@ -396,18 +404,20 @@ div#mod_hardwareInspector_inner > .hwinfo-prereq {
 .hardware-storage-temp { display: flex; justify-content: space-between; gap: 0.5em; font-size: 0.72em; }
 .hardware-storage-temp strong { flex-shrink: 0; font-weight: normal; }
 
-@container hardware-panel (max-width: 52em) {
-    .hardware-dashboard {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-template-areas: "cpu gpu" "ram vram" "storage storage" "network fans";
-    }
+@container hardware-panel (max-width: 62em) {
+    .hardware-tile { grid-column: span 6; }
+    .hardware-cpu, .hardware-gpu { grid-column: span 12; }
+}
+@container hardware-panel (max-width: 42em) {
+    .hardware-tile { grid-column: span 12; }
+    .hardware-processor { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); }
+    .hardware-gauge svg { max-width: 7.5em; }
+}
+@container hardware-panel (max-width: 26em) {
     .hardware-processor { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .hardware-metrics { grid-column: 1 / -1; grid-row: 2; }
-}
-
-@container hardware-panel (max-width: 30em) {
-    .hardware-dashboard {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-areas: "cpu" "gpu" "ram" "vram" "storage" "network" "fans";
-    }
+    .hardware-toolbar { gap: 0.3rem; padding: 0.3rem; }
+    .hardware-gauge svg { max-width: 6em; }
+    .hardware-memory { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); }
+    .hardware-drive { grid-template-columns: minmax(3rem, auto) minmax(0, 1fr); }
 }

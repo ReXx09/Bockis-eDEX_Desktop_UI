@@ -36,11 +36,21 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Restore required licensed core fonts
+        # Source archives may omit binary font assets; download pinned OFL files
+        # and verify their upstream Git blob hashes before the release preflight.
+        run: npm run fonts:core
+
       - name: Verify source assets, metadata, and version tag
         run: npm run release:preflight
 
       - name: Install locked dependencies
         run: npm ci
+
+      - name: Install optional OFL font pack for public builds
+        # Project maintainers choose to bundle these fonts in GitHub releases.
+        # The downloader fetches pinned upstream files and their license notices.
+        run: npm run fonts:install
 
       - name: Execute test suite
         run: npm test

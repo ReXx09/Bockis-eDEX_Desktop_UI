@@ -89,32 +89,58 @@ FunctionEnd
 !macro customInit
   !ifndef BUILD_UNINSTALLER
     Call DetectWindhawk
+    ReadEnvStr $3 EDEX_WINDHAWK_UPGRADE_APPROVED
+    ; Reinstall only with the bootstrapper's distinct beta-upgrade opt-in.
+    ; Never downgrade an existing Windhawk installation to the stable channel.
     ${If} $WindhawkInstalled != "1"
+      StrCpy $4 "1"
+    ${ElseIf} $3 == "1"
+      ReadEnvStr $5 EDEX_WINDHAWK_CHANNEL
+      ${If} $5 == "beta"
+        StrCpy $4 "1"
+      ${Else}
+        StrCpy $4 "0"
+      ${EndIf}
+    ${Else}
+      StrCpy $4 "0"
+    ${EndIf}
+    ${If} $4 == "1"
       ReadEnvStr $0 EDEX_INSTALL_WINDHAWK
       ${If} $0 == "1"
         SetOutPath "$PLUGINSDIR"
-        File /oname=Windhawk-Setup.exe "${BUILD_RESOURCES_DIR}\Windhawk-Setup.exe"
+        ReadEnvStr $2 EDEX_WINDHAWK_CHANNEL
+        ${If} $2 == "beta"
+          File /oname=Windhawk-Setup.exe "${BUILD_RESOURCES_DIR}\Windhawk-2-Beta-Setup.exe"
+        ${Else}
+          File /oname=Windhawk-Setup.exe "${BUILD_RESOURCES_DIR}\Windhawk-Setup.exe"
+        ${EndIf}
         ReadEnvStr $1 EDEX_WINDHAWK_SILENT
         ${If} $1 == "1"
-          ; Windhawk v1.7.3 supports /S /STANDARD for an unattended standard setup.
+          ; The Windhawk author documents /S /STANDARD for the standard setup.
           ; Selection and confirmation are handled by the BOCKIS bootstrapper.
           ExecWait '"$PLUGINSDIR\Windhawk-Setup.exe" /S /STANDARD' $R0
         ${Else}
           ExecWait '"$PLUGINSDIR\Windhawk-Setup.exe"' $R0
         ${EndIf}
         ${If} $R0 != 0
-          MessageBox MB_OK|MB_ICONSTOP "Windhawk wurde nicht erfolgreich installiert. Das BOCKIS-Setup wird abgebrochen."
-          Abort "Windhawk installation failed."
+          MessageBox MB_OK|MB_ICONEXCLAMATION "Die optionale Windhawk-Installation wurde nicht abgeschlossen. BOCKIS-eDEX wird ohne Windhawk installiert."
         ${Else}
           Call DetectWindhawk
           ${If} $WindhawkInstalled != "1"
-            MessageBox MB_OK|MB_ICONSTOP "Windhawk konnte nach der Installation nicht gefunden werden. Das BOCKIS-Setup wird abgebrochen."
-            Abort "Windhawk was not found after setup."
+            MessageBox MB_OK|MB_ICONEXCLAMATION "Windhawk wurde nach dem Setup nicht erkannt. BOCKIS-eDEX funktioniert auch ohne Windhawk."
+          ${Else}
+            ${If} $2 == "beta"
+              ; A CLI file is necessary but not sufficient; the in-app manager checks the exact CLI version.
+              IfFileExists "$LOCALAPPDATA\Programs\Windhawk\windhawk-cli.exe" windhawk_beta_found
+              IfFileExists "$PROGRAMFILES64\Windhawk\windhawk-cli.exe" windhawk_beta_found
+              IfFileExists "$PROGRAMFILES32\Windhawk\windhawk-cli.exe" windhawk_beta_found
+              MessageBox MB_OK|MB_ICONEXCLAMATION "Windhawk 2.0 CLI wurde nicht am Standardpfad gefunden. Bitte prüfe die Installation im BOCKIS Theme Studio."
+              windhawk_beta_found:
+            ${EndIf}
           ${EndIf}
         ${EndIf}
       ${Else}
-        MessageBox MB_OK|MB_ICONSTOP "Windhawk ist für die Windows Style Integration erforderlich. Das BOCKIS-Setup wird abgebrochen."
-        Abort "Windhawk is required."
+        ; Explicit opt-out: Windhawk is never required to install BOCKIS-eDEX.
       ${EndIf}
     ${EndIf}
   !endif

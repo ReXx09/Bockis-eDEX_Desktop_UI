@@ -20,20 +20,22 @@ for (const stream of [process.stdout, process.stderr]) {
 const { scanRoot, listFolder, importFiles, buildPlan, executePlan, undoLast } = require("./lib/organizer");
 const { dirIcon } = require("./lib/icons");
 const { loadSettings, refreshPresetForSave, saveSettings } = require("./lib/settings-store");
+const desktopCustomStore = require("./lib/desktop-customization-store");
 const {
   FEATURES,
   windowsThemeCapabilities,
   normalizeFeatures,
   normalizeWindowsOptions,
   windowsAccentDword,
-  windowsColorizationDword,
   windowsAccentPalette
 } = require("./lib/windows-theme-manager");
 const { createWindowsThemeRegistryStore, entryId, writeJsonAtomically } = require("./lib/windows-theme-registry");
 const { parseWindowsThemeFile } = require("./lib/windows-theme-importer");
 const { WINDHAWK_BETA_VERSION, assessWindhawk, windhawkLink } = require("./lib/windows-style-integration");
 const { betaVersion, createWindhawkBetaCli, createWindhawkColorSync } = require("./lib/windhawk-color-sync");
-const { WALLPAPERS, listThemes, loadTheme, resolveThemeName, themesDir, configureThemeStore } = require("./lib/themes");
+const { provisionSelected } = require("./lib/windhawk-mod-manager");
+const { RUNTIME, prepareVerifiedRuntime } = require("./lib/windhawk-runtime-on-demand");
+const { WALLPAPERS, listThemes, loadTheme, resolveThemeName, resolveDisplayedThemeName, themesDir, configureThemeStore } = require("./lib/themes");
 const { createStore: createThemeStudioStore } = require("./lib/theme-studio-store");
 const {
   applyAppWallpaper,
@@ -143,6 +145,7 @@ app.commandLine.appendSwitch("enable-transparent-visuals");
 /** @type {Map<number, BrowserWindow>} */
 const windows = new Map();
 let themeStudioWindow = null;
+let activeThemePreviewOwnerId = null;
 let themeStudioStore = null;
 let currentRoot;
 let settings;
@@ -158,6 +161,9 @@ let desktopRestoring = false;
 let desktopRecovery = null;
 let windhawkStyleSync = null;
 let lastWindhawkSyncError = "";
+let windhawkProvisionBusy = false;
+let windhawkRuntimeBusy = false;
+let windhawkApplyBusy = false;
 
 function getWindhawkStyleSync() {
   if (!windhawkStyleSync) {
@@ -173,7 +179,7 @@ async function syncWindhawkStyle(currentSettings = settings) {
   if (process.platform !== "win32" || !desktopOverlayReady || quitting || desktopRestoring) {
     return { enabled: false, contrastFallback: false };
   }
-  const activeTheme = loadTheme(resolveThemeName(currentSettings.theme || "tron"));
+  const activeTheme = loadTheme(resolveDisplayedThemeName(currentSettings));
   const result = await getWindhawkStyleSync().sync(activeTheme);
   lastWindhawkSyncError = "";
   return result;
@@ -690,7 +696,8 @@ function scheduleWallpaper() {
     desktopRecovery.update("desktop wallpaper", async () => {
       await applyAppWallpaper(
         app.getPath("userData"),
-        loadTheme(settings.theme || "tron"),
+        // Match the effective startup-preset theme used by the desktop and Windhawk.
+        loadTheme(resolveDisplayedThemeName(settings)),
         settings.wallpaper || "grid",
         settings.gridSize
       );
@@ -809,8 +816,19 @@ if (!gotLock) {
           error: recoveryStatus.error
         });
       }
+      let previewRecoveryBlocked = false;
+      try {
+        if (await windowsThemeRegistryStore.recoverPreview(backupFile)) {
+          appLog.warn("windows-theme.test-recovery", "Unterbrochenen Windows-Farbtest beim Start wiederhergestellt");
+        }
+      } catch (error) {
+        previewRecoveryBlocked = true;
+        appLog.error("windows-theme.test-recovery", "Windows-Farbtest konnte nicht wiederhergestellt werden", { error: error.message || String(error) });
+        // Keep the desktop usable, but do not overwrite a pending preview journal.
+        dialog.showErrorBox("BOCKIS Windows-Farbtest", `Die früheren Windows-Farben konnten nicht automatisch wiederhergestellt werden. Weitere Windows-Theme-Änderungen bleiben gesperrt, bis das Testjournal wiederhergestellt wurde.\n\n${error.message || String(error)}`);
+      }
       let recoveredTransaction = false;
-      if (recoveryStatus.pendingRecovery) {
+      if (recoveryStatus.pendingRecovery && !previewRecoveryBlocked) {
         try {
           await windowsThemeRegistryStore.recover(backupFile);
           recoveredTransaction = true;
@@ -839,6 +857,7 @@ if (!gotLock) {
         }
       }
       try {
+        if (previewRecoveryBlocked) throw new Error("Windows-Theme-Synchronisierung wegen offenem Testjournal ausgesetzt.");
         const startupTheme = loadTheme(resolveThemeName(settings.theme || "tron"));
         await syncWindowsThemeSettings(app.getPath("userData"), settings, startupTheme.colors);
       } catch (error) {
@@ -1055,12 +1074,28 @@ ipcMain.handle("theme-studio-windows-style-status", async (event) => {
   requireTrustedWindow(event);
   const installation = await findWindhawkInstallation();
   const version = await betaVersion(installation);
+  const available = version === WINDHAWK_BETA_VERSION;
+  let modChecks = [];
+  if (available) {
+    try {
+      const adapter = await createWindhawkBetaCli(installation);
+      const ids = ["windows-11-taskbar-styler", "windows-11-start-menu-styler", "windows-11-file-explorer-styler"];
+      modChecks = await Promise.all(ids.map(async (id) => {
+        try {
+          return await adapter.inspect(id);
+        } catch (error) {
+          return { id, ready: false, reason: error.message || String(error) };
+        }
+      }));
+    } catch (error) {
+      modChecks = [{ id: "windhawk-cli", ready: false, reason: error.message || String(error) }];
+    }
+  }
   return {
     ...assessWindhawk(process.platform, installation),
     beta: {
       ...getWindhawkStyleSync().status(),
-      version,
-      available: version === WINDHAWK_BETA_VERSION
+      version, available, modChecks
     }
   };
 });
@@ -1075,12 +1110,137 @@ ipcMain.handle("theme-studio-windows-style-set", async (event, payload) => {
     if (!desktopOverlayReady || quitting || desktopRestoring) {
       throw new Error("Der eDEX-Desktop ist noch nicht für die Windows-Farbsynchronisierung bereit.");
     }
-    const activeTheme = loadTheme(resolveThemeName(settings.theme || "tron"));
+    const activeTheme = loadTheme(resolveDisplayedThemeName(settings));
     const result = await sync.enable(activeTheme);
     return { ...result, ...sync.status() };
   }
   await sync.restore(true);
   return sync.status();
+});
+
+// Explicit and allowlisted provisioning via the installed official Windhawk 2.0 CLI.
+// This endpoint never installs Windhawk itself, updates mods or removes existing mods.
+ipcMain.handle("theme-studio-windhawk-provision", async (event, payload) => {
+  requireTrustedWindow(event);
+  if (process.platform !== "win32") throw new Error("Windhawk-Mods können nur unter Windows eingerichtet werden.");
+  if (!desktopOverlayReady || quitting || desktopRestoring) throw new Error("Der BOCKIS-Desktop ist noch nicht bereit.");
+  if (payload?.confirmed !== true) throw new Error("Die Mod-Installation benötigt eine ausdrückliche Bestätigung.");
+  // A single new mod can be provisioned while a *different*, already-owned
+  // Styler is active. Never change an owned mod or run during recovery.
+  const style = getWindhawkStyleSync().status();
+  const owned = Array.isArray(style.pendingMods) ? style.pendingMods : [];
+  if (!style.enabled && owned.length) throw new Error("Bitte zuerst die offene Windhawk-Wiederherstellung abschließen.");
+  if (!Array.isArray(payload.ids) || payload.ids.some((id) => owned.includes(id))) {
+    throw new Error("Bereits von BOCKIS verwaltete Mods werden nicht während der Synchronisierung verändert.");
+  }
+  if (windhawkProvisionBusy || windhawkApplyBusy) throw new Error("Eine andere Windhawk-Aktion läuft bereits.");
+  windhawkProvisionBusy = true;
+  try {
+    const installation = await findWindhawkInstallation();
+    const adapter = await createWindhawkBetaCli(installation);
+    const result = await provisionSelected({ ids: payload.ids, confirmed: true, adapter });
+    appLog.info("windhawk.provision", "Benutzerbestätigte Mod-Einrichtung abgeschlossen", { actions: result.actions, failures: result.failures });
+    return result;
+  } finally {
+    windhawkProvisionBusy = false;
+  }
+});
+
+// A guided, on-demand runtime installer: explicit opt-in, pinned hash and a
+// separate opt-in for upgrading an existing Windhawk installation. The OS setup
+// remains interactive (UAC/license prompts are never bypassed).
+ipcMain.handle("theme-studio-windhawk-runtime-install", async (event, payload) => {
+  requireTrustedWindow(event);
+  if (process.platform !== "win32") throw new Error("Windhawk ist nur unter Windows verfügbar.");
+  if (payload?.confirmed !== true) throw new Error("Bitte die Installation ausdrücklich bestätigen.");
+  if (windhawkRuntimeBusy) throw new Error("Ein Windhawk-Download läuft bereits.");
+  if (!desktopOverlayReady || quitting || desktopRestoring) throw new Error("Der BOCKIS-Desktop ist noch nicht bereit.");
+  const installation = await findWindhawkInstallation();
+  const current = installation ? await betaVersion(installation) || String(installation.version || "unbekannt") : "";
+  if (current === WINDHAWK_BETA_VERSION) return { alreadyInstalled: true, version: current };
+  if (current && payload?.allowUpgrade !== true) {
+    throw new Error("Vorhandenes Windhawk wird nur nach separater Upgrade-Bestätigung verändert.");
+  }
+  windhawkRuntimeBusy = true;
+  try {
+    const file = await prepareVerifiedRuntime({
+      directory: path.join(app.getPath("userData"), "verified-installers"),
+      confirmed: true,
+      allowUpgrade: payload.allowUpgrade === true,
+      existingVersion: current
+    });
+    const failure = await shell.openPath(file);
+    if (failure) throw new Error(`Windhawk-Setup konnte nicht geöffnet werden: ${failure}`);
+    appLog.info("windhawk.runtime", "Benutzerbestätigter, SHA-256-geprüfter Installer geöffnet", { version: RUNTIME.version });
+    return { launched: true, version: RUNTIME.version };
+  } finally { windhawkRuntimeBusy = false; }
+});
+
+// Apply one chosen Windows element; do not require unrelated Styler modules.
+// The per-mod style transaction already preserves third-party rules and backups.
+ipcMain.handle("theme-studio-windhawk-apply-selected", async (event, payload) => {
+  requireTrustedWindow(event);
+  if (process.platform !== "win32") throw new Error("Windows-Styling ist nur unter Windows verfügbar.");
+  if (payload?.confirmed !== true || !payload.preferences || typeof payload.preferences !== "object") {
+    throw new Error("Bitte die Windows-Styling-Änderungen ausdrücklich bestätigen.");
+  }
+  const allowed = ["windows-11-taskbar-styler", "windows-11-start-menu-styler", "windows-11-file-explorer-styler"];
+  if (!allowed.includes(payload.modId)) throw new Error("Unbekanntes Windows-Element.");
+  if (!desktopOverlayReady || quitting || desktopRestoring) throw new Error("Der BOCKIS-Desktop ist noch nicht bereit.");
+  if (windhawkProvisionBusy || windhawkApplyBusy) throw new Error("Eine andere Windhawk-Aktion läuft bereits.");
+  windhawkApplyBusy = true;
+  try {
+    const adapter = await createWindhawkBetaCli(await findWindhawkInstallation());
+    const state = await adapter.inspect(payload.modId);
+    if (!state.ready) throw new Error("Das benötigte Windhawk-Mod ist nicht eingerichtet. Bitte die Einrichtung abschließen.");
+    // Resolve the visible startup-preset theme, not a possibly stale global setting.
+    const currentTheme = loadTheme(resolveDisplayedThemeName(settings));
+    const style = getWindhawkStyleSync();
+    // Other cards may contain unsaved drafts. Persist only the element the user
+    // explicitly approved; never silently save or change the other two.
+    const saved = style.status().preferences;
+    const selected = payload.preferences[payload.modId];
+    if (!selected || typeof selected !== "object") throw new Error("Für das gewählte Windows-Element fehlen gültige Farbwerte.");
+    const preferences = { ...saved, [payload.modId]: selected };
+    return await style.configureSelected(preferences, currentTheme, [payload.modId]);
+  } finally { windhawkApplyBusy = false; }
+});
+
+// Only BOCKIS-owned color styles of three known Windhawk modules can be edited.
+// This is NOT an installation or enable-mod endpoint.
+ipcMain.handle("theme-studio-windhawk-open-mod", async (event, modId) => {
+  requireTrustedWindow(event);
+  const allowed = ["windows-11-taskbar-styler", "windows-11-start-menu-styler", "windows-11-file-explorer-styler"];
+  if (!allowed.includes(modId)) throw new Error("Unbekanntes Windhawk-Mod.");
+  const installation = await findWindhawkInstallation();
+  const version = await betaVersion(installation);
+  if (version === WINDHAWK_BETA_VERSION) {
+    // Registered by Windhawk 2.0 for non-portable installations.
+    // Portable installs might not register the protocol, so fall back safely.
+    try {
+      await shell.openExternal(`windhawk://mods/${modId}`);
+      return { native: true };
+    } catch (error) {
+      appLog.warn("windhawk.open-mod", "Windhawk-Protokoll nicht verfügbar; offizielle Mod-Seite wird geöffnet", { error: error.message || String(error) });
+    }
+  }
+  await shell.openExternal(windhawkLink(modId));
+  return { native: false };
+});
+
+ipcMain.handle("theme-studio-windhawk-simple-colors", async (event, payload) => {
+  requireTrustedWindow(event);
+  if (process.platform !== "win32") throw new Error("Windhawk-Bearbeitung ist nur auf Windows verfügbar.");
+  if (payload?.confirmed !== true || !payload.preferences || typeof payload.preferences !== "object") {
+    throw new Error("Windhawk-Änderungen erfordern eine ausdrückliche Bestätigung.");
+  }
+  if (!desktopOverlayReady || quitting || desktopRestoring) {
+    throw new Error("Der BOCKIS-Desktop ist aktuell nicht für Windhawk-Änderungen bereit.");
+  }
+  const style = getWindhawkStyleSync();
+  const activeTheme = loadTheme(resolveDisplayedThemeName(settings));
+  const result = await style.configure(payload.preferences, activeTheme);
+  return { ...result, ...style.status() };
 });
 
 ipcMain.handle("theme-studio-open-windows-style-link", async (event, linkId) => {
@@ -1202,8 +1362,6 @@ function windowsThemeTargets(entries, rgb, options = {}) {
   return Object.fromEntries(entries.map((entry) => {
     const data = entry.value === "accent"
       ? windowsAccentDword(rgb)
-      : entry.value === "colorizationAccent"
-        ? windowsColorizationDword(rgb)
       : entry.value === "accentPalette"
         ? windowsAccentPalette(rgb)
       : entry.value === "taskbarAlignment"
@@ -1335,18 +1493,21 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
       if (windowsThemeCapabilities(process.platform, os.release()).features[featureId].status === "requires-windows-11") {
         return { applied: false, error: "Diese Taskleisten-Anpassung erfordert Windows 11." };
       }
-      const applied = await applyWindowsThemeFeature(userData, featureId, rgb, currentSettings);
-      if (typeof cancelWindowsThemeTest === "function") cancelWindowsThemeTest(featureId);
-      else {
-        const existing = testTimers.get(featureId);
-        if (existing) clearTimeout(existing);
-        testTimers.delete(featureId);
-      }
+      // Restore the *immediately preceding* Windows values, not the historic
+      // long-lived Windows theme backup. Other pending tests are closed first.
+      for (const id of Object.keys(FEATURES)) cancelWindowsThemeTest(id);
+      const testBackup = path.join(userData, "windows-theme-backup.json");
+      const testEntries = windowsThemeEntries([featureId]);
+      const applied = await windowsThemeRegistryStore.preview(
+        testBackup, testEntries, windowsThemeTargets(testEntries, rgb, currentSettings)
+      );
+      spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
       const timer = typeof setTimeout === "function"
         ? setTimeout(async () => {
           testTimers.delete(featureId);
           try {
-            await restoreWindowsThemeFeature(userData, featureId);
+            await windowsThemeRegistryStore.recoverPreview(testBackup);
+            spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
           } catch (error) {
             if (typeof appLog !== "undefined") appLog.error("windows-theme.test-restore", error);
           }
@@ -1365,8 +1526,20 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
       };
     }
     if (action === "restore") {
-      if (typeof cancelWindowsThemeTest === "function") cancelWindowsThemeTest(featureId);
       if (!FEATURES[featureId]) return { applied: false, error: "Unbekannte Windows-Anpassung." };
+      const backupFile = path.join(userData, "windows-theme-backup.json");
+      // During a running 15-second test, Restore means "before this test",
+      // never "the original Windows backup from weeks ago".
+      if (windowsThemeRegistryStore.inspect(backupFile).previewPending) {
+        for (const id of Object.keys(FEATURES)) cancelWindowsThemeTest(id);
+        await windowsThemeRegistryStore.recoverPreview(backupFile);
+        spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
+        return {
+          applied: true, registryWritten: true, registryVerified: true,
+          previewRestored: true, visibleEffect: "unverified", features: currentFeatures
+        };
+      }
+      for (const id of Object.keys(FEATURES)) cancelWindowsThemeTest(id);
       const state = readWindowsThemeState(stateFile);
       const features = { ...currentFeatures, [featureId]: false };
       const applied = await restoreWindowsThemeFeature(userData, featureId, () => {
@@ -1460,6 +1633,7 @@ ipcMain.handle("save-settings", (event, patch) => {
   const globalPatch = { ...patch };
   delete globalPatch.displayLayout;
   delete globalPatch.displayLayoutPatch;
+  delete globalPatch.desktopCustomizationDirectory; // only set through native folder picker
   const refreshStartupPresetName = String(globalPatch.refreshStartupPreset || "").trim();
   delete globalPatch.refreshStartupPreset;
   if (Object.prototype.hasOwnProperty.call(globalPatch, "theme")) {
@@ -1663,9 +1837,13 @@ function showThemeStudio() {
   themeStudioWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   themeStudioWindow.webContents.on("will-navigate", (event) => event.preventDefault());
   themeStudioWindow.loadFile(path.join(__dirname, "src", "theme-studio.html"));
+  const studioSenderId = themeStudioWindow.webContents.id;
   themeStudioWindow.on("closed", () => {
     themeStudioWindow = null;
-    broadcast("theme-preview-reset", {});
+    if (activeThemePreviewOwnerId === studioSenderId) {
+      activeThemePreviewOwnerId = null;
+      broadcast("theme-preview-reset", {});
+    }
   });
 }
 
@@ -1677,7 +1855,12 @@ ipcMain.handle("theme-studio-open", (event) => {
 
 ipcMain.handle("theme-studio-list", (event) => {
   requireTrustedWindow(event);
-  return { themes: listThemes(), active: settings.theme };
+  const active = resolveDisplayedThemeName(settings);
+  const preset = Array.isArray(settings.presets)
+    ? settings.presets.find((item) => item && item.name === settings.startupPreset)
+    : null;
+  return { themes: listThemes(), active, configured: resolveThemeName(settings.theme || "tron"),
+    preset: preset?.settings?.theme ? preset.name : "" };
 });
 
 ipcMain.handle("theme-studio-load", (event, name) => {
@@ -1908,12 +2091,17 @@ ipcMain.handle("theme-studio-delete", (event, name) => {
 ipcMain.handle("theme-studio-preview", (event, theme) => {
   requireTrustedWindow(event);
   if (!themeStudioStore) throw new Error("Theme Studio ist noch nicht initialisiert");
-  broadcast("theme-preview", themeStudioStore.normalizeTheme(theme));
+  const normalized = themeStudioStore.normalizeTheme(theme);
+  activeThemePreviewOwnerId = event.sender.id;
+  broadcast("theme-preview", normalized);
   return true;
 });
 
 ipcMain.handle("theme-studio-preview-reset", (event) => {
   requireTrustedWindow(event);
+  // A stale modal must not cancel the preview owned by a different Studio window.
+  if (activeThemePreviewOwnerId !== null && activeThemePreviewOwnerId !== event.sender.id) return false;
+  activeThemePreviewOwnerId = null;
   broadcast("theme-preview-reset", {});
   return true;
 });
@@ -1922,7 +2110,20 @@ ipcMain.handle("theme-studio-activate", (event, name) => {
   requireTrustedWindow(event);
   const resolved = resolveThemeName(name);
   if (resolved !== name) throw new Error("Theme nicht gefunden");
-  settings = saveSettings(app.getPath("userData"), { theme: resolved });
+  // If a startup preset overrides the theme on launch, keep its selection in sync.
+  // Otherwise "Activate" would appear to work now but revert at the next restart.
+  const presetName = String(settings.startupPreset || "").trim();
+  const presets = Array.isArray(settings.presets) ? settings.presets : [];
+  const presetOverridesTheme = presets.some((preset) =>
+    preset?.name === presetName && typeof preset.settings?.theme === "string");
+  const patch = { theme: resolved };
+  if (presetName && presetOverridesTheme) {
+    patch.presets = presets.map((preset) => preset.name === presetName
+      ? { ...preset, settings: { ...preset.settings, theme: resolved } }
+      : preset);
+  }
+  settings = saveSettings(app.getPath("userData"), patch);
+  activeThemePreviewOwnerId = null;
   const warning = themeStudioStore?.recordActivityWarning("activate", resolved);
   const payload = {
     settings,
@@ -1949,6 +2150,141 @@ ipcMain.handle("get-app-version", (event) => {
 ipcMain.handle("check-for-updates", (event) => {
   requireTrustedWindow(event);
   return checkForUpdates("manual");
+});
+
+// Desktop file decorations are metadata: never alter the user's Windows Desktop files.
+function customDataDirectory() {
+  return settings?.desktopCustomizationDirectory || "";
+}
+function desktopCustomState() {
+  if (customDataDirectory() && !fs.existsSync(customDataDirectory())) throw new Error("Desktop-Speicherordner ist nicht verfügbar. Bitte den Speicherort wieder anschließen.");
+  const file = desktopCustomStore.filePath(app.getPath("userData"), customDataDirectory());
+  const data = desktopCustomStore.readFile(file);
+  // Migrating to a new eDEX profile? Restore portable favorites if no preferences exist.
+  if (data.favorites.length && !(settings.desktopFavorites || []).length) {
+    settings = saveSettings(app.getPath("userData"), { desktopFavorites: data.favorites.map(restoreDesktopFavorite).filter(Boolean) });
+  }
+  return { data, file, external: Boolean(customDataDirectory()) };
+}
+ipcMain.handle("desktop-custom-get", (event) => {
+  requireTrustedWindow(event);
+  return desktopCustomState();
+});
+ipcMain.handle("desktop-custom-save", (event, data) => {
+  requireTrustedWindow(event);
+  const result = desktopCustomStore.save(app.getPath("userData"), customDataDirectory(), {
+    ...data, favorites: (settings.desktopFavorites || []).map(portableDesktopFavorite)
+  });
+  return { ...result, external: Boolean(customDataDirectory()) };
+});
+ipcMain.handle("desktop-custom-change-dir", async (event) => {
+  requireTrustedWindow(event);
+  const win = getSenderWindow(event);
+  const oldDirectory = customDataDirectory();
+  const pick = await dialog.showOpenDialog(win, {
+    title: "Speicherordner für BOCKIS Desktop-Filter auswählen",
+    defaultPath: oldDirectory || app.getPath("documents"),
+    properties: ["openDirectory", "createDirectory"]
+  });
+  if (pick.canceled || !pick.filePaths[0]) return null;
+  const directory = path.resolve(pick.filePaths[0]);
+  let result = desktopCustomStore.changeDirectory(app.getPath("userData"), oldDirectory, directory);
+  if (!result.reused) {
+    result = { ...desktopCustomStore.save(app.getPath("userData"), directory, {
+      ...result.data, favorites: (settings.desktopFavorites || []).map(portableDesktopFavorite)
+    }), reused: false };
+  }
+  settings = saveSettings(app.getPath("userData"), {
+    desktopCustomizationDirectory: directory,
+    ...(result.data.favorites.length ? { desktopFavorites: result.data.favorites.map(restoreDesktopFavorite).filter(Boolean) } : {})
+  });
+  // Direct trusted change of the storage-path setting; not accepted from renderer patches.
+  return { ...result, external: true };
+});
+function portableDesktopFavorite(filePath) {
+  const root = String(resolveDesktop() || "").replace(/[\\/]+$/, "");
+  const raw = String(filePath || "");
+  if (root && raw.toLowerCase().startsWith(`${root.toLowerCase()}\\`)) {
+    return `desktop://${raw.slice(root.length + 1).replace(/\\/g, "/")}`;
+  }
+  if (root && raw.toLowerCase().startsWith(`${root.toLowerCase()}/`)) {
+    return `desktop://${raw.slice(root.length + 1).replace(/\\/g, "/")}`;
+  }
+  return raw;
+}
+function restoreDesktopFavorite(filePath) {
+  const raw = String(filePath || "");
+  if (!raw.startsWith("desktop://")) return raw;
+  const rel = raw.slice("desktop://".length);
+  const segments = rel.split("/");
+  if (!segments.length || segments.some((part) => !part || part === "." || part === ".." || part.includes(":") || part.includes("\\"))) return "";
+  return path.join(resolveDesktop(), ...segments);
+}
+
+ipcMain.handle("desktop-custom-export", async (event) => {
+  requireTrustedWindow(event);
+  const win = getSenderWindow(event);
+  const pick = await dialog.showSaveDialog(win, {
+    title: "BOCKIS Desktop-Gestaltung sichern",
+    defaultPath: path.join(app.getPath("documents"), "BOCKIS-Desktop-Backup.json"),
+    filters: [{ name: "BOCKIS Desktop Backup", extensions: ["json"] }]
+  });
+  if (pick.canceled || !pick.filePath) return null;
+  const data = desktopCustomState().data;
+  const payload = { ...data, favorites: Array.isArray(settings.desktopFavorites)
+    ? settings.desktopFavorites.map(portableDesktopFavorite) : [] };
+  // Save dialog grants the target. Backup includes portable inline icons and favorites.
+  const text = JSON.stringify(payload, null, 2);
+  if (Buffer.byteLength(text) > desktopCustomStore.MAX_FILE_BYTES) throw new Error("Backup überschreitet 12 MB");
+  fs.writeFileSync(pick.filePath, text, "utf8");
+  return { file: pick.filePath };
+});
+ipcMain.handle("desktop-custom-import", async (event, confirmed) => {
+  requireTrustedWindow(event);
+  if (confirmed !== true) throw new Error("Import erfordert Bestätigung");
+  const win = getSenderWindow(event);
+  const pick = await dialog.showOpenDialog(win, {
+    title: "BOCKIS Desktop-Gestaltung wiederherstellen",
+    properties: ["openFile"],
+    filters: [{ name: "BOCKIS Desktop Backup", extensions: ["json"] }]
+  });
+  if (pick.canceled || !pick.filePaths[0]) return null;
+  const file = pick.filePaths[0];
+  const raw = desktopCustomStore.readFile(file);
+  // Validate the complete file before overwriting anything. Only metadata is imported.
+  const input = JSON.parse(fs.readFileSync(file, "utf8"));
+  const favorites = Array.isArray(input.favorites)
+    ? [...new Set(input.favorites.filter((value) => typeof value === "string" && value.length <= 2048).slice(0, 5000)
+      .map(restoreDesktopFavorite).filter(Boolean))]
+    : null;
+  const result = desktopCustomStore.save(app.getPath("userData"), customDataDirectory(), raw);
+  if (favorites) settings = saveSettings(app.getPath("userData"), { desktopFavorites: favorites });
+  return { ...result, favorites: settings.desktopFavorites || [], external: Boolean(customDataDirectory()) };
+});
+ipcMain.handle("desktop-custom-save-favorites", (event, favorites) => {
+  requireTrustedWindow(event);
+  if (!Array.isArray(favorites)) throw new Error("Ungültige Favoriten");
+  const clean = [...new Set(favorites.filter((entry) => typeof entry === "string" && entry.trim() && entry.length <= 2048).slice(0, 5000))];
+  settings = saveSettings(app.getPath("userData"), { desktopFavorites: clean });
+  const current = desktopCustomState().data;
+  return desktopCustomStore.save(app.getPath("userData"), customDataDirectory(), { ...current, favorites: clean.map(portableDesktopFavorite) });
+});
+
+ipcMain.handle("desktop-custom-pick-icon", async (event) => {
+  requireTrustedWindow(event);
+  const win = getSenderWindow(event);
+  const pick = await dialog.showOpenDialog(win, {
+    title: "Eigenes Kachel-Icon auswählen",
+    properties: ["openFile"],
+    filters: [{ name: "Icon-Bilder", extensions: ["png", "jpg", "jpeg", "webp", "ico"] }]
+  });
+  if (pick.canceled || !pick.filePaths[0]) return null;
+  const file = pick.filePaths[0];
+  const type = ({ ".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".webp": "webp", ".ico": "x-icon" })[path.extname(file).toLowerCase()];
+  if (!type || fs.statSync(file).size > desktopCustomStore.ICON_BYTES) throw new Error("Nur PNG/JPEG/WebP/ICO bis 512 KB erlaubt");
+  const icon = `data:image/${type};base64,${fs.readFileSync(file).toString("base64")}`;
+  if (!desktopCustomStore.safeIcon(icon)) throw new Error("Icon-Datei konnte nicht übernommen werden");
+  return { icon, name: path.basename(file) };
 });
 
 ipcMain.handle("pick-folder", async (event) => {

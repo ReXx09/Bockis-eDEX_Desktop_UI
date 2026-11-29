@@ -186,6 +186,16 @@ const state = {
   ,weatherTimer: null
 };
 window.edexRendererState = state;
+window.edexDesktopCustomizations.onChange = () => {
+  if (document.getElementById("desk-filter-bar")) {
+    if ((state.desktopFilter || "").startsWith("c_") && !window.edexDesktopCustomizations.customFilterIds().includes(state.desktopFilter)) {
+      state.desktopFilter = "all";
+      persistLayout().catch((error) => console.warn("Desktop filter could not be saved:", error));
+    }
+    refreshDesktopFilters();
+    arrangeDesktop();
+  }
+};
 
 function defaultWidgets() {
   return JSON.parse(JSON.stringify(state.primary ? DEFAULT_WIDGETS_PRIMARY : DEFAULT_WIDGETS_SECONDARY));
@@ -603,6 +613,94 @@ const workspaceRect = (...args) => window.edexDesktopLayout.workspaceRect(...arg
 const panelZoneMode = (...args) => window.edexDesktopLayout.panelZoneMode(...args);
 const centralZoneRect = (...args) => window.edexDesktopLayout.centralZoneRect(...args);
 const panelZoneRect = (...args) => window.edexDesktopLayout.panelZoneRect(...args);
+// Snap-Grid is a scaling-zone feature. Edge panels use temporary focus instead.
+const isEdgeZonePanel = (id) => window.edexEdgePanelFocus.isEdge(state.layout, id);
+let edgeFocusSession = null;
+function updateEdgeSnapButton(el, focused = false) {
+  const button = el?.querySelector('[data-card-act="snap"]');
+  if (!button) return;
+  const labelKey = focused ? "edgeFocus.exit" : "edgeFocus.enter";
+  button.removeAttribute("data-i18n-title");
+  button.removeAttribute("data-i18n-aria-label");
+  const label = window.edexI18n?.t?.(labelKey) || (focused ? "Fokus beenden" : "In Skalierzone fokussieren");
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.textContent = focused ? "⤡" : "⤢";
+  button.setAttribute("aria-pressed", String(focused));
+}
+function exitEdgePanelFocus() {
+  const session = edgeFocusSession;
+  if (!session) return false;
+  edgeFocusSession = null;
+  window.removeEventListener("resize", session.onResize);
+  document.removeEventListener("keydown", session.onKeyDown, true);
+  session.shade.remove();
+  if (session.el.isConnected) {
+    for (const [name, value] of Object.entries(session.original)) {
+      if (value) session.el.style.setProperty(name, value);
+      else session.el.style.removeProperty(name);
+    }
+    session.el.classList.remove("edge-panel-focused");
+    updateEdgeSnapButton(session.el);
+  }
+  if (!session.wasHeld) document.body.classList.remove("is-ui-hold");
+  if (session.el.isConnected) session.el.querySelector('[data-card-act="snap"]')?.focus?.();
+  return true;
+}
+function enterEdgePanelFocus(id) {
+  if (!isEdgeZonePanel(id)) return false;
+  const el = document.getElementById(`card_${id}`);
+  const workspace = document.getElementById("workspace");
+  if (!el || !workspace) return false;
+  if (edgeFocusSession?.id === id) return exitEdgePanelFocus();
+  exitEdgePanelFocus();
+  const zone = state.settings.windowZoneEnabled === false ? workspaceRect() : centralZoneRect();
+  const rect = window.edexEdgePanelFocus.focusBounds(zone, {
+    width: el.offsetWidth, height: el.offsetHeight
+  }, gridSize());
+  if (!rect) {
+    toast(window.edexI18n?.t?.("edgeFocus.noRoom") || "Skalierzone ist für eine Fokusansicht zu klein.");
+    return false;
+  }
+  closeCardMenus();
+  const shade = document.createElement("div");
+  shade.id = "edge-panel-focus-shade";
+  shade.setAttribute("aria-label", window.edexI18n?.t?.("edgeFocus.exit") || "Fokus beenden");
+  shade.addEventListener("click", () => exitEdgePanelFocus());
+  workspace.appendChild(shade);
+  const names = ["left", "top", "width", "height", "z-index"];
+  const original = Object.fromEntries(names.map(name => [name, el.style.getPropertyValue(name)]));
+  const onResize = () => {
+    if (edgeFocusSession?.id !== id) return;
+    const next = window.edexEdgePanelFocus.focusBounds(
+      state.settings.windowZoneEnabled === false ? workspaceRect() : centralZoneRect(),
+      { width: Number(original.width.replace("px", "")), height: Number(original.height.replace("px", "")) }, gridSize()
+    );
+    if (!next) { exitEdgePanelFocus(); return; }
+    Object.entries({ left: next.x, top: next.y, width: next.width, height: next.height }).forEach(([key, value]) => {
+      el.style.setProperty(key, `${value}px`);
+    });
+  };
+  const onKeyDown = (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    exitEdgePanelFocus();
+  };
+  edgeFocusSession = { id, el, shade, original, onResize, onKeyDown,
+    wasHeld: document.body.classList.contains("is-ui-hold") };
+  document.body.classList.add("is-ui-hold");
+  window.edex?.setMouseIgnore?.(false);
+  el.classList.add("edge-panel-focused");
+  Object.entries({ left: rect.x, top: rect.y, width: rect.width, height: rect.height }).forEach(([key, value]) => {
+    el.style.setProperty(key, `${value}px`);
+  });
+  updateEdgeSnapButton(el, true);
+  document.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("resize", onResize);
+  el.querySelector('[data-card-act="snap"]')?.focus?.();
+  return true;
+}
 
 const constrainPanelPosition = (...args) => window.edexDesktopLayout.constrainPanelPosition(...args);
 const findPanelZonePosition = (...args) => window.edexDesktopLayout.findPanelZonePosition(...args);
@@ -1156,7 +1254,7 @@ function makeInteractive(el, opts) {
       "#mod_ddj, .ddj-jog, .ddj-knob, .ddj-tempo, .ddj-ch-fader, .ddj-h-fader, .ddj-xfader, .ddj-pad, .ddj-round, .ddj-chcue, " +
       "#mod_cassette, .cass-btn, .cass-reel"
     )) return;
-    if (isCardLocked(el)) return;
+    if (isCardLocked(el) || el.classList.contains("edge-panel-focused")) return;
     event.preventDefault();
     el.classList.add("dragging");
     showPanelZone(el);
@@ -1222,7 +1320,7 @@ function makeInteractive(el, opts) {
 
   if (resize && opts.resizable !== false) {
     resize.addEventListener("pointerdown", (event) => {
-      if (isCardLocked(el)) return;
+      if (isCardLocked(el) || el.classList.contains("edge-panel-focused")) return;
       event.preventDefault();
       event.stopPropagation();
       window.edex?.setMouseIgnore?.(false);
@@ -1842,8 +1940,9 @@ function panelHtml(id) {
     ? " clock-bare"
     : id === "dock" ? " dock-bare" : "";
   const forceLocked = locked || id === "dock";
+  const layout = extra.includes("bare") ? "standard" : (window.edexFrameLayouts?.resolve?.(window.__edexTheme || state.theme, id) || "standard");
   return `
-    <section class="hud-card${extra}${forceLocked ? " locked" : ""}" id="card_${id}" data-panel-id="${id}" style="${styleFromBox(state.layout[id])}">
+    <section data-frame-layout="${layout}" class="hud-card${extra}${forceLocked ? " locked" : ""}" id="card_${id}" data-panel-id="${id}" style="${styleFromBox(state.layout[id])}">
       <h3 class="card-title">
         <span class="card-title-text">${escapeHtml(panelDisplayTitle(id))}</span>
         ${cardToolsHtml({ allowMinimize: id !== "dock" })}
@@ -2251,6 +2350,10 @@ function fabBarHtml() {
 }
 
 function snapCardToQuarter(kind, ctx, slot) {
+  if (kind === "panel" && isEdgeZonePanel(ctx.widgetId)) {
+    toast(window.edexI18n?.t?.("edgeFocus.snapDisabled") || "Snap-Grid ist in der Randzone deaktiviert. Nutze die Fokusansicht.");
+    return;
+  }
   if (ctx.locked) {
     toast("Bitte zuerst entsperren");
     return;
@@ -2289,6 +2392,10 @@ function snapSlotForLayout(layout) {
 }
 
 function resizePanelPreset(kind, ctx, preset) {
+  if (kind === "panel" && isEdgeZonePanel(ctx.widgetId)) {
+    toast(window.edexI18n?.t?.("edgeFocus.snapDisabled") || "Snap-Grid ist in der Randzone deaktiviert. Nutze die Fokusansicht.");
+    return;
+  }
   if (ctx.locked) {
     toast("Bitte zuerst entsperren");
     return;
@@ -2437,7 +2544,13 @@ function menuItemsForCard(kind, ctx) {
       action: () => window.cpuRailPanel?.refresh?.()
     });
   }
-  if (kind === "panel" || kind === "desktop" || kind === "path") {
+  if (kind === "panel" && isEdgeZonePanel(ctx.widgetId)) {
+    items.push({ sep: true }, {
+      label: window.edexI18n?.t?.("edgeFocus.enter") || "In Skalierzone fokussieren",
+      action: () => enterEdgePanelFocus(ctx.widgetId)
+    });
+  }
+  if ((kind === "panel" && !isEdgeZonePanel(ctx.widgetId)) || kind === "desktop" || kind === "path") {
     items.push(
       { sep: true },
       { label: "1/2 links", layout: "half-left", action: () => snapCardToQuarter(kind, ctx, { x: 0, y: 0, w: 50, h: 100, label: "Halb links" }) },
@@ -2799,6 +2912,20 @@ function openPanelSetup(el) {
   const nameSetup = PANEL_META[id] && id !== "desktop"
     ? `<tr><td data-i18n="panelSetup.name">Panel-Name / Dock-Beschriftung</td><td><input id="panel-name" type="text" maxlength="48" spellcheck="false" placeholder="${escapeHtml(PANEL_META[id].title)}"></td></tr>`
     : "";
+  const hardwareOptionsApi = window.edexHardwareDashboardOptions;
+  const hardwareOptions = hardwareOptionsApi?.normalize(state.settings.hardwareDashboard);
+  const hardwareBody = id === "hwinfo" ? `
+    <tr><td colspan="2"><strong data-i18n="hardwareDashboard.setupHint">Bereiche des Hardware-Monitors anpassen</strong></td></tr>
+    ${hardwareOptionsApi.SECTIONS.map((section) => `<tr><td data-i18n="hardwareDashboard.${section}">${escapeHtml(section.toUpperCase())}</td><td>
+      <select data-hardware-section="${section}">
+        <option value="detailed" data-i18n="hardwareDashboard.detailed">Detailliert</option>
+        <option value="compact" data-i18n="hardwareDashboard.compact">Kompakt</option>
+        <option value="hidden" data-i18n="hardwareDashboard.hidden">Ausblenden</option>
+      </select></td></tr>`).join("")}
+    <tr><td data-i18n="hardwareDashboard.networkAdapter">Netzwerkverbindung</td><td><select id="panel-hardware-network">
+      <option value="auto" data-i18n="hardwareDashboard.autoNetwork">Automatisch (aktivste Verbindung)</option>
+      ${window.edexHardwareDashboard.availableNetworkAdapters().map(({id, name}) => `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`).join("")}
+    </select><small data-i18n="hardwareDashboard.networkHint">Es wird immer nur eine Netzwerkverbindung dargestellt.</small></td></tr>` : "";
   const body = id === "desktop"
     ? `<tr><td data-i18n="panelSetup.view">Ansicht</td><td><select id="panel-desktop-view"><option value="grid" data-i18n="panelSetup.grid">Raster</option><option value="list" data-i18n="panelSetup.list">Liste</option></select></td></tr>
       <tr><td data-i18n="panelSetup.filter">Filter</td><td><select id="panel-desktop-filter">
@@ -2815,6 +2942,7 @@ function openPanelSetup(el) {
       </select></td></tr>
       <tr><td data-i18n="panelSetup.grouping">Gruppierung</td><td><input id="panel-desktop-grouped" type="checkbox"> <span data-i18n="panelSetup.groupCategories">Kategorien gruppieren</span></td></tr>`
       + `<tr><td data-i18n="panelSetup.iconSize">Icongröße</td><td><input id="panel-desktop-icon-scale" type="number" min="0.6" max="2" step="0.1"></td></tr>`
+    : id === "hwinfo" ? hardwareBody
     : id === "clock"
     ? `
       <tr><td data-i18n="panelSetup.display">Darstellung</td><td><select id="panel-clock-mode"><option value="digital" data-i18n="panelSetup.digital">Digital</option><option value="analog" data-i18n="panelSetup.analog">Analog</option></select></td></tr>
@@ -2906,6 +3034,22 @@ function openPanelSetup(el) {
   if (clockDateFormatInput) clockDateFormatInput.value = clockDateFormat();
   if (clockLedInput) clockLedInput.value = clockLedColor();
   if (clockLedHexInput) clockLedHexInput.value = clockLedColor();
+  if (id === "hwinfo") {
+    for (const input of modal.querySelectorAll("[data-hardware-section]")) {
+      input.value = hardwareOptions.sections[input.dataset.hardwareSection];
+    }
+    const networkSelect = modal.querySelector("#panel-hardware-network");
+    if (networkSelect) {
+      const networkId = hardwareOptions.networkAdapter;
+      if (![...networkSelect.options].some((item) => item.value === networkId)) {
+        const unavailableOption = document.createElement("option");
+        unavailableOption.value = networkId;
+        unavailableOption.textContent = `${networkId} (${window.edexI18n?.t?.("hardwareDashboard.notDetected") || "nicht erkannt"})`;
+        networkSelect.appendChild(unavailableOption);
+      }
+      networkSelect.value = networkId;
+    }
+  }
   const ramMode = modal.querySelector("#panel-ram-mode");
   if (ramMode) ramMode.value = state.settings.ramGaugeMode || "used";
   const searchFont = modal.querySelector("#panel-search-font");
@@ -3091,6 +3235,16 @@ function openPanelSetup(el) {
         : panelBgSelect?.value === "__default__" ? "" : (panelBgSelect?.value || "");
       const backgroundChanged = id !== "desktop" && id !== "path" && selectedBg !== (state.layout[id]?.bg || "");
       if (backgroundChanged) state.layout[id] = { ...state.layout[id], bg: selectedBg };
+      if (id === "hwinfo") {
+        const sections = Object.fromEntries([...modal.querySelectorAll("[data-hardware-section]")]
+          .map((input) => [input.dataset.hardwareSection, input.value]));
+        const nextHardwareOptions = hardwareOptionsApi.normalize({
+          sections,
+          networkAdapter: modal.querySelector("#panel-hardware-network")?.value || "auto"
+        });
+        if (JSON.stringify(nextHardwareOptions) !== JSON.stringify(hardwareOptions))
+          patch.hardwareDashboard = nextHardwareOptions;
+      }
       if (id === "clock") {
         patch.clockDisplayMode = clockMode?.value === "analog" ? "analog" : "digital";
         patch.clockShowDate = Boolean(clockDate?.checked);
@@ -3183,6 +3337,7 @@ function openPanelSetup(el) {
       });
       if (!result?.settings) throw new Error(window.edexI18n?.t?.("panelSetup.saveFailed") || "Panel-Einstellungen konnten nicht gespeichert werden.");
       state.settings = result.settings;
+      if (id === "hwinfo") window.edexHardwareDashboard?.configure?.(state.settings.hardwareDashboard);
       if (completedTransferId) await window.edex.completeWidgetTransfer?.(completedTransferId);
       committed = true;
       modal.dispatchEvent(new Event("edex:panel-setup-saved"));
@@ -3237,6 +3392,7 @@ function bindCardTools(el, getItems) {
     btn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      exitEdgePanelFocus();
       const cardId = el.id || "";
       if (cardId === "card_desktop") {
         minimizeContainer("desktop", "desktop");
@@ -3252,6 +3408,11 @@ function bindCardTools(el, getItems) {
     btn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      const panelId = el.dataset.panelId;
+      if (panelId && isEdgeZonePanel(panelId)) {
+        enterEdgePanelFocus(panelId);
+        return;
+      }
       const snapItems = getItems().filter((item) => item.label && /^(1\/2|1\/3|1\/4) /.test(item.label));
       openSnapLayoutPicker(btn, snapItems, { el });
     });
@@ -3261,6 +3422,7 @@ function bindCardTools(el, getItems) {
     btn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      exitEdgePanelFocus();
       openPanelSetup(el);
     });
   });
@@ -3269,6 +3431,7 @@ function bindCardTools(el, getItems) {
     btn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      exitEdgePanelFocus();
       openCardMenu(btn, getItems());
     });
   });
@@ -3394,6 +3557,7 @@ function bindFileDrop(el, getDest, onDone) {
 }
 
 function closePanel(id) {
+  if (edgeFocusSession?.id === id) exitEdgePanelFocus();
   if (id === "cockpit") {
     if (state.cockpitRaf) cancelAnimationFrame(state.cockpitRaf);
     if (state.cockpitMatrixTimer) clearInterval(state.cockpitMatrixTimer);
@@ -4092,6 +4256,7 @@ function bindWeatherPanel() {
 }
 
 function buildLayout() {
+  exitEdgePanelFocus();
   if (state.clockTimer) {
     clearInterval(state.clockTimer);
     cancelAnimationFrame(state.clockTimer);
@@ -4109,7 +4274,7 @@ function buildLayout() {
   const panels = Object.keys(PANEL_META).map((id) => panelHtml(id)).join("");
   const deskLocked = Boolean(state.desktopLocked);
   const desktop = state.desktopEnabled === false || state.desktopStage?.minimized ? "" : `
-      <section class="desktop-card${deskLocked ? " locked" : ""}" id="card_desktop" style="${styleFromBox(state.desktopStage)}">
+      <section data-frame-layout="${window.edexFrameLayouts?.resolve?.(window.__edexTheme || state.theme, "desktop") || "standard"}" class="desktop-card${deskLocked ? " locked" : ""}" id="card_desktop" style="${styleFromBox(state.desktopStage)}">
         <h3 class="card-title">
           <span class="card-title-text">Systemdesktop</span>
           ${cardToolsHtml()}
@@ -4119,6 +4284,7 @@ function buildLayout() {
           <div class="desk-tab-bar" id="desk-tab-bar"></div>
           <div class="desk-filter-bar" id="desk-filter-bar">
             ${DESK_FILTERS.map((item) => `<button type="button" data-desk-filter="${item.id}">${item.label}</button>`).join("")}
+            <button type="button" class="bockis-filter-manage" data-desk-custom-manager>+ Kategorien / Gestaltung</button>
           </div>
           <div id="desktop-stage" class="view-${state.iconView}"></div>
         </div>
@@ -4177,6 +4343,7 @@ function buildLayout() {
       onClose: () => closePanel(id)
     }));
     applyCardBg(el, state.layout[id]?.bg);
+    if (isEdgeZonePanel(id)) updateEdgeSnapButton(el);
     el.style.setProperty("--panel-font-scale", `${Math.max(0.7, Math.min(1.8, Number(state.layout[id]?.fontScale) || 1))}`);
     makeInteractive(el, {
       widgetType: "panel",
@@ -4664,6 +4831,7 @@ function renderPathCards() {
     const el = document.createElement("section");
     const locked = Boolean(card.locked);
     el.className = `path-card${card.id === state.activePathId ? " active-path" : ""}${locked ? " locked" : ""}`;
+    el.dataset.frameLayout = window.edexFrameLayouts?.resolve?.(window.__edexTheme || state.theme, "path") || "standard";
     el.id = `path_${card.id}`;
     el.style.cssText = styleFromBox(card);
     el.style.setProperty("--panel-font-scale", `${Math.max(0.7, Math.min(1.8, Number(card.fontScale) || 1))}`);
@@ -6061,6 +6229,7 @@ function fillIconStage(stage, items, opts = {}) {
     const label = itemLabel(item);
     node.title = "";
     node.innerHTML = `<span class="desk-icon-face">${fileBrowserIcon(item)}${tagDotsHtml(item.tags)}</span><h3>${escapeHtml(label)}</h3><span class="meta">${escapeHtml(item.sizeLabel || "")}</span>`;
+    if (opts.desktopActions) window.edexDesktopCustomizations?.decorate(node, item);
     node.addEventListener("pointerenter", (event) => showFileBrowserTooltip(item, event));
     node.addEventListener("pointermove", (event) => showFileBrowserTooltip(item, event));
     node.addEventListener("pointerleave", hideFileBrowserTooltip);
@@ -6143,11 +6312,13 @@ async function toggleDesktopFavorite(item) {
   else favorites.add(path);
   state.desktopFavorites = [...favorites];
   try {
-    await window.edex.saveSettings({ desktopFavorites: state.desktopFavorites });
+    await window.edex.desktopCustomSaveFavorites(state.desktopFavorites);
     await persistLayout();
   } catch (error) {
-    toast(error?.message || "Favorit konnte nicht gespeichert werden");
-    return;
+    // Preserve the existing favorite even if a removable backup drive is offline.
+    try { await window.edex.saveSettings({ desktopFavorites: state.desktopFavorites }); }
+    catch (fallbackError) { toast(fallbackError?.message || "Favorit konnte nicht gespeichert werden"); return; }
+    toast(`Favorit gespeichert, aber Desktop-Backup fehlgeschlagen: ${error?.message || error}`);
   }
   arrangeDesktop();
 }
@@ -6157,6 +6328,7 @@ state.toggleDesktopFavorite = toggleDesktopFavorite;
 
 function deskFilterBuckets() {
   return [
+    ...(window.edexDesktopCustomizations?.categories() || []).map((category) => ({ id: category.id, label: `${category.icon || ""} ${category.name}`.trim() })),
     { id: "folders", label: "文件夾" },
     { id: "icons", label: "圖標" },
     ...FILE_FORMAT_FILTERS
@@ -6164,6 +6336,8 @@ function deskFilterBuckets() {
 }
 
 function matchesDeskFilter(item, filter) {
+  if (window.edexDesktopCustomizations?.customFilterIds().includes(filter))
+    return window.edexDesktopCustomizations.matches(item, filter);
   if (filter === "favorites") return isDesktopFavorite(item);
   const bucket = itemKindBucket(item);
   if (!filter || filter === "all") return true;
@@ -6253,18 +6427,36 @@ const closeDesktopFolderTab = (...args) => window.edexFolderPanel.closeDesktopFo
 const refreshActiveDesktopView = (...args) => window.edexFolderPanel.refreshActiveDesktopView(...args);
 const loadFolderTabListing = (...args) => window.edexFolderPanel.loadFolderTabListing(...args);
 
-function bindDeskFilters(desk) {
-  desk.querySelectorAll("[data-desk-filter]").forEach((btn) => {
-    btn.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      state.desktopFilter = btn.dataset.deskFilter || "all";
-      state.desktopTabId = "classify";
-      persistLayout();
-      arrangeDesktop();
-    });
-  });
+function refreshDesktopFilters() {
+  const bar = document.getElementById("desk-filter-bar");
+  if (!bar) return;
+  const categories = window.edexDesktopCustomizations?.categories() || [];
+  bar.innerHTML = [
+    ...DESK_FILTERS.map((entry) => `<button type="button" data-desk-filter="${escapeHtml(entry.id)}">${escapeHtml(window.edexI18n?.translateDynamic?.(entry.label) || entry.label)}</button>`),
+    ...categories.map((entry) => `<button type="button" data-desk-filter="${escapeHtml(entry.id)}" style="--bockis-filter-color:${escapeHtml(entry.color || "#41d9ff")}" title="${escapeHtml(entry.name)}">${escapeHtml(entry.icon || "")} ${escapeHtml(entry.name)}</button>`),
+    `<button type="button" class="bockis-filter-manage" data-desk-custom-manager>${escapeHtml(window.edexI18n?.t?.("desktopCustom.manageButton") || "+ Kategorien / Gestaltung")}</button>`
+  ].join("");
   syncDeskFilters();
+}
+function bindDeskFilters(desk) {
+  const bar = desk.querySelector("#desk-filter-bar");
+  if (!bar || bar.dataset.bockisBound === "1") return;
+  bar.dataset.bockisBound = "1";
+  bar.addEventListener("click", (event) => {
+    if (event.target.closest("[data-desk-custom-manager]")) {
+      event.preventDefault(); event.stopPropagation();
+      window.edexDesktopCustomizations?.manager();
+      return;
+    }
+    const button = event.target.closest("[data-desk-filter]");
+    if (!button) return;
+    event.preventDefault(); event.stopPropagation();
+    state.desktopFilter = button.dataset.deskFilter || "all";
+    state.desktopTabId = "classify";
+    persistLayout();
+    arrangeDesktop();
+  });
+  refreshDesktopFilters();
 }
 
 const syncDeskFilters = (...args) => window.edexDesktopLayout.syncDeskFilters(...args);
@@ -6377,7 +6569,9 @@ function closeSettings(draftConfirmed = false) {
   const modal = document.getElementById("settingsEditor")?.closest(".modal_popup");
   if (modal && !draftConfirmed && !confirmStudioDraftClose(modal)) return false;
   if (modal?.querySelector(".theme-studio-in-settings")) {
-    window.edex?.themeStudioResetPreview?.().catch?.(() => {});
+    const studio = modal.querySelector(".theme-studio-in-settings");
+    studio?.__bockisStopDesktopPreview?.().catch?.((error) =>
+      console.error("Theme Studio preview cleanup failed:", error));
   }
   clearSnapGuides();
   modal?.remove();
@@ -6880,8 +7074,9 @@ function openSettings(focusPanel = "") {
           { id: "theme-library", label: "Theme-Bibliothek", panel: "studio", section: "edex", anchor: "theme-library" },
           { id: "studio-colors", label: "eDEX-Farben", panel: "studio", section: "edex", anchor: "edex-colors" },
           { id: "studio-panels", label: "Fenster & Panels", panel: "studio", section: "edex", anchor: "panel-design" },
-          { id: "studio-preview", label: "Live-Vorschau", panel: "studio", section: "edex", anchor: "live-preview" },
+          { id: "studio-preview", label: "eDEX-Vorschau", panel: "studio", section: "edex", anchor: "live-preview" },
           { id: "windows-manager", label: "Windows-Farbmanager", panel: "studio", section: "windows", anchor: "windows-manager" },
+          { id: "windows-preview", label: "Windows-11-Vorschau", panel: "studio", section: "windows", anchor: "windows-preview" },
           { id: "windhawk", label: "Windows Style Integration", panel: "studio", section: "windows", anchor: "windhawk" }
         ]
       },
@@ -6940,7 +7135,7 @@ function openSettings(focusPanel = "") {
         button.type = "button";
         button.className = "settings-submenu";
         button.dataset.submenu = child.id;
-        button.dataset.i18n = ({"language":"settings.nav.language","presets":"settings.nav.presets","startup":"settings.nav.startup","tours":"settings.nav.tours","layout":"settings.nav.layout","background":"settings.nav.background","panels":"settings.nav.panels","extensions":"settings.nav.extensions","theme-library":"settings.nav.library","studio-colors":"settings.nav.colors","studio-panels":"settings.nav.design","studio-preview":"settings.nav.preview","windows-manager":"settings.nav.windows","windhawk":"settings.nav.windhawk","windows-sync":"settings.nav.sync","profiles":"settings.nav.profiles"})[child.id];
+        button.dataset.i18n = ({"language":"settings.nav.language","presets":"settings.nav.presets","startup":"settings.nav.startup","tours":"settings.nav.tours","layout":"settings.nav.layout","background":"settings.nav.background","panels":"settings.nav.panels","extensions":"settings.nav.extensions","theme-library":"settings.nav.library","studio-colors":"settings.nav.colors","studio-panels":"settings.nav.design","studio-preview":"settings.nav.preview","windows-manager":"settings.nav.windows","windows-preview":"settings.nav.windowsPreview","windhawk":"settings.nav.windhawk","windows-sync":"settings.nav.sync","profiles":"settings.nav.profiles"})[child.id];
         button.textContent = window.edexI18n?.t?.(button.dataset.i18n) || child.label;
         button.setAttribute("aria-current", "false");
         children.append(button);
@@ -7113,7 +7308,12 @@ function openSettings(focusPanel = "") {
     search.addEventListener("input", filterSettingsNavigation);
 
     activateSettingsSubmenu("language");
-    window.BockisThemeStudio?.mount(studioHost, { embedded: true, externalNavigation: true });
+    window.BockisThemeStudio?.mount(studioHost, {
+      embedded: true,
+      externalNavigation: true,
+      runtimeThemeName: state.themeName,
+      runtimeTheme: state.theme
+    });
     // A shared studio draft survives submenu changes. Mark its menu group when dirty.
     studioHost.addEventListener("bockis-theme-dirty", (event) => {
       const category = navigation.querySelector('[data-category="studio"] .settings-category');
@@ -7753,6 +7953,7 @@ window.addEventListener("keydown", (event) => {
   }
   MACOS_TAGS = fileTags;
   state.settings = state.bootstrap.settings || {};
+  window.edexHardwareDashboard?.configure?.(state.settings.hardwareDashboard);
   try {
     state.windowsColors = await window.edex.getWindowsColors?.();
   } catch {
@@ -7763,6 +7964,7 @@ window.addEventListener("keydown", (event) => {
   state.displayId = state.bootstrap.displayId ?? window.edex.displayId;
   state.displayIndex = state.bootstrap.displayIndex ?? window.edex.displayIndex ?? 0;
   state.primary = Boolean(state.bootstrap.primary ?? window.edex.isPrimary);
+  if (state.primary) await window.edexDesktopCustomizations.init();
   window.edex.onShutdownRequested?.(() => shutdown());
   state.bounds = state.bootstrap.bounds || {
     x: 0,
@@ -7978,6 +8180,7 @@ window.addEventListener("keydown", (event) => {
   setText("info_host", state.bootstrap.hostname);
   updateDisplayChip();
   renderPathCards();
+  if (state.primary && window.edexDesktopCustomizations.loadError) toast(window.edexDesktopCustomizations.loadError);
 
   window.edex.onDisplaysChanged((payload) => {
     if (Array.isArray(payload)) {
@@ -8029,6 +8232,8 @@ window.addEventListener("keydown", (event) => {
     const previousThemeName = state.themeName;
     const previousLocale = state.settings.locale || "de";
     state.settings = payload.settings || state.settings;
+    if (JSON.stringify(previousSettings.hardwareDashboard) !== JSON.stringify(state.settings.hardwareDashboard))
+      window.edexHardwareDashboard?.configure?.(state.settings.hardwareDashboard);
     window.edexI18n?.setLocale?.(state.settings.locale || "de");
     state.themeName = payload.themeName || state.themeName;
     if (payload.themeSelectionCommitted || state.themeName !== previousThemeName) {

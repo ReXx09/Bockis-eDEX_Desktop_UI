@@ -5,6 +5,11 @@
 .bockis-studio .studio-windows-import{border:1px solid #234551;border-radius:5px;padding:8px 12px;color:#a6c4cc}.bockis-studio .studio-windows-import[hidden]{display:none}.bockis-studio .studio-windows-import p{margin:5px 0;overflow-wrap:anywhere}
 .bockis-studio .studio-windhawk-status{padding:10px;border:1px solid #234551;border-radius:5px;color:#b9e9f2}.bockis-studio .studio-windhawk-mods{display:grid;gap:8px}.bockis-studio .studio-windhawk-mod{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid #234551;border-radius:5px}.bockis-studio .studio-windhawk-mod strong,.bockis-studio .studio-windhawk-mod small{display:block}.bockis-studio .studio-windhawk-mod small{margin-top:5px;color:#8daeb7;line-height:1.4}
 
+/* Clearly disclose the selected draft versus the effective active desktop theme. */
+.bockis-studio .studio-preview-source {margin:8px 0;padding:9px 11px;border:1px solid #315464;background:#0a1b27;color:#b2deec;font:12px/1.5 'Share Tech Mono',monospace;overflow-wrap:anywhere}
+.bockis-studio .studio-preview-source[data-mismatch="true"] {border-color:#bd9547;color:#f3d398}
+ .bockis-studio .studio-use-desktop[hidden]{display:none}
+.bockis-studio .studio-use-desktop{margin:0 0 9px;border-color:#c69b4a;color:#ffda97}
 /* Independent Studio pages: no duplicate inputs or remounting. */
 .bockis-studio .studio-subpage[hidden] { display: none !important; }
 .bockis-studio .studio-subpage { min-width:0; }
@@ -45,3 +50,148 @@
 .bockis-studio .studio-tour-card p{color:#d6f3ff}
 .bockis-studio .studio-tour-actions>span{display:flex;gap:8px}
 .bockis-studio .studio-tour button{min-height:40px}
+
+/* BOCKIS Windows Style Preview 2.1 — isolated, pure CSS Windows-11 illustration.
+   No styles escape the dedicated preview board or modify the real desktop. */
+.bockis-studio .win-preview-intro {border:1px solid #23617b;background:#0b2431;padding:12px 15px;margin-bottom:14px;color:#b9dbe8}
+.bockis-studio .win-preview-intro p{margin:7px 0 0;line-height:1.55;font-size:12px}
+.bockis-studio .win-preview-simulation {display:inline-block;font:700 11px/1.4 'Share Tech Mono',Consolas,monospace;color:#61dfff;letter-spacing:.4px}
+.bockis-studio .win-preview-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.bockis-studio .win-preview-controls label{min-width:0;background:#0c1c28;border:1px solid #284657;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;color:#c6e8ed;font-size:12px;line-height:1.3}
+.bockis-studio .win-preview-controls label:has(select){flex-direction:column;align-items:stretch}
+.bockis-studio .win-preview-controls input[type="checkbox"]{flex:none;min-height:0;accent-color:#33c9ed;width:17px;height:17px}
+.bockis-studio .win-preview-accent-fields{display:flex;gap:8px;align-items:center;min-width:0}
+.bockis-studio .win-preview-accent-fields input[type="color"]{width:38px;min-width:38px;height:30px;padding:1px}
+.bockis-studio .win-preview-accent-fields input[type="text"]{width:82px;max-width:100%;min-width:0;font:12px Consolas,monospace}
+.bockis-studio .win-preview-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.bockis-studio .win-preview-compare-status{color:#8ddeec;min-height:20px;font-size:12px;margin:5px 0}
+.bockis-studio .win-preview-restriction{color:#ffce79;min-height:16px;font-size:12px}
+.bockis-studio .win-preview-board{--win-accent:#0078d4;--win-frame:#707d8d;--win-taskbar:#222c37;--win-start:#263342;--win-panel:#202734;--win-panel-alt:#293341;--win-fg:#f4f6fa;--win-muted:#aab9c9;--win-top:#172331;--win-outline:#566273;--win-blur:rgba(33,43,57,.92);background:linear-gradient(120deg,#173a61,#17335b 55%,#17436d);border:1px solid #5a849b;border-radius:9px;position:relative;padding:16px 16px 0;color:var(--win-fg);font-family:'Segoe UI Variable','Segoe UI',Arial,sans-serif;overflow:hidden;font-size:12px}
+.bockis-studio .win-preview-board[data-apps-dark="false"]{--win-panel:#fafbff;--win-panel-alt:#eaf0f6;--win-fg:#142031;--win-muted:#526477;--win-top:#f0f2f7;--win-outline:#bdc7d2;--win-blur:rgba(248,250,255,.94)}
+.bockis-studio .win-preview-board[data-system-dark="false"]{--win-taskbar:#eff3f8;--win-start:#f4f7fc}
+.bockis-studio .win-preview-board[data-title-accent="true"]{--win-frame:var(--win-accent)}
+.bockis-studio .win-preview-board[data-taskbar-accent="true"]{--win-taskbar:var(--win-accent);--win-start:var(--win-accent)}
+.bockis-studio .win-preview-desktop-area{min-height:340px;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start;gap:12px;position:relative;padding-bottom:118px}
+.bockis-studio .win-preview-window{border:2px solid var(--win-frame);background:var(--win-panel);color:var(--win-fg);box-shadow:0 12px 36px #0006;border-radius:8px;min-height:192px;overflow:hidden;position:relative}
+.bockis-studio .win-preview-title{display:flex;align-items:center;gap:9px;padding:9px 12px;background:var(--win-top);font-weight:600;font-size:12px;min-height:33px}
+.bockis-studio .win-preview-win-icon{font-size:17px;color:var(--win-accent)}
+.bockis-studio .win-preview-window-controls{margin-left:auto;opacity:.8;font-size:13px;white-space:nowrap}
+.bockis-studio .win-preview-command{display:flex;gap:15px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--win-outline);color:var(--win-muted);font-size:11px}
+.bockis-studio .win-preview-address{border:1px solid var(--win-outline);border-radius:4px;flex:1;padding:5px 8px;color:var(--win-fg);background:var(--win-panel-alt)}
+.bockis-studio .win-preview-explorer-body,.bockis-studio .win-preview-settings-body{display:grid;grid-template-columns:35% 1fr;min-height:145px}
+.bockis-studio .win-preview-sidebar,.bockis-studio .win-preview-settings-nav{display:flex;flex-direction:column;gap:3px;padding:10px 6px;border-right:1px solid var(--win-outline);background:var(--win-panel-alt);font-size:10px}
+.bockis-studio .win-preview-sidebar span,.bockis-studio .win-preview-settings-nav span{padding:6px 8px;border-radius:4px}
+.bockis-studio .win-preview-sidebar span:first-child,.bockis-studio .win-preview-selected{background:color-mix(in srgb,var(--win-accent) 25%,transparent);border-left:3px solid var(--win-accent)}
+.bockis-studio .win-preview-files{padding:12px 10px;display:flex;flex-direction:column;gap:7px}
+.bockis-studio .win-preview-files strong{font-weight:600;font-size:11px;margin-bottom:5px}
+.bockis-studio .win-preview-files div{display:flex;align-items:center;gap:10px;font-size:11px}
+.bockis-studio .win-preview-files div span:first-child{font-size:17px}
+.bockis-studio .win-preview-settings-body{min-height:200px}
+.bockis-studio .win-preview-settings-page{padding:13px 10px;min-width:0}
+.bockis-studio .win-preview-settings-page strong{display:block;font-size:17px;margin-bottom:12px}
+.bockis-studio .win-preview-settings-chip{background:var(--win-panel-alt);border:1px solid var(--win-outline);display:flex;justify-content:space-between;align-items:center;padding:8px;margin-bottom:8px;border-radius:5px;gap:4px;font-size:10px}
+.bockis-studio .win-preview-settings-chip i{width:20px;height:20px;border-radius:4px;background:var(--win-accent);flex:none}
+.bockis-studio .win-preview-start{position:absolute;left:28%;bottom:12px;width:min(300px,62%);background:var(--win-start);color:var(--win-fg);border:1px solid var(--win-outline);border-radius:8px;box-shadow:0 5px 25px #0007;overflow:hidden;font-size:12px}
+.bockis-studio .win-preview-board[data-system-dark="false"] .win-preview-start,.bockis-studio .win-preview-board[data-system-dark="false"] .win-preview-taskbar{color:#1d2a39}
+.bockis-studio .win-preview-board[data-taskbar-accent="true"] .win-preview-start,.bockis-studio .win-preview-board[data-taskbar-accent="true"] .win-preview-taskbar{color:#fff}
+.bockis-studio .win-preview-start header,.bockis-studio .win-preview-start footer{display:flex;justify-content:space-between;padding:10px 15px;font-weight:600}
+.bockis-studio .win-preview-start footer{background:#ffffff13}
+.bockis-studio .win-preview-start-items{display:flex;justify-content:space-around;align-items:center;padding:7px 10px 12px;font-size:19px;color:var(--win-accent)}
+.bockis-studio .win-preview-board[data-transparent="true"] .win-preview-start,.bockis-studio .win-preview-board[data-transparent="true"] .win-preview-taskbar{backdrop-filter:blur(12px);opacity:.96}
+.bockis-studio .win-preview-taskbar{height:45px;margin:0 -16px;background:var(--win-taskbar);display:flex;align-items:center;justify-content:center;position:relative;gap:10px;color:#f1f3fa;border-top:1px solid #ffffff24}
+.bockis-studio .win-preview-taskbar-icons{display:flex;align-items:center;gap:16px;font-size:19px;min-width:0}
+.bockis-studio .win-preview-board[data-alignment="left"] .win-preview-taskbar-icons{margin-right:auto;margin-left:42px}
+.bockis-studio .win-preview-taskbar-widgets{position:absolute;left:15px;font-size:13px}
+.bockis-studio .win-preview-clock{position:absolute;right:10px;font-size:10px}
+.bockis-studio .win-preview-start-logo{color:var(--win-accent)}
+.bockis-studio .win-preview-board[data-taskbar-size="small"] .win-preview-taskbar{height:38px}
+.bockis-studio .win-preview-board[data-taskbar-size="large"] .win-preview-taskbar{height:53px}
+.bockis-studio .win-preview-board[data-apps-dark="false"] .win-preview-start-items{filter:none}
+@media (max-width:850px){.bockis-studio .win-preview-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.bockis-studio .win-preview-desktop-area{grid-template-columns:1fr;padding-bottom:130px}.bockis-studio .win-preview-start{left:15%;bottom:10px}}
+@media (max-width:560px){.bockis-studio .win-preview-controls{grid-template-columns:1fr}.bockis-studio .win-preview-board{padding:9px 9px 0}.bockis-studio .win-preview-taskbar{margin:0 -9px}.bockis-studio .win-preview-start{width:75%;left:12%}.bockis-studio .win-preview-taskbar-icons{gap:9px}.bockis-studio .win-preview-clock{font-size:9px}}
+
+.bockis-studio .studio-manager-accent{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border:1px solid #23586e;padding:12px 14px;margin:9px 0 14px;background:#0d2330}
+.bockis-studio .studio-manager-accent label{display:flex;align-items:center;gap:13px;color:#bbdfed}
+.bockis-studio .studio-manager-accent input[type="color"]{width:44px;height:34px;padding:2px}
+.bockis-studio .studio-manager-accent p{flex:1 1 220px;margin:0}
+
+/* Windhawk simple editor: changes only eDEX-owned rules, never user mod code. */
+.bockis-studio .studio-windhawk-simple{display:grid;gap:10px;margin-top:12px}
+.bockis-studio .studio-windhawk-simple-card{min-width:0;border:1px solid #285767;background:#071a25;border-radius:5px;padding:13px;display:grid;gap:12px}
+.bockis-studio .studio-windhawk-simple-card legend{color:#74daee;font-weight:700;padding:0 7px}
+.bockis-studio .studio-windhawk-simple-card>label{display:flex;flex-direction:column;gap:5px;max-width:260px;color:#b2d3dc}
+.bockis-studio .studio-windhawk-simple-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.bockis-studio .studio-windhawk-simple-fields label{display:flex;flex-direction:column;align-items:flex-start;gap:6px;color:#aacdd6}
+.bockis-studio .studio-windhawk-simple-fields input[type="color"]{width:100%;max-width:100px;min-height:36px;padding:3px;cursor:pointer}
+@media(max-width:550px){.bockis-studio .studio-windhawk-simple-fields{grid-template-columns:1fr 1fr}}
+
+/* BOCKIS Windhawk Integration Manager 2.0 – opt-in mod provisioning */
+.bockis-studio .studio-windhawk-manager{border:1px solid #27566b;padding:13px;margin:14px 0;background:#071822;border-radius:6px}
+.bockis-studio .studio-windhawk-manager h4{margin-top:2px;color:#91edff}
+.bockis-studio .studio-windhawk-manager-list{display:grid;gap:8px;margin:12px 0}
+.bockis-studio .studio-windhawk-manager-item{display:flex;gap:11px;align-items:center;padding:10px 12px;border:1px solid #24516b;background:#081521;cursor:pointer;min-width:0}
+.bockis-studio .studio-windhawk-manager-item input{flex:none;accent-color:#1dc7f8;width:17px;height:17px}
+.bockis-studio .studio-windhawk-manager-item span{min-width:0;display:grid;gap:3px}
+.bockis-studio .studio-windhawk-manager-item strong{font-size:13px;color:#b8eaff}
+.bockis-studio .studio-windhawk-manager-item small{font-size:12px;color:#a2bfc8;line-height:1.4}
+.bockis-studio .studio-windhawk-manager-item:has(input:disabled){opacity:.7;cursor:default}
+
+/* BOCKIS Windows Style Manager 3.0 - design-first, install-at-apply wizard. */
+.bockis-studio .studio-style3{border:1px solid #23617e;background:linear-gradient(155deg,#061925,#091d29);padding:17px;margin:12px 0 20px;border-radius:7px;display:grid;gap:12px}
+.bockis-studio .studio-style3-tabs{display:flex;gap:7px;flex-wrap:wrap}
+.bockis-studio .studio-style3-tabs button{flex:1 1 145px;border:1px solid #286381;background:#081928;color:#bfdde9;min-height:40px;border-radius:5px;cursor:pointer;padding:8px}
+.bockis-studio .studio-style3-tabs button[aria-selected="true"]{border-color:#50dfff;background:#10384b;color:#fff;box-shadow:inset 0 0 0 1px #39c6e5}
+.bockis-studio .studio-style3-demo{--style3-bg:#0b1725;--style3-fg:#e0f6ff;--style3-accent:#41d9ff;background:#070f19;border:1px solid #2b5469;padding:10px;border-radius:6px;min-width:0}
+.bockis-studio .style3-demo-title{font-size:12px;color:#90b8cb;margin-bottom:9px;letter-spacing:.035em}
+.bockis-studio .style3-demo-desktop{height:148px;position:relative;overflow:hidden;background:linear-gradient(135deg,#112e3d,#040e18 70%);border-radius:4px;border:1px solid #1b4057}
+.bockis-studio .style3-demo-file,.bockis-studio .style3-demo-start{position:absolute;left:14px;top:13px;width:65%;height:96px;background:var(--style3-bg);border:1px solid var(--style3-accent);color:var(--style3-fg);padding:9px 11px;border-radius:5px;box-shadow:0 8px 20px #0005;display:none;box-sizing:border-box}
+.bockis-studio .style3-demo-file-body{border-top:1px solid var(--style3-accent);margin-top:12px;padding-top:11px;opacity:.8}
+.bockis-studio .style3-demo-start{left:22%;width:56%;height:105px}
+.bockis-studio .style3-demo-start div{font-size:22px;margin-top:12px;color:var(--style3-accent)}
+.bockis-studio .style3-demo-taskbar{position:absolute;bottom:0;left:0;right:0;background:var(--style3-bg);border-top:2px solid var(--style3-accent);color:var(--style3-fg);height:42px;text-align:center;display:flex;align-items:center;justify-content:center;font-size:20px;letter-spacing:10px}
+.bockis-studio .studio-style3-demo[data-style-area="windows-11-file-explorer-styler"] .style3-demo-file{display:block}
+.bockis-studio .studio-style3-demo[data-style-area="windows-11-start-menu-styler"] .style3-demo-start{display:block}
+.bockis-studio .studio-style3-demo[data-style-area="windows-11-start-menu-styler"] .style3-demo-taskbar,.bockis-studio .studio-style3-demo[data-style-area="windows-11-file-explorer-styler"] .style3-demo-taskbar{opacity:.45}
+.bockis-studio .studio-style3 .studio-windhawk-simple{margin:0}
+.bockis-studio .studio-style3 .studio-windhawk-simple-card{background:#081b2a}
+.bockis-studio .studio-windhawk-simple-card[hidden],.bockis-studio .studio-style3-gate[hidden]{display:none!important}
+.bockis-studio .studio-windhawk-simple-fields label small{font-family:monospace;color:#94bfcf;font-size:11px}
+.bockis-studio .studio-style3-draft{font-size:12px;color:#8ebac9;margin:0}
+.bockis-studio .studio-style3-advanced{border:1px solid #244b62;padding:12px;border-radius:5px;margin:14px 0;background:#071924}
+.bockis-studio .studio-style3-advanced summary{font-weight:600;color:#7ed6f0;cursor:pointer;padding:5px}
+.bockis-studio .studio-style3-gate{position:fixed;inset:0;z-index:2500;background:#010910d9;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;box-sizing:border-box}
+.bockis-studio .studio-style3-gate-card{background:#091d2b;border:1px solid #39d1ff;color:#d5ebf5;box-shadow:0 18px 60px #000b;border-radius:8px;width:min(570px,100%);max-height:90vh;overflow-y:auto;padding:24px;box-sizing:border-box}
+.bockis-studio .studio-style3-gate-card h3{color:#70deff;margin-top:0}
+.bockis-studio .studio-style3-gate-card ul{padding-left:22px;line-height:2;color:#b9d8e4}
+.bockis-studio .studio-style3-gate-card .studio-actions{flex-wrap:wrap;gap:8px}
+.bockis-studio .studio-style3-gate-card .studio-actions button{min-height:38px}
+@media(max-width:560px){.bockis-studio .studio-style3{padding:10px}.bockis-studio .studio-style3-gate{padding:8px}.bockis-studio .studio-style3-gate-card{padding:15px}}
+
+/* Windhawk setup wizard: local consent, actionable errors and progress. */
+.bockis-studio .studio-style3-consent{display:flex;align-items:flex-start;gap:10px;margin:12px 0;padding:10px;border:1px solid #24536c;border-radius:4px;background:#0a2635;cursor:pointer;color:#c6e9f2;line-height:1.5}
+.bockis-studio .studio-style3-consent[hidden]{display:none!important}
+.bockis-studio .studio-style3-consent input{margin-top:3px;accent-color:#32d4ff;flex-shrink:0}
+.bockis-studio .studio-style3-gate-feedback{padding:10px 12px;margin:12px 0;border:1px solid #3788a4;background:#103344;color:#b3efff;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.bockis-studio .studio-style3-gate-feedback[hidden]{display:none!important}
+.bockis-studio .studio-style3-gate-feedback[data-error="true"]{border-color:#f56a73;background:#361d27;color:#ffd6d9}
+.bockis-studio .studio-style3-gate[aria-busy="true"] .studio-style3-gate-card{cursor:progress}
+.bockis-studio .studio-style3-gate-card button:disabled{opacity:.6;cursor:not-allowed}
+
+/* BOCKIS Typography & Frame Pack 1.0. All effects are local previews. */
+.bockis-studio .studio-preview {position:relative;isolation:isolate}
+.bockis-studio .studio-preview {font-family:var(--studio-main-font),"Rajdhani","Segoe UI",sans-serif}
+.bockis-studio .studio-preview-terminal {font-family:var(--studio-terminal-font),"Share Tech Mono",Consolas,monospace}
+.bockis-studio .studio-design-sample {--studio-accent:#00eaff;--studio-bg:#000;--studio-surface:#05080d;--studio-text:#d7f8ff;position:relative;isolation:isolate;margin:17px 0 10px;padding:15px 17px;display:grid;gap:12px;color:var(--studio-text);background:var(--studio-bg);border:2px solid var(--studio-accent);font-family:var(--studio-main-font),"Rajdhani",sans-serif;min-height:118px;overflow:hidden}
+.bockis-studio .studio-design-sample-head {display:flex;justify-content:space-between;color:var(--studio-accent);font-weight:700;letter-spacing:.09em;font-size:12px}
+.bockis-studio .studio-design-sample-body {font-size:13px}
+.bockis-studio .studio-design-sample-terminal {color:var(--studio-accent);border-top:1px solid currentColor;padding-top:9px;font-family:var(--studio-terminal-font),"Share Tech Mono",monospace;font-size:12px}
+.bockis-studio .studio-design-sample-terminal span {opacity:.7}
+.bockis-studio :is(.studio-preview,.studio-design-sample)[data-panel-style="chamfer"] {border-radius:0;clip-path:polygon(13px 0,calc(100% - 13px) 0,100% 13px,100% calc(100% - 13px),calc(100% - 13px) 100%,13px 100%,0 calc(100% - 13px),0 13px)}
+.bockis-studio :is(.studio-preview,.studio-design-sample)[data-panel-style="double"] {border:4px double var(--studio-accent);border-radius:2px;box-shadow:inset 0 0 0 4px var(--studio-bg)}
+.bockis-studio :is(.studio-preview,.studio-design-sample)[data-panel-style="brackets"] {border-color:transparent;border-radius:0;outline:0;box-shadow:inset 0 1px 0 transparent}
+.bockis-studio :is(.studio-preview,.studio-design-sample)[data-panel-style="brackets"]::after {content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(var(--studio-accent),var(--studio-accent)) 0 0/30px 2px,linear-gradient(var(--studio-accent),var(--studio-accent)) 0 0/2px 26px,linear-gradient(var(--studio-accent),var(--studio-accent)) 100% 0/30px 2px,linear-gradient(var(--studio-accent),var(--studio-accent)) 100% 0/2px 26px,linear-gradient(var(--studio-accent),var(--studio-accent)) 0 100%/30px 2px,linear-gradient(var(--studio-accent),var(--studio-accent)) 0 100%/2px 26px,linear-gradient(var(--studio-accent),var(--studio-accent)) 100% 100%/30px 2px,linear-gradient(var(--studio-accent),var(--studio-accent)) 100% 100%/2px 26px;background-repeat:no-repeat}
+.bockis-studio :is(.studio-preview,.studio-design-sample)[data-panel-style="minimal"] {border-left-color:transparent;border-right-color:transparent;border-radius:0;box-shadow:none}
+.bockis-studio :is(.studio-preview,.studio-design-sample)[data-panel-style="glow"] {border-radius:2px;box-shadow:0 0 15px var(--studio-accent),inset 0 0 17px color-mix(in srgb,var(--studio-accent) 17%,transparent)}
+.bockis-studio :is(.studio-preview,.studio-design-sample)[data-panel-style="heavy"] {border:4px solid var(--studio-accent);border-radius:0;box-shadow:inset 0 0 0 1px var(--studio-accent)}
+.bockis-studio .studio-design-sample[data-panel-style="rounded"] {border-radius:14px}
+.bockis-studio .studio-design-sample[data-panel-style="glass"] {border-radius:8px;backdrop-filter:blur(8px);box-shadow:inset 0 0 22px #000b,0 0 14px color-mix(in srgb,var(--studio-accent) 22%,transparent)}
