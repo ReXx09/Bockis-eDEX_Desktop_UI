@@ -293,6 +293,12 @@
         button.classList.toggle("is-active", active);
         button.setAttribute("aria-pressed", String(active));
       });
+      if (page === "library"
+        && typeof libraryList !== "undefined"
+        && typeof renderThemeLibrary === "function"
+        && typeof filteredThemeNames === "function") {
+        void renderThemeLibrary(filteredThemeNames()).catch((error) => status(errorMessage(error), true));
+      }
       // The toolbar remains shared across pages; no extra theme instance is mounted.
       return true;
     };
@@ -1381,16 +1387,24 @@
     function renderComparison() {
       const container = get('[data-id="compare"]');
       const sourcePreview = get(".studio-preview");
+      const sourceHeight = Math.max(360, Math.round(sourcePreview.getBoundingClientRect().height || sourcePreview.offsetHeight || 360));
       sourcePreview.hidden = true;
       container.replaceChildren();
       container.classList.add("studio-compare-slider");
       const viewport = document.createElement("div");
       viewport.className = "studio-compare-viewport";
+      viewport.style.height = `${sourceHeight}px`;
       const beforeLayer = document.createElement("div");
       beforeLayer.className = "studio-compare-before";
       const divider = document.createElement("div");
       divider.className = "studio-compare-divider";
       divider.setAttribute("aria-hidden", "true");
+      const beforeLabel = document.createElement("span");
+      beforeLabel.className = "studio-compare-label studio-compare-label-before";
+      beforeLabel.textContent = "Vorher";
+      const afterLabel = document.createElement("span");
+      afterLabel.className = "studio-compare-label studio-compare-label-after";
+      afterLabel.textContent = "Nachher";
       const beforePreview = sourcePreview.cloneNode(true);
       const afterPreview = sourcePreview.cloneNode(true);
       beforePreview.hidden = false;
@@ -1412,11 +1426,12 @@
       range.setAttribute("aria-label", "Vorher-Nachher-Vergleich");
       const updateSlider = () => {
         const position = Number(range.value);
-        cards[0].style.width = `${viewport.getBoundingClientRect().width}px`;
+        beforePreview.style.width = `${viewport.getBoundingClientRect().width}px`;
         beforeLayer.style.width = `${position}%`;
         divider.style.left = `${position}%`;
       };
       range.addEventListener("input", updateSlider);
+      viewport.append(beforeLabel, afterLabel);
       container.append(viewport, range);
       container.hidden = false;
       updateSlider();
@@ -1985,10 +2000,14 @@
         }
         setThemeOptions(saved.themes, selected);
         refreshInputs();
+        const exportResult = await api().themeStudioExport?.(selected);
         const warning = await refreshHistoryAfterCommit(saved.warning);
         if (warning) {
           return status(window.edexI18n?.t?.("studio.savedWithWarning", { name: selected, warning })
             || `Theme „${selected}“ gespeichert. ${warning}`, true);
+        }
+        if (exportResult && !exportResult.canceled) {
+          return status(`Theme „${selected}“ gespeichert und als Theme-Paket exportiert.`);
         }
         return status(window.edexI18n?.t?.("studio.saved", { name: selected })
           || `Theme „${selected}“ gespeichert.`);

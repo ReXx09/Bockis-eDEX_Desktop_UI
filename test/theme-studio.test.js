@@ -152,6 +152,8 @@ test("Theme Studio keeps a shared draft and moves controls into separate pages",
   assert.match(source, /previewPage\.insertBefore\(comparison, previewGraphic\)/);
   assert.match(source, /studio-compare-range/);
   assert.match(source, /beforeLayer\.style\.width/);
+  assert.match(source, /beforePreview\.style\.width/);
+  assert.match(source, /sourcePreview\.getBoundingClientRect\(\)\.height/);
   assert.match(source, /aria-label", "Vorher-Nachher-Vergleich"/);
   assert.match(source, /cloneNode\(true\)/);
   assert.match(source, /JSON\.stringify\(theme\) !== JSON\.stringify\(originalTheme\)/);
@@ -170,6 +172,7 @@ test("Theme Studio keeps a shared draft and moves controls into separate pages",
   assert.match(source, /return themeCatalog\[filter\]\.length \? themeCatalog\[filter\] : allThemeNames\(\)/);
   assert.match(source, /themes\.filter\(\(name\) => !knownCustom\.includes\(name\)\)/);
   assert.match(source, /renderWindowsImport\(theme\.windowsThemeImport\);[\s\S]*?await renderThemeLibrary\(filteredThemeNames\(\)\);/);
+  assert.match(source, /if \(page === "library"[\s\S]*?renderThemeLibrary\(filteredThemeNames\(\)\)/);
   assert.match(source, /button\.addEventListener\("click", busy\(async \(\) => \{[\s\S]*?\}\)\);/);
   assert.doesNotMatch(source, /button\.addEventListener\("click", busy\(async \(\) => \{[\s\S]*?\}\)\(\)\);/);
   assert.doesNotMatch(source, /themePreviewColor|studio-library-swatch|studio-library-font/);
@@ -184,6 +187,7 @@ test("Theme Studio keeps a shared draft and moves controls into separate pages",
   assert.match(studioCss, /\.settings-modal\.settings-with-external-preview[\s\S]*?position:fixed/);
   assert.match(studioCss, /\.studio-compare-viewport[\s\S]*?overflow:hidden/);
   assert.match(studioCss, /\.studio-compare-divider[\s\S]*?background:#fff/);
+  assert.match(studioCss, /\.studio-compare-divider:after[\s\S]*?content:"↔"/);
   assert.match(source, /syncExternalPreviewPosition/);
   assert.match(source, /settings-modal-moved/);
   assert.match(source, /event\?\.type === "settings-modal-moved"/);
@@ -985,6 +989,7 @@ test("Theme Studio header saves the current draft instead of forcing export nami
   assert.match(studio, /data-act="save" class="studio-primary"/);
   assert.doesNotMatch(studio, /data-act="save-as" class="studio-primary"/);
   assert.match(studio, /const isBuiltin = name === selected[\s\S]*themeCatalog\.custom\.includes\(selected\)/);
+  assert.match(studio, /const exportResult = await api\(\)\.themeStudioExport\?\.\(selected\)/);
 });
 
 test("Role-specific text colors are backward-compatible and independent", () => {
