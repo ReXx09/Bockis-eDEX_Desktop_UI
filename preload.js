@@ -46,6 +46,9 @@ contextBridge.exposeInMainWorld("edex", {
   themeStudioWindowsRecoveryStatus: () => ipcRenderer.invoke("theme-studio-windows-recovery-status"),
   themeStudioWindowsEmergencyRestore: () => ipcRenderer.invoke("theme-studio-windows-emergency-restore"),
   themeStudioWindowsStyleStatus: () => ipcRenderer.invoke("theme-studio-windows-style-status"),
+  themeStudioSetWindowsStyle: (enabled, confirmed = false) => ipcRenderer.invoke(
+    "theme-studio-windows-style-set", { enabled, confirmed }
+  ),
   themeStudioOpenWindowsStyleLink: (id) => ipcRenderer.invoke("theme-studio-open-windows-style-link", id),
   themeStudioCreateBackup: () => ipcRenderer.invoke("theme-studio-create-backup"),
   themeStudioListBackups: () => ipcRenderer.invoke("theme-studio-list-backups"),

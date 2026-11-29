@@ -124,6 +124,22 @@ npm install
 npm start
 ```
 
+### Windows-Desktop nach einem Absturz
+
+Während eDEX läuft, wird ein separater Windows-Anmeldeeintrag für die
+Desktop-Wiederherstellung angelegt. Nach einem Absturz stellt er bei der
+nächsten Anmeldung den gesicherten Hintergrund und die Symbolsichtbarkeit
+wieder her, ohne die eDEX-Oberfläche zu starten. Nach erfolgreicher
+Wiederherstellung – auch beim regulären Beenden – wird der Eintrag entfernt; die
+Einstellung „Mit Windows starten“ bleibt davon unabhängig. Die Wiederherstellung
+setzt voraus, dass die Anwendung noch installiert und der Eintrag in Windows
+nicht deaktiviert ist.
+
+Fehlerhafte oder fehlende Sicherungen werden gemeldet statt durch erfundene
+Einstellungen ersetzt. Die Hintergrundsicherung erfasst derzeit ein Bild oder
+einen leeren Hintergrund, aber keine unterschiedlichen Bilder je Monitor oder
+eine Diashow.
+
 ## Fehlerprotokoll
 
 Die Anwendung schreibt Aktionen und Fehler als JSON-Zeilen in `%APPDATA%\\Bockis-eDEX Desktop UI\\logs\\edex-ui.log`. Das Log wird bei einer Größe von 5 MB automatisch rotiert. Renderer-Fehler, unbehandelte Promise-Fehler, App-Start und Einstellungsänderungen werden erfasst; Terminal-Eingaben, Befehle und Geheimnisse werden nicht protokolliert.

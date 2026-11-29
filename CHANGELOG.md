@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- **Desktop recovery:** restore the saved Windows wallpaper and desktop-icon
+  visibility at the next login after an abrupt shutdown, even when eDEX itself
+  is not configured to start with Windows. A separate temporary recovery
+  login item is removed after successful restoration; invalid backups are
+  retained and reported.
 - **First-run setup:** keep the wizard and desktop tour clickable when a
   temporary desktop mouse hold expires, and explain why the desktop is dimmed
   during setup.

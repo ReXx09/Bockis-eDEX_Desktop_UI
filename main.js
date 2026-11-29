@@ -29,7 +29,8 @@ const {
 } = require("./lib/windows-theme-manager");
 const { createWindowsThemeRegistryStore, entryId, writeJsonAtomically } = require("./lib/windows-theme-registry");
 const { parseWindowsThemeFile } = require("./lib/windows-theme-importer");
-const { assessWindhawk, windhawkLink } = require("./lib/windows-style-integration");
+const { WINDHAWK_BETA_VERSION, assessWindhawk, windhawkLink } = require("./lib/windows-style-integration");
+const { betaVersion, createWindhawkBetaCli, createWindhawkColorSync } = require("./lib/windhawk-color-sync");
 const { WALLPAPERS, listThemes, loadTheme, resolveThemeName, themesDir, configureThemeStore } = require("./lib/themes");
 const { createStore: createThemeStudioStore } = require("./lib/theme-studio-store");
 const {
@@ -39,6 +40,7 @@ const {
   hideDesktopIcons,
   restoreDesktopIcons
 } = require("./lib/system-desktop");
+const { RECOVERY_ARGUMENT, createDesktopRecovery } = require("./lib/desktop-recovery");
 const appLog = require("./lib/app-log");
 const {
   pinWindowBottom,
@@ -149,23 +151,78 @@ let updateCheckInFlight = null;
 let quitting = false;
 let exitDesktopRestore = null;
 let desktopOverlayReady = false;
+let desktopActivationAttempted = false;
+let desktopRestoring = false;
+let desktopRecovery = null;
+let windhawkStyleSync = null;
+let lastWindhawkSyncError = "";
+
+function getWindhawkStyleSync() {
+  if (!windhawkStyleSync) {
+    windhawkStyleSync = createWindhawkColorSync({
+      stateFile: path.join(app.getPath("userData"), "windhawk-color-backup.json"),
+      getAdapter: async () => createWindhawkBetaCli(await findWindhawkInstallation())
+    });
+  }
+  return windhawkStyleSync;
+}
+
+async function syncWindhawkStyle(currentSettings = settings) {
+  if (process.platform !== "win32" || !desktopOverlayReady || quitting || desktopRestoring) {
+    return { enabled: false, contrastFallback: false };
+  }
+  const activeTheme = loadTheme(resolveThemeName(currentSettings.theme || "tron"));
+  const result = await getWindhawkStyleSync().sync(activeTheme);
+  lastWindhawkSyncError = "";
+  return result;
+}
+
+function reportWindhawkSyncError(error) {
+  const detail = error?.message || String(error);
+  appLog.error("windows-style.sync", "Windhawk-Farben konnten nicht synchronisiert werden", { error: detail });
+  if (detail === lastWindhawkSyncError || quitting) return;
+  lastWindhawkSyncError = detail;
+  dialog.showErrorBox("Windows-Farbsynchronisierung", detail);
+}
 
 function activateDesktopOverlay() {
-  if (desktopOverlayReady || quitting) return;
-  desktopOverlayReady = true;
-  hideDesktopIcons(app.getPath("userData")).catch((err) => console.error("desktop icons", err));
-  scheduleWallpaper();
+  if (desktopActivationAttempted || quitting || desktopRestoring) return;
+  desktopActivationAttempted = true;
+  try {
+    desktopRecovery.activate();
+    desktopOverlayReady = true;
+    desktopRecovery.update("desktop icons", () => hideDesktopIcons(app.getPath("userData")));
+    desktopRecovery.update("Windhawk-Farben", () => syncWindhawkStyle()).catch(reportWindhawkSyncError);
+    scheduleWallpaper();
+  } catch (error) {
+    reportDesktopRecoveryError("Der Windows-Desktop wurde nicht verändert.", error);
+  }
 }
 
 function restoreDesktopStateOnExit() {
+  desktopRestoring = true;
+  clearTimeout(scheduleWallpaper.timer);
   if (!exitDesktopRestore) {
-    const userData = app.getPath("userData");
-    exitDesktopRestore = Promise.all([
-      restoreDesktopIcons(userData),
-      restoreWallpaper(userData)
-    ]);
+    exitDesktopRestore = desktopRecovery ? desktopRecovery.finish() : Promise.resolve();
   }
   return exitDesktopRestore;
+}
+
+function makeDesktopRecovery() {
+  return createDesktopRecovery({
+    app,
+    userData: app.getPath("userData"),
+    restoreIcons: restoreDesktopIcons,
+    restoreWallpaper,
+    restoreStyles: () => getWindhawkStyleSync().restore()
+  });
+}
+
+function reportDesktopRecoveryError(message, error) {
+  const detail = error?.message || String(error);
+  appLog.error("desktop.recovery", message, { error: detail });
+  console.error("desktop recovery", error);
+  dialog.showErrorBox("Windows-Desktop-Wiederherstellung", `${message}\n\n${detail}`);
 }
 let tray = null;
 const terminalSessions = new Map();
@@ -626,16 +683,18 @@ function scheduleSync(reason) {
 
 function scheduleWallpaper() {
   clearTimeout(scheduleWallpaper.timer);
+  if (!desktopOverlayReady || quitting || desktopRestoring) return;
   scheduleWallpaper.timer = setTimeout(() => {
-    applyAppWallpaper(
-      app.getPath("userData"),
-      loadTheme(settings.theme || "tron"),
-      settings.wallpaper || "grid",
-      settings.gridSize
-    ).then(async () => {
+    desktopRecovery.update("desktop wallpaper", async () => {
+      await applyAppWallpaper(
+        app.getPath("userData"),
+        loadTheme(settings.theme || "tron"),
+        settings.wallpaper || "grid",
+        settings.gridSize
+      );
       const custom = String(settings.windowsWallpaper || "").trim();
       if (custom && fs.existsSync(custom)) await setWindowsWallpaper(custom, "fill");
-    }).catch((err) => console.error("desktop wallpaper", err));
+    });
   }, 400);
 }
 
@@ -700,9 +759,23 @@ function rezoomAllWindows() {
   }
 }
 
-const gotLock = app.requestSingleInstanceLock();
+const desktopRecoveryOnly = process.argv.includes(RECOVERY_ARGUMENT);
+const gotLock = desktopRecoveryOnly || app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
+} else if (desktopRecoveryOnly) {
+  app.whenReady().then(async () => {
+    appLog.init(app.getPath("userData"));
+    try {
+      await makeDesktopRecovery().start({ recoveryOnly: true });
+      appLog.close();
+      app.exit(0);
+    } catch (error) {
+      reportDesktopRecoveryError("Der gesicherte Windows-Desktop konnte nicht wiederhergestellt werden.", error);
+      appLog.close();
+      app.exit(1);
+    }
+  });
 } else {
   app.on("second-instance", () => {
     scheduleSync("second-instance");
@@ -713,6 +786,16 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     appLog.init(app.getPath("userData"));
+    desktopRecovery = makeDesktopRecovery();
+    try {
+      await desktopRecovery.start();
+    } catch (error) {
+      reportDesktopRecoveryError("Der gesicherte Windows-Desktop konnte nicht wiederhergestellt werden.", error);
+      appLog.close();
+      app.exit(1);
+      return;
+    }
+    if (quitting) return;
     themeStudioStore = createThemeStudioStore(app.getPath("userData"), themesDir);
     configureThemeStore(themeStudioStore);
     settings = loadSettings(app.getPath("userData"));
@@ -763,12 +846,6 @@ if (!gotLock) {
       }
     }
     if (process.platform === "win32") app.setLoginItemSettings(loginItemOptions(settings.startWithWindows));
-    try {
-      await restoreDesktopIcons(app.getPath("userData"));
-      await restoreWallpaper(app.getPath("userData"));
-    } catch (err) {
-      console.error("recover desktop", err);
-    }
     currentRoot = resolveDesktop();
     approvePathRoot(currentRoot);
     createTray();
@@ -787,13 +864,6 @@ if (!gotLock) {
         if (!desktopOverlayReady && !quitting) syncAllWindows();
       }, delay);
     });
-    setTimeout(() => {
-      if (!desktopOverlayReady && !quitting) {
-        restoreDesktopStateOnExit().catch((err) => {
-          console.error("restore desktop after startup timeout", err);
-        });
-      }
-    }, 12000);
     setTimeout(() => { checkForUpdates("startup"); }, 5000);
     updateTimer = setInterval(() => { checkForUpdates("interval"); }, 6 * 60 * 60 * 1000);
 
@@ -827,12 +897,12 @@ if (!gotLock) {
       }
       try { await win32Embed.releaseAllEmbeds(); } catch { /* ignore */ }
       try { win32Embed.stopEmbedDaemon(); } catch { /* ignore */ }
-      appLog.close();
       try {
         await restoreDesktopStateOnExit();
       } catch (err) {
-        console.error("restore desktop", err);
+        reportDesktopRecoveryError("Der Windows-Desktop konnte beim Beenden nicht vollständig wiederhergestellt werden.", err);
       }
+      appLog.close();
       app.quit();
       return;
     }
@@ -939,6 +1009,7 @@ function findWindhawkInstallation() {
     "              $executableExists = $false",
     "              if ($executable) { $executableExists = Test-Path -LiteralPath $executable -PathType Leaf }",
     "              if ($executableExists) {",
+    "                if (-not $location) { $location = Split-Path -Parent $executable }",
     "                $items += [pscustomobject]@{ version = [string]$item.GetValue('DisplayVersion', ''); installLocation = $location; executableExists = $true }",
     "              }",
     "            }",
@@ -965,7 +1036,8 @@ function findWindhawkInstallation() {
       try {
         const parsed = JSON.parse(String(stdout || "").trim());
         const installations = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
-        const installation = installations.find((entry) => entry && typeof entry.version === "string" && entry.version);
+        const installation = installations.find((entry) => entry?.version === WINDHAWK_BETA_VERSION)
+          || installations.find((entry) => entry && typeof entry.version === "string" && entry.version);
         resolve(installation || null);
       } catch (parseError) {
         reject(new Error(`Windhawk-Installationsstatus konnte nicht ausgewertet werden: ${parseError.message}`));
@@ -977,7 +1049,33 @@ function findWindhawkInstallation() {
 ipcMain.handle("theme-studio-windows-style-status", async (event) => {
   requireTrustedWindow(event);
   const installation = await findWindhawkInstallation();
-  return assessWindhawk(process.platform, installation);
+  const version = await betaVersion(installation);
+  return {
+    ...assessWindhawk(process.platform, installation),
+    beta: {
+      ...getWindhawkStyleSync().status(),
+      version,
+      available: version === WINDHAWK_BETA_VERSION
+    }
+  };
+});
+
+ipcMain.handle("theme-studio-windows-style-set", async (event, payload) => {
+  requireTrustedWindow(event);
+  if (process.platform !== "win32") throw new Error("Windows-Farben sind nur unter Windows verfügbar.");
+  if (typeof payload?.enabled !== "boolean") throw new Error("Ungültige Windhawk-Aktion.");
+  const sync = getWindhawkStyleSync();
+  if (payload.enabled) {
+    if (payload.confirmed !== true) throw new Error("Die Windhawk-Farbsynchronisierung benötigt eine ausdrückliche Bestätigung.");
+    if (!desktopOverlayReady || quitting || desktopRestoring) {
+      throw new Error("Der eDEX-Desktop ist noch nicht für die Windows-Farbsynchronisierung bereit.");
+    }
+    const activeTheme = loadTheme(resolveThemeName(settings.theme || "tron"));
+    const result = await sync.enable(activeTheme);
+    return { ...result, ...sync.status() };
+  }
+  await sync.restore(true);
+  return sync.status();
 });
 
 ipcMain.handle("theme-studio-open-windows-style-link", async (event, linkId) => {
@@ -1179,6 +1277,12 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
     if (action === "sync") {
       if (!(await syncWindowsThemeSettings(userData, currentSettings, rgb))) {
         return { applied: false, error: "Mindestens eine aktive Windows-Anpassung konnte nicht angewendet werden." };
+      }
+      try {
+        await syncWindhawkStyle(currentSettings);
+      } catch (error) {
+        reportWindhawkSyncError(error);
+        return { applied: false, error: error.message || String(error), features: currentFeatures };
       }
       const warning = themeStudioStore?.recordActivityWarning("windows-sync", "active");
       return { applied: true, features: currentFeatures, ...(warning && { warning }) };

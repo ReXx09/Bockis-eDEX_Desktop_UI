@@ -69,9 +69,17 @@
         <div class="studio-windows-import" data-id="windows-import-preview" hidden></div>
         <p class="studio-help">TaskbarSi ist experimentell: Windows 11 kann die Taskleisten-Größe je nach Version ignorieren oder zurücksetzen. Kontrastmodus steuert zusätzlich die eDEX-Oberfläche.</p>
         <h3 data-studio-anchor="windhawk">BOCKIS Windows Style Integration 1.0</h3>
-        <p class="studio-help">Die Windows Style Integration benötigt Windhawk. Das eDEX-Setup installiert Windhawk nur nach ausdrücklicher Zustimmung; bestehende Installationen und Mods bleiben unangetastet. Mit der stabilen Windhawk-Version prüft eDEX die Runtime; Mods und ihre Einstellungen müssen manuell in Windhawk geprüft und verwaltet werden. Es werden keine Mods automatisch installiert, aktualisiert oder aktiviert.</p>
+        <p class="studio-help" data-i18n="studio.windhawk.beta.description">Windhawk und die benötigten Mods werden nicht automatisch installiert, aktualisiert oder aktiviert. Die optionale Farbsynchronisierung benötigt die Windhawk-2.0-Beta und für jedes Mod eine aktive eigene Benutzerkonfiguration.</p>
         <p class="studio-windhawk-status" data-id="windows-style-status" role="status">Windhawk-Status wird geprüft …</p>
         <div class="studio-windhawk-mods" data-id="windows-style-mods"></div>
+        <h4 data-i18n="studio.windhawk.beta.heading">Experimentelle Farbsynchronisierung</h4>
+        <p class="studio-help" data-i18n="studio.windhawk.beta.help">Das aktive eDEX-Theme färbt unterstützte Bereiche von Taskleiste, Startmenü und Explorer. Die Explorer-Dateiliste und Seitenleiste bleiben unverändert. Für lesbaren Text wird bei zu geringem Kontrast Schwarz oder Weiß als Hintergrund verwendet.</p>
+        <p class="studio-help" data-i18n="studio.windhawk.beta.risk">Windhawk schreibt Mod-Einstellungen insgesamt zurück. Gleichzeitige Änderungen können trotz Prüfung verloren gehen; bearbeite Windhawk nicht während der Synchronisierung. eDEX sichert seine Änderungen und stellt sie beim Beenden nur nach Konfliktprüfung wieder her.</p>
+        <p class="studio-windhawk-status" data-id="windhawk-beta-status" role="status"></p>
+        <div class="studio-actions">
+          <button data-act="windhawk-beta-enable" data-i18n="studio.windhawk.beta.enable" disabled>Farbsynchronisierung aktivieren</button>
+          <button data-act="windhawk-beta-disable" data-i18n="studio.windhawk.beta.disable" disabled>Deaktivieren und wiederherstellen</button>
+        </div>
         <div class="studio-actions"><button data-act="open-windhawk-install">Offizielle Windhawk-Seite öffnen</button></div>
       </section>
       <section class="studio-section" data-section-panel="desktop" hidden>
@@ -308,6 +316,7 @@
     let desktopSettings = {};
     let importedDesktop = null;
     let activeWindowsFeatures = {};
+    let windowsStyleIntegration = null;
     const themeDropdown = get('[data-id="themes"]');
     const status = (message, error = false) => {
       const element = get('[data-id="status"]');
@@ -575,13 +584,21 @@
       button.disabled = !recovery.pendingRecovery && recovery.backupEntries === 0;
     }
     function renderWindowsStyleStatus(integration) {
+      windowsStyleIntegration = integration;
       const statusElement = get('[data-id="windows-style-status"]');
+      const betaStatus = get('[data-id="windhawk-beta-status"]');
+      const enable = get('[data-act="windhawk-beta-enable"]');
+      const disable = get('[data-act="windhawk-beta-disable"]');
       const container = get('[data-id="windows-style-mods"]');
+      const beta = integration.beta || {};
+      const local = (key) => window.edexI18n?.t?.(`studio.windhawk.beta.${key}`);
       container.replaceChildren();
       if (!integration.supportedPlatform) {
         statusElement.textContent = "BOCKIS Windows Style Integration ist nur unter Windows verfügbar.";
       } else if (integration.runtime === "missing") {
         statusElement.textContent = "Windhawk wurde nicht gefunden. Es wird nichts automatisch installiert.";
+      } else if (beta.available) {
+        statusElement.textContent = local("runtime");
       } else if (integration.compatible) {
         statusElement.textContent = `Windhawk ${integration.version} erkannt. Die stabile Runtime ist kompatibel; Mod-Status bitte manuell in Windhawk prüfen.`;
       } else {
@@ -594,7 +611,9 @@
         const title = document.createElement("strong");
         title.textContent = mod.name;
         const note = document.createElement("small");
-        note.textContent = mod.status === "manual-verification-required"
+        note.textContent = beta.available
+          ? local("modRequired")
+          : mod.status === "manual-verification-required"
           ? "Installations- und Einstellungsstatus ist mit Windhawk 1.x nicht über eine unterstützte CLI prüfbar."
           : mod.status === "requires-windhawk"
             ? "Windhawk wird für dieses Mod benötigt."
@@ -613,6 +632,14 @@
         row.append(details, open);
         container.append(row);
       }
+      const pending = Array.isArray(beta.pendingMods) && beta.pendingMods.length > 0;
+      betaStatus.textContent = beta.enabled
+        ? local("active")
+        : pending
+          ? local("pending")
+          : beta.available ? local("inactive") : local("unavailable");
+      enable.disabled = !beta.available || beta.enabled || pending;
+      disable.disabled = !beta.enabled && !pending;
     }
     async function refreshWindowsStyleStatus() {
       const statusElement = get('[data-id="windows-style-status"]');
@@ -622,6 +649,26 @@
         statusElement.textContent = `Windhawk-Status konnte nicht geprüft werden: ${error.message || String(error)}`;
         throw error;
       }
+    }
+    async function setWindowsStyle(enabled) {
+      let result;
+      let failure;
+      try {
+        result = await api().themeStudioSetWindowsStyle(enabled, enabled);
+      } catch (error) {
+        failure = error;
+      }
+      try {
+        await refreshWindowsStyleStatus();
+      } catch (error) {
+        if (failure) throw new Error(`${errorMessage(failure)}; ${errorMessage(error)}`);
+        throw error;
+      }
+      if (failure) throw failure;
+      const key = enabled
+        ? result.contrastFallback ? "enabledContrast" : "enabled"
+        : "disabled";
+      return status(window.edexI18n?.t?.(`studio.windhawk.beta.${key}`), Boolean(result.contrastFallback));
     }
     function renderComparison() {
       const container = get('[data-id="compare"]');
@@ -805,6 +852,11 @@
           await api().themeStudioOpenWindowsStyleLink("install");
           return status("Offizielle Windhawk-Seite geöffnet. Installation und Mod-Auswahl bleiben deine Entscheidung.");
         }
+        if (action === "windhawk-beta-enable") {
+          if (!window.confirm(window.edexI18n?.t?.("studio.windhawk.beta.confirm"))) return;
+          return setWindowsStyle(true);
+        }
+        if (action === "windhawk-beta-disable") return setWindowsStyle(false);
         if (action === "save-desktop") return saveDesktopSettings();
         if (action === "save-windows-options") {
           if (!taskbarAlignmentInput || !taskbarSizeInput) {
@@ -1026,7 +1078,10 @@
     window.edexI18n?.translatePage?.(root);
     if (typeof window.addEventListener === "function") {
       window.addEventListener("edex:locale-changed", () => {
-        if (root.isConnected) window.edexI18n?.translatePage?.(root);
+        if (root.isConnected) {
+          window.edexI18n?.translatePage?.(root);
+          if (windowsStyleIntegration) renderWindowsStyleStatus(windowsStyleIntegration);
+        }
       });
     }
     (async () => {
