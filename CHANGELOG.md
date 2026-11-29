@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.8.0] - 2026-11-29
+
+- Updated Electron to 44.9.1 and electron-builder to 26.18.0.
+- Improved release dependency safety and retained the verified Windows installer pipeline.
+- Preserved organizer rollback, localization, panel-tour, and desktop-recovery fixes.
+
 ## [Unreleased]
 
 ### Edge-panel focus (1.0)
