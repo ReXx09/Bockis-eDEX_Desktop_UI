@@ -37,6 +37,7 @@ const { provisionSelected } = require("./lib/windhawk-mod-manager");
 const { RUNTIME, prepareVerifiedRuntime } = require("./lib/windhawk-runtime-on-demand");
 const { WALLPAPERS, listThemes, loadTheme, resolveThemeName, resolveDisplayedThemeName, themesDir, configureThemeStore } = require("./lib/themes");
 const { createStore: createThemeStudioStore } = require("./lib/theme-studio-store");
+const { createPanelTransferJournal } = require("./lib/panel-transfer-journal");
 const {
   applyAppWallpaper,
   restoreWallpaper,
@@ -578,6 +579,7 @@ function createWindowForDisplay(display, index) {
 
   win.webContents.on("did-finish-load", () => {
     applyPhysicalZoom(win, findDisplay(display.id));
+    setTimeout(() => recoverPendingPanelTransfers(display.id, win), 0);
   });
   win.webContents.on("did-fail-load", (_e, code, desc) => {
     console.error("did-fail-load", display.id, code, desc);
@@ -1340,7 +1342,27 @@ const windowsThemeRegistryStore = createWindowsThemeRegistryStore({
 });
 
 const pendingWidgetTransfers = new Map();
+let panelTransferJournal = null;
 const windowsThemeTestTimers = new Map();
+
+function getPanelTransferJournal() {
+  if (!panelTransferJournal) {
+    panelTransferJournal = createPanelTransferJournal(path.join(app.getPath("userData"), "panel-transfer-journal.json"));
+  }
+  return panelTransferJournal;
+}
+
+function recoverPendingPanelTransfers(targetDisplayId, target) {
+  if (!target || target.isDestroyed()) return;
+  try {
+    for (const entry of getPanelTransferJournal().pending()) {
+      if (String(entry.targetDisplayId) !== String(targetDisplayId)) continue;
+      target.webContents.send("recover-widget-transfer", entry.id, entry.panelId);
+    }
+  } catch (error) {
+    console.error("Panel-Transferjournal konnte beim Start nicht verarbeitet werden:", error.message || String(error));
+  }
+}
 
 function cancelWindowsThemeTest(featureId) {
   const timer = windowsThemeTestTimers.get(featureId);
@@ -1764,6 +1786,13 @@ ipcMain.handle("transfer-widget", async (event, payload) => {
   }
   const contents = target.webContents;
   const transferId = crypto.randomUUID();
+  const sourceDisplayId = [...windows.entries()]
+    .find(([, candidate]) => candidate?.webContents === event.sender)?.[0] || "unknown";
+  const journal = typeof getPanelTransferJournal === "function" ? getPanelTransferJournal() : null;
+  const panelId = widget?.type === "panel" ? widget.id : "";
+  if (panelId && journal) {
+    journal.begin({ id: transferId, sourceDisplayId, targetDisplayId, panelId });
+  }
   return new Promise((resolve) => {
     let timer;
     let finished = false;
@@ -1787,10 +1816,7 @@ ipcMain.handle("transfer-widget", async (event, payload) => {
           target,
           expiresAt: Date.now() + 30000
         });
-        setTimeout(() => {
-          const pending = transferStore.get(transferId);
-          if (pending && pending.expiresAt <= Date.now()) transferStore.delete(transferId);
-        }, 30000);
+        if (panelId && journal) journal.update(transferId, { status: "target-persisted" });
       }
       finish({
         ok: receipt.ok,
@@ -1803,7 +1829,10 @@ ipcMain.handle("transfer-widget", async (event, payload) => {
     const onClosed = () => finish({ ok: false, uncertain: true, reason: "targetClosed", message: "Zielbildschirm wurde während der Übertragung geschlossen." });
     ipcMain.on("widget-transfer-receipt", onReceipt);
     target.once("closed", onClosed);
-    timer = setTimeout(() => finish({ ok: false, uncertain: true, reason: "timeout", message: "Der Zielbildschirm hat die Übertragung nicht rechtzeitig bestätigt." }), 15000);
+    timer = setTimeout(() => {
+      if (panelId && journal) journal.update(transferId, { status: "uncertain" });
+      finish({ ok: false, uncertain: true, reason: "timeout", message: "Der Zielbildschirm hat die Übertragung nicht rechtzeitig bestätigt." });
+    }, 15000);
     try {
       contents.send("receive-widget", widget, transferId);
       target.focus();
@@ -2378,10 +2407,24 @@ ipcMain.handle("terminal-run", async (event, command, cwd) => {
 
 ipcMain.handle("cancel-widget-transfer", (event, transferId) => {
   requireTrustedWindow(event);
-  const transfer = pendingWidgetTransfers.get(String(transferId || ""));
+  const id = String(transferId || "");
+  const transfer = pendingWidgetTransfers.get(id);
   if (!transfer || transfer.source !== event.sender) return false;
-  pendingWidgetTransfers.delete(String(transferId));
-  if (!transfer.target.isDestroyed()) transfer.target.webContents.send("cancel-widget-transfer", String(transferId));
+  pendingWidgetTransfers.delete(id);
+  if (!transfer.target.isDestroyed()) transfer.target.webContents.send("cancel-widget-transfer", id);
+  if (getPanelTransferJournal().get(id)) getPanelTransferJournal().update(id, { status: "canceled" });
+  return true;
+});
+
+ipcMain.handle("mark-widget-transfer-source-committed", (event, payload) => {
+  requireTrustedWindow(event);
+  if (typeof getPanelTransferJournal !== "function") return false;
+  const id = String(payload?.transferId || "");
+  const entry = getPanelTransferJournal().get(id);
+  const sourceDisplayId = [...windows.entries()]
+    .find(([, candidate]) => candidate?.webContents === event.sender)?.[0];
+  if (!entry || String(entry.sourceDisplayId) !== String(sourceDisplayId)) return false;
+  getPanelTransferJournal().update(id, { status: "source-committed" });
   return true;
 });
 
@@ -2392,7 +2435,17 @@ ipcMain.handle("complete-widget-transfer", (event, transferId) => {
   if (!transfer || transfer.source !== event.sender) return false;
   pendingWidgetTransfers.delete(id);
   if (!transfer.target.isDestroyed()) transfer.target.webContents.send("complete-widget-transfer", id);
+  if (getPanelTransferJournal().get(id)) getPanelTransferJournal().update(id, { status: "completed" });
   return true;
+});
+
+ipcMain.handle("recover-widget-transfer-result", (event, payload) => {
+  requireTrustedWindow(event);
+  const id = String(payload?.transferId || "");
+  const entry = getPanelTransferJournal().get(id);
+  if (!entry || String(entry.targetDisplayId) !== String(getWindowDisplayId(getSenderWindow(event)))) return false;
+  if (payload?.ok) getPanelTransferJournal().update(id, { status: "recovered" });
+  return Boolean(payload?.ok);
 });
 function findOpenSsh() {
   const candidates = [

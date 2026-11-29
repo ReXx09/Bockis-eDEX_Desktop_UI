@@ -3341,6 +3341,9 @@ function openPanelSetup(el) {
       if (!result?.settings) throw new Error(window.edexI18n?.t?.("panelSetup.saveFailed") || "Panel-Einstellungen konnten nicht gespeichert werden.");
       state.settings = result.settings;
       if (id === "hwinfo") window.edexHardwareDashboard?.configure?.(state.settings.hardwareDashboard);
+      if (completedTransferId) {
+        await window.edex.markWidgetTransferSourceCommitted?.(completedTransferId);
+      }
       if (completedTransferId) await window.edex.completeWidgetTransfer?.(completedTransferId);
       committed = true;
       modal.dispatchEvent(new Event("edex:panel-setup-saved"));
@@ -7852,6 +7855,23 @@ window.edex?.onCancelWidgetTransfer?.(async (transferId) => {
 });
 window.edex?.onCompleteWidgetTransfer?.((transferId) => {
   pendingPanelSetupTransfers.delete(String(transferId || ""));
+});
+window.edex?.onRecoverWidgetTransfer?.(async (transferId, panelId) => {
+  const id = String(transferId || "");
+  const panel = String(panelId || "");
+  let ok = false;
+  try {
+    if (panel && state.layout[panel]) {
+      delete state.layout[panel];
+      await persistLayout();
+      rebuildWorkspace();
+    }
+    pendingPanelSetupTransfers.delete(id);
+    ok = true;
+  } catch (error) {
+    console.error("Could not recover an interrupted panel transfer:", error);
+  }
+  await window.edex.recoverWidgetTransferResult?.(id, ok);
 });
 
 function receiveWidget(widget) {

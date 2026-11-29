@@ -19,7 +19,7 @@ test('Windows build helper is a standalone CRLF batch file in the project root',
 test('Windows build helper validates prerequisites and performs verified local packaging', () => {
   for (const command of [
     'where node', 'where npm', 'where dotnet',
-    'csc.exe', 'npm run release:preflight', 'npm install', 'npm test',
+    'csc.exe', 'npm run release:preflight', 'npm ci', 'npm test',
     'npm run dist -- --publish never', 'npm run release:verify',
     'npm run release:checksums'
   ]) {

@@ -39,7 +39,7 @@ node scripts/ensure-core-fonts.js check
 # Falls Fonts fehlen: Download nach Zustimmung
 npm run fonts:core
 npm run release:preflight
-npm install
+npm ci
 npm test
 npm run dist -- --publish never
 npm run release:verify

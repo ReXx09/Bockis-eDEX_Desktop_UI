@@ -5,11 +5,11 @@ Es übernimmt die futuristische Terminal- und Hacker-Ästhetik von eDEX (fast sc
 
 ## Windows-Installer per Doppelklick erstellen
 
-Wer mit npm-Befehlen nicht vertraut ist, kann im Projekt-Hauptordner **`Build-BOCKIS.bat` doppelt anklicken**. Das Skript prueft Node.js (mindestens 22), das .NET 8 SDK und den .NET-Framework-C#-Compiler, fuehrt danach `npm run release:preflight`, **`npm install`**, **`npm test`** und **`npm run dist -- --publish never`** aus und kontrolliert die fertige Setup-EXE mit SHA-256-Pruefsumme. Der Ordner `dist/` wird nach einem erfolgreichen Build automatisch geoeffnet. Es wird kein Installer automatisch ausgefuehrt und nichts auf GitHub veroeffentlicht. Eine Internetverbindung ist beim ersten Build erforderlich; Windhawk wird lediglich als optionaler Bestandteil des Installers bezogen, **nicht auf dem Entwickler-PC installiert**.
+Wer mit npm-Befehlen nicht vertraut ist, kann im Projekt-Hauptordner **`Build-BOCKIS.bat` doppelt anklicken**. Das Skript prueft Node.js (mindestens 22), das .NET 8 SDK und den .NET-Framework-C#-Compiler, fuehrt danach `npm run release:preflight`, **`npm ci`**, **`npm test`** und **`npm run dist -- --publish never`** aus und kontrolliert die fertige Setup-EXE mit SHA-256-Pruefsumme. Der Ordner `dist/` wird nach einem erfolgreichen Build automatisch geoeffnet. Es wird kein Installer automatisch ausgefuehrt und nichts auf GitHub veroeffentlicht. Eine Internetverbindung ist beim ersten Build erforderlich; Windhawk wird lediglich als optionaler Bestandteil des Installers bezogen, **nicht auf dem Entwickler-PC installiert**.
 
 **Build ohne mitgelieferte Fonts:** Fehlen die fuenf eDEX-Basis-Schriftdateien in `assets/fonts/`, bietet `Build-BOCKIS.bat` einen einmaligen, bestaetigungspflichtigen Download aus dem offiziellen Google-Fonts-Repository an. Die Dateien werden gegen festgelegte Quell-Hashes geprueft und nur im Projekt gespeichert. Alternativ: `npm run fonts:core`. Die GitHub-Actions-Pipeline laedt diese Basisfonts vor der Release-Vorabpruefung ebenfalls. Das optionale erweiterte Schriftpaket (`npm run fonts:install`) bleibt davon getrennt.
 
-Eine Schritt-fuer-Schritt-Anleitung und Voraussetzungen findest du in [`BUILD-WINDOWS-ANLEITUNG.md`](BUILD-WINDOWS-ANLEITUNG.md). Alternativ bleibt der Build im Terminal mit `npm install` und `npm run dist -- --publish never` moeglich.
+Eine Schritt-fuer-Schritt-Anleitung und Voraussetzungen findest du in [`BUILD-WINDOWS-ANLEITUNG.md`](BUILD-WINDOWS-ANLEITUNG.md). Alternativ bleibt der Build im Terminal mit `npm ci` und `npm run dist -- --publish never` moeglich.
 
 ## Randzonen-Panels: Fokus statt Snap-Grid
 

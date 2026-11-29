@@ -112,10 +112,10 @@ echo [1/5] Quelldateien und Version pruefen ...
 call npm run release:preflight
 if errorlevel 1 goto :failed
 
-set "STEP=npm install"
+set "STEP=npm ci"
 echo.
-echo [2/5] npm install - Abhaengigkeiten installieren ...
-call npm install
+echo [2/5] npm ci - gesperrte Abhaengigkeiten installieren ...
+call npm ci
 if errorlevel 1 goto :failed
 
 set "STEP=Automatische Tests"

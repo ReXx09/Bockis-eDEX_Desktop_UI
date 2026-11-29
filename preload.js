@@ -36,6 +36,10 @@ contextBridge.exposeInMainWorld("edex", {
   completeWidgetTransfer: (transferId) => ipcRenderer.invoke("complete-widget-transfer", String(transferId || "")),
   sendWidgetTransferReceipt: (transferId, result) =>
     ipcRenderer.send("widget-transfer-receipt", { ...result, transferId }),
+  recoverWidgetTransferResult: (transferId, ok) =>
+    ipcRenderer.invoke("recover-widget-transfer-result", { transferId: String(transferId || ""), ok: ok === true }),
+  markWidgetTransferSourceCommitted: (transferId) =>
+    ipcRenderer.invoke("mark-widget-transfer-source-committed", { transferId: String(transferId || "") }),
   getTheme: (name) => ipcRenderer.invoke("get-theme", name),
   getAppVersion: () => ipcRenderer.invoke("get-app-version"),
   checkForUpdates: () => ipcRenderer.invoke("check-for-updates"),
@@ -207,6 +211,9 @@ contextBridge.exposeInMainWorld("edex", {
   },
   onCompleteWidgetTransfer: (fn) => {
     ipcRenderer.on("complete-widget-transfer", (_e, transferId) => fn(String(transferId || "")));
+  },
+  onRecoverWidgetTransfer: (fn) => {
+    ipcRenderer.on("recover-widget-transfer", (_e, transferId, panelId) => fn(String(transferId || ""), String(panelId || "")));
   },
   onShutdownRequested: (fn) => {
     ipcRenderer.on("shutdown-request", () => fn());
