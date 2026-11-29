@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const vm = require("node:vm");
 const {
   PILOT_MODS,
   WINDHAWK_STABLE_VERSION,
@@ -191,6 +192,7 @@ test("An interrupted write is journaled and can be restored after the CLI become
 test("A detected concurrent CLI write is recorded and prevents automatic overwrite on recovery", async (t) => {
   const stateFile = path.join(temporaryDirectory(t), "state.json");
   const adapter = fakeWindhawk();
+  const original = { ...adapter.mods["windows-11-taskbar-styler"] };
   const set = adapter.set;
   adapter.set = async function (id, values) {
     const first = Object.keys(values)[0];
@@ -206,6 +208,70 @@ test("A detected concurrent CLI write is recorded and prevents automatic overwri
   const writes = adapter.writes.length;
   await assert.rejects(sync.restore(true), /manuell geprüft/);
   assert.equal(adapter.writes.length, writes);
+  adapter.mods["windows-11-taskbar-styler"] = original;
+  await sync.restore(true);
+  assert.equal(adapter.writes.length, writes);
+  assert.equal(fs.existsSync(stateFile), false);
+});
+
+test("A missing mod or a rejected restoration dry run cannot partially modify the other mods", async (t) => {
+  for (const fail of ["show", "dry-run"]) {
+    const stateFile = path.join(temporaryDirectory(t), "state.json");
+    const adapter = fakeWindhawk();
+    const show = adapter.show;
+    const write = adapter.write;
+    adapter.show = async function (id) {
+      if (fail === "show" && id === "windows-11-start-menu-styler") throw new Error("Missing mod");
+      return show.call(this, id);
+    };
+    adapter.write = async function (id, values, dryRun) {
+      if (fail === "dry-run" && dryRun && id === "windows-11-start-menu-styler") throw new Error("Dry run rejected");
+      return write.call(this, id, values, dryRun);
+    };
+    const original = structuredClone(adapter.mods);
+    const sync = createWindhawkColorSync({ stateFile, getAdapter: async () => adapter });
+    await assert.rejects(sync.enable(blade), /Missing mod|Dry run rejected/);
+    assert.deepEqual(adapter.writes, []);
+    assert.deepEqual(adapter.mods, original);
+    assert.equal(fs.existsSync(stateFile), false);
+  }
+});
+
+test("Recovery uses the recorded owned keys even when a later version changes the style layout", async (t) => {
+  const stateFile = path.join(temporaryDirectory(t), "state.json");
+  const adapter = fakeWindhawk();
+  const original = structuredClone(adapter.mods);
+  const sync = createWindhawkColorSync({ stateFile, getAdapter: async () => adapter });
+  await sync.enable(blade);
+  const id = "windows-11-taskbar-styler";
+  const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  const key = "controlStyles[5].target";
+  state.mods[id].owned.push(key);
+  state.mods[id].applied[key] = "OldEDexStyle";
+  adapter.mods[id][key] = "OldEDexStyle";
+  fs.writeFileSync(stateFile, JSON.stringify(state));
+
+  await sync.restore(true);
+  assert.deepEqual(adapter.mods, original);
+});
+
+test("Recovery restores legacy journals created before owned keys were recorded", async (t) => {
+  const stateFile = path.join(temporaryDirectory(t), "state.json");
+  const adapter = fakeWindhawk();
+  const original = structuredClone(adapter.mods);
+  const sync = createWindhawkColorSync({ stateFile, getAdapter: async () => adapter });
+  await sync.enable(blade);
+  const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  for (const record of Object.values(state.mods)) delete record.owned;
+  const interrupted = state.mods["windows-11-taskbar-styler"];
+  interrupted.pending = interrupted.applied;
+  interrupted.applied = { ...interrupted.original };
+  fs.writeFileSync(stateFile, JSON.stringify(state));
+
+  await sync.restore();
+  assert.deepEqual(adapter.mods, original);
+  assert.equal(sync.status().enabled, true);
+  assert.deepEqual(sync.status().pendingMods, []);
 });
 
 test("Requires a private Windhawk configuration and refuses to restore into another account", async (t) => {
@@ -238,6 +304,22 @@ test("Theme-derived text and directly managed backgrounds meet the 4.5:1 contras
     assert.ok(contrastRatio(text, taskbarBackground) >= 4.5);
     assert.ok(contrastRatio(text, startBackground) >= 4.5);
   }
+});
+
+test("Accent and explicitly configured main text colors remain independent across all three mods", () => {
+  const theme = {
+    colors: { r: 204, g: 94, b: 55, text: "#ebedee", black: "#000000", light_black: "#090b0a" }
+  };
+  const result = stylesForTheme(theme);
+  for (const rows of Object.values(result.styles)) {
+    assert.ok(rows.some((row) => row.styles.includes("Foreground=#ebedee")));
+  }
+  assert.ok(result.styles["windows-11-taskbar-styler"].some((row) => row.styles.includes("Fill=#cc5e37")));
+  assert.ok(result.styles["windows-11-start-menu-styler"].some((row) => row.styles.includes("BorderBrush=#cc5e37")));
+  assert.ok(result.styles["windows-11-file-explorer-styler"].some((row) => row.styles.includes("BorderBrush=#cc5e37")));
+  assert.ok(result.styles["windows-11-file-explorer-styler"].some((row) =>
+    row.target === "ContentPresenter > StackPanel > TextBlock" && row.styles.includes("Foreground=#ebedee")
+  ));
 });
 
 test("Beta CLI uses the published JSON protocol and only accepts active per-user configurations", async (t) => {
@@ -274,4 +356,69 @@ test("Beta CLI uses the published JSON protocol and only accepts active per-user
     createWindhawkBetaCli({ executableExists: true, installLocation: dir }, { run: async () => "windhawk-cli 1.7.3" }),
     /2\.0\.0-beta\.1/
   );
+});
+
+test("The IPC requires explicit consent and an active desktop before using the persisted theme", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
+  const start = source.indexOf('ipcMain.handle("theme-studio-windows-style-set",');
+  const end = source.indexOf("\nipcMain.handle(", start + 1);
+  assert.ok(start >= 0 && end > start);
+  let handler;
+  const calls = [];
+  const sync = {
+    enable: async (theme) => { calls.push(["enable", theme]); return { contrastFallback: false }; },
+    restore: async (disable) => { calls.push(["restore", disable]); },
+    status: () => ({ enabled: true, pendingMods: [] })
+  };
+  const context = {
+    ipcMain: { handle: (_channel, callback) => { handler = callback; } },
+    requireTrustedWindow: () => {},
+    process: { platform: "win32" },
+    desktopOverlayReady: false,
+    desktopRestoring: false,
+    quitting: false,
+    settings: { theme: "active-saved-theme" },
+    getWindhawkStyleSync: () => sync,
+    resolveThemeName: (name) => name,
+    loadTheme: (name) => ({ name })
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  await assert.rejects(handler({}, { enabled: true }), /ausdrückliche Bestätigung/);
+  await assert.rejects(handler({}, { enabled: true, confirmed: true }), /nicht.*bereit/);
+  assert.deepEqual(calls, []);
+  context.desktopOverlayReady = true;
+  await handler({}, { enabled: true, confirmed: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["enable", { name: "active-saved-theme" }]]);
+  await handler({}, { enabled: false });
+  assert.deepEqual(calls.at(-1), ["restore", true]);
+});
+
+test("Background color sync is skipped outside the active desktop and reads the saved theme", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
+  const start = source.indexOf("async function syncWindhawkStyle(");
+  const end = source.indexOf("\nfunction reportWindhawkSyncError(", start);
+  assert.ok(start >= 0 && end > start);
+  const calls = [];
+  const context = {
+    process: { platform: "win32" },
+    desktopOverlayReady: false,
+    quitting: false,
+    desktopRestoring: false,
+    lastWindhawkSyncError: "",
+    settings: { theme: "saved" },
+    resolveThemeName: (name) => name,
+    loadTheme: (name) => ({ name }),
+    getWindhawkStyleSync: () => ({
+      sync: async (theme) => { calls.push(theme.name); return { enabled: true }; }
+    })
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  await context.syncWindhawkStyle();
+  assert.deepEqual(calls, []);
+  context.desktopOverlayReady = true;
+  await context.syncWindhawkStyle();
+  assert.deepEqual(calls, ["saved"]);
+  context.quitting = true;
+  await context.syncWindhawkStyle();
+  assert.deepEqual(calls, ["saved"]);
 });

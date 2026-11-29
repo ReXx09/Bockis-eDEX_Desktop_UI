@@ -26,3 +26,14 @@ test("Keyed text uses selected locale and English fallback", () => {
   assert.equal(i18n.t("missing.key"), "[missing:missing.key]");
   assert.equal(i18n.missingKeys()[0], "missing.key");
 });
+
+test("Windhawk beta text matches the JSON source in every browser locale", () => {
+  for (const lang of langs) {
+    let browserMessages;
+    const context = { window: { edexI18n: { register: (_language, messages) => { browserMessages = messages; } } } };
+    vm.runInNewContext(fs.readFileSync(path.join(root, "locales", `${lang}.js`), "utf8"), context);
+    for (const [key, value] of Object.entries(data[lang]).filter(([key]) => key.startsWith("studio.windhawk.beta."))) {
+      assert.equal(browserMessages[key], value, `${lang}: ${key}`);
+    }
+  }
+});

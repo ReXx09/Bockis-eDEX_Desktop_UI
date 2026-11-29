@@ -1010,7 +1010,8 @@ function findWindhawkInstallation() {
     "              if ($executable) { $executableExists = Test-Path -LiteralPath $executable -PathType Leaf }",
     "              if ($executableExists) {",
     "                if (-not $location) { $location = Split-Path -Parent $executable }",
-    "                $items += [pscustomobject]@{ version = [string]$item.GetValue('DisplayVersion', ''); installLocation = $location; executableExists = $true }",
+    "                $cliExists = $location -and (Test-Path -LiteralPath (Join-Path $location 'windhawk-cli.exe') -PathType Leaf)",
+    "                $items += [pscustomobject]@{ version = [string]$item.GetValue('DisplayVersion', ''); installLocation = $location; executableExists = $true; cliExists = [bool]$cliExists }",
     "              }",
     "            }",
     "          } finally { $item.Dispose() }",
@@ -1037,6 +1038,7 @@ function findWindhawkInstallation() {
         const parsed = JSON.parse(String(stdout || "").trim());
         const installations = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
         const installation = installations.find((entry) => entry?.version === WINDHAWK_BETA_VERSION)
+          || installations.find((entry) => entry?.cliExists === true)
           || installations.find((entry) => entry && typeof entry.version === "string" && entry.version);
         resolve(installation || null);
       } catch (parseError) {

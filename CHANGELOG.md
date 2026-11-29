@@ -50,6 +50,10 @@
 
 ### Added
 
+- An opt-in Windhawk 2.0.0-beta.1 color bridge applies the active eDEX accent
+  and main text color to supported taskbar, Start and Explorer controls using
+  existing per-user styler mods. It journals its changes and checks for
+  conflicts on restoration; simultaneous Windhawk edits can still be lost.
 - Back button in the desktop and panel tours (`firstRun.introBack`,
   `panelTour.back` in en, de and zh-Hant).
 - All panel tour entry points use one shared `startPanelTour` helper.

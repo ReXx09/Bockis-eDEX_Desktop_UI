@@ -134,11 +134,17 @@ function mainDesktopFixture(dir, coordinator, app, events) {
     appLog: { error: (_event, message) => events.push(message) },
     dialog: { showErrorBox: (_title, message) => events.push(message) },
     console: { error() {} },
+    path,
+    process: { platform: "win32" },
     settings: { theme: "tron", wallpaper: "grid" },
     fs: { existsSync: () => false },
     setTimeout: (callback) => { timer = callback; return 1; },
     clearTimeout: () => { timer = null; },
     hideDesktopIcons: async () => { events.push("icons hidden"); },
+    createWindhawkColorSync: () => ({
+      sync: async () => { events.push("styles synchronized"); return { enabled: false }; }
+    }),
+    resolveThemeName: (name) => name,
     applyAppWallpaper: async () => { events.push("wallpaper applied"); },
     loadTheme: () => ({ colors: {} })
   };
@@ -263,9 +269,9 @@ test("The main process arms recovery before changing the desktop and restores it
   assert.equal(app.entries.size, 1);
   main.runTimer();
   await new Promise(setImmediate);
-  assert.deepEqual(events, ["icons hidden", "wallpaper applied"]);
+  assert.deepEqual(events, ["icons hidden", "styles synchronized", "wallpaper applied"]);
   await main.restoreDesktopStateOnExit();
-  assert.deepEqual(events, ["icons hidden", "wallpaper applied", "icons restored", "wallpaper restored"]);
+  assert.deepEqual(events, ["icons hidden", "styles synchronized", "wallpaper applied", "icons restored", "wallpaper restored"]);
   assert.equal(app.entries.size, 0);
 });
 
@@ -365,6 +371,34 @@ test("A failed restore keeps the recovery entry and still attempts the other bac
   assert.equal(app.entries.size, 1);
   const helper = recovery(dir, app);
   assert.equal(await helper.start({ recoveryOnly: true }), true);
+  assert.equal(app.entries.size, 0);
+});
+
+test("A Windhawk restore failure still restores the desktop and keeps the login recovery", async (t) => {
+  const dir = directory(t);
+  const app = memoryApp();
+  const events = [];
+  let failStyles = false;
+  const normal = recovery(dir, app, {
+    restoreIcons: async () => { events.push("icons"); },
+    restoreWallpaper: async () => { events.push("wallpaper"); },
+    restoreStyles: async () => {
+      events.push("styles");
+      if (failStyles) throw new Error("styles changed externally");
+    }
+  });
+  await normal.start();
+  normal.activate();
+  events.length = 0;
+  failStyles = true;
+
+  await assert.rejects(normal.finish(), /Windhawk-Farben: styles changed externally/);
+  assert.deepEqual(events.sort(), ["icons", "styles", "wallpaper"]);
+  assert.equal(app.entries.size, 1);
+  failStyles = false;
+  const helper = recovery(dir, app, { restoreStyles: async () => { events.push("styles retry"); } });
+  await helper.start({ recoveryOnly: true });
+  assert.ok(events.includes("styles retry"));
   assert.equal(app.entries.size, 0);
 });
 

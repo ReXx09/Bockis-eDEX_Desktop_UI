@@ -157,7 +157,8 @@ test("Preserve active interaction locks while applying a theme", () => {
       body: documentBody,
       documentElement: {style:{setProperty(){}}}
     },
-    window: {innerWidth:1000, innerHeight:800, edexRendererState:{settings:{panelOpacity:100}}},
+    window: {innerWidth:1000, innerHeight:800, edexRendererState:{settings:{panelOpacity:100}},
+      edex: { applyWindowsTheme: () => { throw new Error("Preview must not change Windows"); } }},
     gridSize: () => 32,
     snapGap: () => 32,
     applyUiMetrics() {}
