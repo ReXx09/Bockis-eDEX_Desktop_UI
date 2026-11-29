@@ -22,12 +22,12 @@
     if (embedded && externalNavigation) root.classList.add("studio-external-navigation");
     root.innerHTML = `
       <div class="studio-header"><div><strong data-i18n="studio.header">BOCKIS // THEME STUDIO 2.0</strong><small data-i18n="studio.subtitle">Theme-, Windows- und Desktop-Manager</small></div>
-      <span class="studio-guide-actions"><button type="button" data-act="guide-theme" data-i18n="studio.tour.theme">Theme-Tour</button><button type="button" data-act="guide-windows" data-i18n="studio.tour.windows">Windows-Tour</button>${embedded ? '<button data-act="popout">↗ Eigenes Fenster</button>' : '<span class="studio-version">2.0</span>'}</span></div>
+      <span class="studio-guide-actions"><button type="button" data-act="guide-theme" data-i18n="studio.tour.theme">Theme-Tour</button><button type="button" data-act="guide-windows" data-i18n="studio.tour.windows">Windows-Tour</button>${embedded ? '<button data-act="popout" data-i18n="studio.popout">↗ Eigenes Fenster öffnen</button>' : '<span class="studio-version">2.0</span>'}</span></div>
       <nav class="studio-nav" aria-label="Theme-Studio-Bereiche">
-        <button type="button" class="is-active" data-section="edex" aria-pressed="true"><span>▣</span>eDEX Design</button>
-        <button type="button" data-section="windows" aria-pressed="false"><span>▱</span>Windows 11</button>
-        <button type="button" data-section="desktop" aria-pressed="false"><span>▦</span>Desktop</button>
-        <button type="button" data-section="profiles" aria-pressed="false"><span>⛨</span>Profile &amp; Sicherheit</button>
+        <button type="button" class="is-active" data-section="edex" aria-pressed="true"><span>▣</span><span data-i18n="studio.nav.edex">eDEX Design</span></button>
+        <button type="button" data-section="windows" aria-pressed="false"><span>▱</span><span data-i18n="studio.nav.windows">Windows 11</span></button>
+        <button type="button" data-section="desktop" aria-pressed="false"><span>▦</span><span data-i18n="studio.nav.desktop">Desktop</span></button>
+        <button type="button" data-section="profiles" aria-pressed="false"><span>⛨</span><span data-i18n="studio.nav.profiles">Profile &amp; Sicherheit</span></button>
       </nav>
       <div class="studio-toolbar" data-studio-anchor="theme-library">
        <label>Theme <select data-id="themes" aria-label="Theme auswählen"></select></label>
@@ -52,7 +52,7 @@
           <div class="studio-preview-top"><span>BOCKIS // SYSTEM</span><span>● ONLINE</span></div>
           <div class="studio-preview-grid"><div><b>CPU / STATUS</b><svg viewBox="0 0 160 40"><polyline points="0,30 20,28 30,5 45,32 60,12 80,24 95,10 110,18 130,6 160,20"/></svg></div><div><b>NETWORK</b><svg viewBox="0 0 160 40"><polyline points="0,30 25,22 45,27 70,10 95,22 120,6 145,14 160,8"/></svg></div></div>
           <div class="studio-preview-color-types"><strong>Überschrift / Heading</strong><span>Nebeninformation / Secondary</span><button type="button" disabled>Beispiel-Button</button></div><div class="studio-preview-terminal">&gt; theme preview --live<br><span>Theme Engine online.</span><br>_</div>
-        </div><div class="studio-actions" data-studio-anchor="live-preview"><button data-act="preview" data-i18n="studio.preview">Desktop-Vorschau anzeigen</button><button data-act="compare" data-i18n="studio.compare">Vorher / Nachher</button><button data-act="reset" data-i18n="studio.reset">Vorschau zurücksetzen</button><button data-act="apply" class="studio-primary" data-i18n="studio.activate">Theme aktivieren</button></div>
+        </div><div class="studio-actions" data-studio-anchor="live-preview"><button data-act="preview" data-i18n="studio.preview">Desktop-Vorschau anzeigen</button><label><input data-id="live-preview-toggle" type="checkbox"> <span data-i18n="studio.livePreview">Live-Desktop-Vorschau</span></label><button data-act="compare" data-i18n="studio.compare">Vorher / Nachher</button><button data-act="reset" data-i18n="studio.reset">Vorschau zurücksetzen</button><button data-act="apply" class="studio-primary" data-i18n="studio.activate">Theme aktivieren</button></div>
         <p class="studio-help" data-i18n="studio.previewHelp">Die Studio-Vorschau folgt Eingaben sofort. Die Desktop-Vorschau zeigt den aktuellen Stand einmalig; nach Änderungen erneut anwenden oder zurücksetzen.</p>
         <p class="studio-help">Farben, Terminal-Schrift und Rahmenstil werden in deinem Theme-Paket gespeichert.</p></section></div>
       </section>
@@ -316,6 +316,8 @@
     let studioBootstrap = null;
     let desktopSettings = {};
     let importedDesktop = null;
+    let livePreviewTimer = null;
+    let livePreviewActive = false;
     let activeWindowsFeatures = {};
     let windowsStyleIntegration = null;
     const themeDropdown = get('[data-id="themes"]');
@@ -341,6 +343,26 @@
       const terminalPreview = panel.querySelector(".studio-preview-terminal");
       terminalPreview.style.color = theme.terminal?.foreground || toHex(colors);
       terminalPreview.style.backgroundColor = theme.terminal?.background || colors.light_black;
+    }
+    function scheduleDesktopPreview() {
+      if (!livePreviewActive) return;
+      clearTimeout(livePreviewTimer);
+      livePreviewTimer = setTimeout(async () => {
+        livePreviewTimer = null;
+        try {
+          await api().themeStudioPreview(theme);
+        } catch (error) {
+          status(errorMessage(error), true);
+        }
+      }, 250);
+    }
+    function resetDesktopPreview() {
+      clearTimeout(livePreviewTimer);
+      livePreviewTimer = null;
+      livePreviewActive = false;
+      const livePreviewToggle = get('[data-id="live-preview-toggle"]');
+      if (livePreviewToggle) livePreviewToggle.checked = false;
+      void api().themeStudioResetPreview().catch((error) => status(errorMessage(error), true));
     }
     function isDraftDirty() {
       const name = get('[data-id="name"]').value.trim();
@@ -753,6 +775,7 @@
         theme.terminal = { ...(theme.terminal || {}), [key === "terminalForeground" ? "foreground" : "background"]: value.toLowerCase() };
       } else theme.colors[key] = value.toLowerCase();
       refreshInputs();
+      scheduleDesktopPreview();
       return true;
     }
     for (const input of root.querySelectorAll("[data-color]")) {
@@ -850,7 +873,22 @@
         if (key === "terminalCursor") theme.terminal = { ...(theme.terminal || {}), cursorStyle: input.value };
         updatePreview();
         updateDraftStatus();
+        scheduleDesktopPreview();
     }));
+    get('[data-id="live-preview-toggle"]').addEventListener("change", (event) => {
+      livePreviewActive = Boolean(event.target.checked);
+      if (livePreviewActive) scheduleDesktopPreview();
+      else resetDesktopPreview();
+    });
+    if (typeof MutationObserver !== "undefined" && root.parentNode) {
+      const previewObserver = new MutationObserver(() => {
+        if (!root.isConnected) {
+          previewObserver.disconnect();
+          resetDesktopPreview();
+        }
+      });
+      previewObserver.observe(root.parentNode, { childList: true });
+    }
     get('[data-id="desktop-display"]').addEventListener("change", updateSelectedWallpaper);
     get('[data-id="desktop-sync"]').addEventListener("change", updateSelectedWallpaper);
     get('[data-id="panel-opacity"]').addEventListener("input", () => {
@@ -1068,7 +1106,7 @@
         return status(window.edexI18n?.t?.("studio.previewApplied") || "Desktop-Vorschau angezeigt. Windows bleibt unverändert.");
       }
       if (action === "reset") {
-        await api().themeStudioResetPreview();
+        resetDesktopPreview();
         return status(window.edexI18n?.t?.("studio.previewReset") || "Desktop-Vorschau zurückgesetzt.");
       }
       if (action === "apply") {

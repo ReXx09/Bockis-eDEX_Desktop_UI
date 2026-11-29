@@ -10,7 +10,8 @@ const {
   normalizeFeatures,
   normalizeWindowsOptions,
   windowsAccentDword,
-  windowsColorizationDword
+  windowsColorizationDword,
+  windowsAccentPalette
 } = require("../lib/windows-theme-manager");
 const { createWindowsThemeRegistryStore, entryId, normalizeBackup } = require("../lib/windows-theme-registry");
 
@@ -384,6 +385,7 @@ test("Reports Windows build limits without treating experimental taskbar size as
   const windows11 = windowsThemeCapabilities("win32", "10.0.26100");
   assert.equal(windows11.features.taskbarAlignment.status, "available");
   assert.equal(windows11.features.taskbarSize.status, "experimental");
+  assert.equal(windows11.features.accentColor.verification, "registry-readback-only");
   assert.equal(windowsThemeCapabilities("win32", "unknown").features.taskbarSize.status, "unknown-build");
   assert.equal(windowsThemeCapabilities("linux", "6.8").features.accentColor.status, "unsupported-platform");
 });
@@ -427,11 +429,13 @@ test("Encodes Windows accent and DWM colorization values in their respective byt
   const start = source.indexOf("function windowsThemeTargets(");
   const end = source.indexOf("\nasync function applyWindowsThemeFeature(", start);
   assert.ok(start !== -1 && end > start);
-  const context = {entryId,normalizeWindowsOptions,windowsAccentDword,windowsColorizationDword};
+  const context = {entryId,normalizeWindowsOptions,windowsAccentDword,windowsColorizationDword,windowsAccentPalette};
   vm.runInNewContext(source.slice(start,end),context);
   const targets = context.windowsThemeTargets(FEATURES.accentColor.values,{r:1,g:2,b:3});
   assert.equal(targets[entryId("HKCU\\Software\\Microsoft\\Windows\\DWM","AccentColor")].data,0xff030201);
   assert.equal(targets[entryId("HKCU\\Software\\Microsoft\\Windows\\DWM","ColorizationColor")].data,0xff010203);
+  assert.equal(targets[entryId("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent","AccentPalette")].type, "REG_BINARY");
+  assert.equal(targets[entryId("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent","AccentPalette")].data.length, 32);
 });
 
 test("Theme profile synchronization restores features removed from the active profile", async () => {

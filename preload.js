@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld("edex", {
   raiseOverlay: () => ipcRenderer.invoke("raise-overlay"),
   transferWidget: (targetDisplayId, widget, options = {}) =>
     ipcRenderer.invoke("transfer-widget", { targetDisplayId, widget, confirmReceipt: options?.confirmReceipt === true }),
+  cancelWidgetTransfer: (transferId) => ipcRenderer.invoke("cancel-widget-transfer", String(transferId || "")),
+  completeWidgetTransfer: (transferId) => ipcRenderer.invoke("complete-widget-transfer", String(transferId || "")),
   sendWidgetTransferReceipt: (transferId, result) =>
     ipcRenderer.send("widget-transfer-receipt", { ...result, transferId }),
   getTheme: (name) => ipcRenderer.invoke("get-theme", name),
@@ -187,6 +189,12 @@ contextBridge.exposeInMainWorld("edex", {
   },
   onReceiveWidget: (fn) => {
     ipcRenderer.on("receive-widget", (_e, widget, transferId) => fn(widget, transferId));
+  },
+  onCancelWidgetTransfer: (fn) => {
+    ipcRenderer.on("cancel-widget-transfer", (_e, transferId) => fn(String(transferId || "")));
+  },
+  onCompleteWidgetTransfer: (fn) => {
+    ipcRenderer.on("complete-widget-transfer", (_e, transferId) => fn(String(transferId || "")));
   },
   onShutdownRequested: (fn) => {
     ipcRenderer.on("shutdown-request", () => fn());

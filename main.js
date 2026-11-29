@@ -26,7 +26,8 @@ const {
   normalizeFeatures,
   normalizeWindowsOptions,
   windowsAccentDword,
-  windowsColorizationDword
+  windowsColorizationDword,
+  windowsAccentPalette
 } = require("./lib/windows-theme-manager");
 const { createWindowsThemeRegistryStore, entryId, writeJsonAtomically } = require("./lib/windows-theme-registry");
 const { parseWindowsThemeFile } = require("./lib/windows-theme-importer");
@@ -1097,7 +1098,7 @@ function runRegistry(args) {
   });
 }
 
-function readRegistryDwords(entries) {
+function readRegistryValues(entries) {
   const items = entries.map((entry) => {
     const subKey = String(entry.key).replace(/^HKCU\\/i, "");
     if (subKey === entry.key) throw new Error(`Nicht unterstützter Registry-Pfad: ${entry.key}`);
@@ -1112,9 +1113,14 @@ function readRegistryDwords(entries) {
     "  if ($null -eq $registryKey) { [Console]::Out.WriteLine('{\"exists\":false}'); continue }",
     "  try {",
     "    if ($registryKey.GetValueNames() -notcontains [string]$item.name) { [Console]::Out.WriteLine('{\"exists\":false}'); continue }",
-    "    if ($registryKey.GetValueKind([string]$item.name) -ne [Microsoft.Win32.RegistryValueKind]::DWord) { throw \"Unsupported registry type for $($item.name)\" }",
-    "    $data = ([long]$registryKey.GetValue([string]$item.name)) -band 0xffffffffL",
-    "    $result = @{ exists = $true; type = 'REG_DWORD'; data = $data }",
+    "    $kind = $registryKey.GetValueKind([string]$item.name)",
+    "    if ($kind -eq [Microsoft.Win32.RegistryValueKind]::DWord) {",
+    "      $data = ([long]$registryKey.GetValue([string]$item.name)) -band 0xffffffffL",
+    "      $result = @{ exists = $true; type = 'REG_DWORD'; data = $data }",
+    "    } elseif ($kind -eq [Microsoft.Win32.RegistryValueKind]::Binary) {",
+    "      $data = @($registryKey.GetValue([string]$item.name)) | ForEach-Object { [int]$_ }",
+    "      $result = @{ exists = $true; type = 'REG_BINARY'; data = $data }",
+    "    } else { throw \"Unsupported registry type for $($item.name)\" }",
     "    [Console]::Out.WriteLine((ConvertTo-Json -InputObject $result -Compress))",
     "  } finally { $registryKey.Dispose() }",
     "}"
@@ -1140,12 +1146,24 @@ function readRegistryDwords(entries) {
   });
 }
 
+function readRegistryDwords(entries) {
+  return readRegistryValues(entries);
+}
+
 function readRegistryDword(key, name) {
   return readRegistryDwords([{ key, name }]).then((values) => values[0]);
 }
 
-async function writeRegistryDword(key, name, data) {
+async function writeRegistryValue(key, name, data, type = "REG_DWORD") {
+  if (type === "REG_BINARY") {
+    const encoded = data.map((byte) => Number(byte).toString(16).padStart(2, "0")).join("");
+    return runRegistry(["ADD", key, "/v", name, "/t", "REG_BINARY", "/d", encoded, "/f"]);
+  }
   return runRegistry(["ADD", key, "/v", name, "/t", "REG_DWORD", "/d", `0x${data.toString(16).padStart(8, "0")}`, "/f"]);
+}
+
+async function writeRegistryDword(key, name, data) {
+  return writeRegistryValue(key, name, data, "REG_DWORD");
 }
 
 async function deleteRegistryValue(key, name) {
@@ -1156,9 +1174,18 @@ async function deleteRegistryValue(key, name) {
 const windowsThemeRegistryStore = createWindowsThemeRegistryStore({
   read: readRegistryDword,
   readMany: readRegistryDwords,
-  write: writeRegistryDword,
+  write: writeRegistryValue,
   remove: deleteRegistryValue
 });
+
+const pendingWidgetTransfers = new Map();
+const windowsThemeTestTimers = new Map();
+
+function cancelWindowsThemeTest(featureId) {
+  const timer = windowsThemeTestTimers.get(featureId);
+  if (timer) clearTimeout(timer);
+  windowsThemeTestTimers.delete(featureId);
+}
 
 function windowsThemeEntries(featureIds) {
   const entries = new Map();
@@ -1177,12 +1204,18 @@ function windowsThemeTargets(entries, rgb, options = {}) {
       ? windowsAccentDword(rgb)
       : entry.value === "colorizationAccent"
         ? windowsColorizationDword(rgb)
+      : entry.value === "accentPalette"
+        ? windowsAccentPalette(rgb)
       : entry.value === "taskbarAlignment"
         ? windowsOptions.taskbarAlignment === "left" ? 0 : 1
         : entry.value === "taskbarSize"
           ? ({ small: 0, medium: 1, large: 2 })[windowsOptions.taskbarSize]
           : entry.value;
-    return [entryId(entry.key, entry.name), { exists: true, type: "REG_DWORD", data }];
+    return [entryId(entry.key, entry.name), {
+      exists: true,
+      type: entry.type || "REG_DWORD",
+      data
+    }];
   }));
 }
 
@@ -1277,12 +1310,16 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
   const featureId = String(payload.feature || "");
   const currentSettings = loadSettings(userData);
   const currentFeatures = normalizeFeatures(currentSettings.windowsThemeFeatures);
+  const testTimers = typeof windowsThemeTestTimers === "undefined" ? new Map() : windowsThemeTestTimers;
   let rgb = payload.rgb && typeof payload.rgb === "object" ? payload.rgb : null;
 
   try {
     if (!rgb && fs.existsSync(stateFile)) rgb = readWindowsThemeState(stateFile).rgb;
     if (!rgb || typeof rgb !== "object") rgb = { r: 0, g: 234, b: 255 };
     if (action === "sync") {
+      Object.keys(FEATURES).forEach((id) => {
+        if (typeof cancelWindowsThemeTest === "function") cancelWindowsThemeTest(id);
+      });
       const registry = await syncWindowsThemeSettings(userData, currentSettings, rgb);
       try {
         await syncWindhawkStyle(currentSettings);
@@ -1299,6 +1336,24 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
         return { applied: false, error: "Diese Taskleisten-Anpassung erfordert Windows 11." };
       }
       const applied = await applyWindowsThemeFeature(userData, featureId, rgb, currentSettings);
+      if (typeof cancelWindowsThemeTest === "function") cancelWindowsThemeTest(featureId);
+      else {
+        const existing = testTimers.get(featureId);
+        if (existing) clearTimeout(existing);
+        testTimers.delete(featureId);
+      }
+      const timer = typeof setTimeout === "function"
+        ? setTimeout(async () => {
+          testTimers.delete(featureId);
+          try {
+            await restoreWindowsThemeFeature(userData, featureId);
+          } catch (error) {
+            if (typeof appLog !== "undefined") appLog.error("windows-theme.test-restore", error);
+          }
+        }, 15000)
+        : null;
+      timer?.unref?.();
+      if (timer) testTimers.set(featureId, timer);
       const warning = applied ? themeStudioStore?.recordActivityWarning("windows-test", featureId) : "";
       return {
         applied,
@@ -1310,6 +1365,7 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
       };
     }
     if (action === "restore") {
+      if (typeof cancelWindowsThemeTest === "function") cancelWindowsThemeTest(featureId);
       if (!FEATURES[featureId]) return { applied: false, error: "Unbekannte Windows-Anpassung." };
       const state = readWindowsThemeState(stateFile);
       const features = { ...currentFeatures, [featureId]: false };
@@ -1334,6 +1390,7 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
       return { applied: false, error: "Ungültige Windows-Anpassung oder Aktion." };
     }
     const enabled = payload.enabled;
+    if (typeof cancelWindowsThemeTest === "function") cancelWindowsThemeTest(featureId);
     if (enabled && windowsThemeCapabilities(process.platform, os.release()).features[featureId].status === "requires-windows-11") {
       return { applied: false, error: "Diese Taskleisten-Anpassung erfordert Windows 11." };
     }
@@ -1511,6 +1568,9 @@ ipcMain.handle("raise-overlay", async (event) => {
 
 ipcMain.handle("transfer-widget", async (event, payload) => {
   requireTrustedWindow(event);
+  const transferStore = typeof pendingWidgetTransfers === "undefined"
+    ? new Map()
+    : pendingWidgetTransfers;
   const { targetDisplayId, widget } = payload || {};
   const target = windows.get(Number(targetDisplayId));
   if (!target || target.isDestroyed()) {
@@ -1546,8 +1606,20 @@ ipcMain.handle("transfer-widget", async (event, payload) => {
         finish({ ok: false, uncertain: true, reason: "invalidReceipt", message: "Ungültige Bestätigung vom Zielbildschirm." });
         return;
       }
+      if (receipt.ok) {
+        transferStore.set(transferId, {
+          source: event.sender,
+          target,
+          expiresAt: Date.now() + 30000
+        });
+        setTimeout(() => {
+          const pending = transferStore.get(transferId);
+          if (pending && pending.expiresAt <= Date.now()) transferStore.delete(transferId);
+        }, 30000);
+      }
       finish({
         ok: receipt.ok,
+        ...(receipt.ok && { transferId }),
         ...(receipt.uncertain === true && { uncertain: true }),
         ...(typeof receipt.message === "string" && { message: receipt.message }),
         ...(typeof receipt.warning === "string" && { warning: receipt.warning })
@@ -1964,6 +2036,25 @@ ipcMain.handle("terminal-run", async (event, command, cwd) => {
       resolve({ ok: code === 0, stdout, stderr, code: code ?? 1, cwd: workingDirectory });
     });
   });
+});
+
+ipcMain.handle("cancel-widget-transfer", (event, transferId) => {
+  requireTrustedWindow(event);
+  const transfer = pendingWidgetTransfers.get(String(transferId || ""));
+  if (!transfer || transfer.source !== event.sender) return false;
+  pendingWidgetTransfers.delete(String(transferId));
+  if (!transfer.target.isDestroyed()) transfer.target.webContents.send("cancel-widget-transfer", String(transferId));
+  return true;
+});
+
+ipcMain.handle("complete-widget-transfer", (event, transferId) => {
+  requireTrustedWindow(event);
+  const id = String(transferId || "");
+  const transfer = pendingWidgetTransfers.get(id);
+  if (!transfer || transfer.source !== event.sender) return false;
+  pendingWidgetTransfers.delete(id);
+  if (!transfer.target.isDestroyed()) transfer.target.webContents.send("complete-widget-transfer", id);
+  return true;
 });
 function findOpenSsh() {
   const candidates = [

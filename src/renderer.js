@@ -2954,6 +2954,7 @@ function openPanelSetup(el) {
   const saveButton = modal.querySelector("#panel-setup-save");
   const closeButton = modal.querySelector("#panel-setup-close");
   let saving = false;
+  let completedTransferId = "";
   if (panelNameInput) panelNameInput.value = panelDisplayTitle(id);
   panelBgCustom?.addEventListener("input", () => {
     if (panelBgSelect) panelBgSelect.value = "__custom__";
@@ -3171,6 +3172,7 @@ function openPanelSetup(el) {
           modal.dispatchEvent(new Event("edex:panel-setup-error"));
           return;
         }
+        completedTransferId = String(transfer.transferId || "");
         moveTarget.warning = transfer.warning;
         delete state.layout[id];
         layoutChanged = true;
@@ -3181,6 +3183,7 @@ function openPanelSetup(el) {
       });
       if (!result?.settings) throw new Error(window.edexI18n?.t?.("panelSetup.saveFailed") || "Panel-Einstellungen konnten nicht gespeichert werden.");
       state.settings = result.settings;
+      if (completedTransferId) await window.edex.completeWidgetTransfer?.(completedTransferId);
       committed = true;
       modal.dispatchEvent(new Event("edex:panel-setup-saved"));
       modal.remove();
@@ -3195,6 +3198,13 @@ function openPanelSetup(el) {
       if (result.warning) notices.push(result.warning);
       if (notices.length) toast(notices.join(" "));
     } catch (error) {
+      if (!committed && completedTransferId) {
+        try {
+          await window.edex.cancelWidgetTransfer?.(completedTransferId);
+        } catch (cancelError) {
+          console.error("Could not roll back the transferred panel on the target display:", cancelError);
+        }
+      }
       if (committed) {
         console.error("Panel setup was saved, but the workspace could not be refreshed:", error);
         toast(window.edexI18n?.t?.("panelSetup.refreshFailed") || "Panel gespeichert, aber die Anzeige konnte nicht aktualisiert werden.");
@@ -7535,7 +7545,8 @@ function receivedPanelBox(widget) {
 }
 
 let panelSetupTransferInProgress = false;
-async function receivePanelSetupTransfer(widget) {
+const pendingPanelSetupTransfers = new Map();
+async function receivePanelSetupTransfer(widget, transferId = "") {
   if (widget?.type !== "panel" || !widget.id || widget.id === "dock" || widget.id === "status" || !PANEL_META[widget.id]) {
     return { ok: false, message: window.edexI18n?.t?.("panelSetup.invalidTransfer") || "Ungültiges Panel für die Übertragung." };
   }
@@ -7556,6 +7567,7 @@ async function receivePanelSetupTransfer(widget) {
       }
       applyBoxPx(state.layout[widget.id], position.x, position.y, position.w, position.h);
       await persistLayout();
+      if (transferId) pendingPanelSetupTransfers.set(String(transferId), widget.id);
     } catch (error) {
       delete state.layout[widget.id];
       return { ok: false, uncertain: true, message: error?.message || window.edexI18n?.t?.("panelSetup.targetSaveFailed") || "Panel auf dem Zielbildschirm konnte nicht gespeichert werden." };
@@ -7573,6 +7585,25 @@ async function receivePanelSetupTransfer(widget) {
     panelSetupTransferInProgress = false;
   }
 }
+
+window.edex?.onCancelWidgetTransfer?.(async (transferId) => {
+  const id = String(transferId || "");
+  const panelId = pendingPanelSetupTransfers.get(id);
+  if (!panelId) return;
+  pendingPanelSetupTransfers.delete(id);
+  if (!state.layout[panelId]) return;
+  try {
+    delete state.layout[panelId];
+    await persistLayout();
+    rebuildWorkspace();
+  } catch (error) {
+    console.error("Could not roll back the transferred panel on the target display:", error);
+    toast(window.edexI18n?.t?.("panelSetup.transferWarning") || "Bitte das Panel auf beiden Bildschirmen prüfen.");
+  }
+});
+window.edex?.onCompleteWidgetTransfer?.((transferId) => {
+  pendingPanelSetupTransfers.delete(String(transferId || ""));
+});
 
 function receiveWidget(widget) {
   if (!widget?.type) return;
@@ -7764,6 +7795,7 @@ window.addEventListener("keydown", (event) => {
     if (state.settings.theme && state.settings.theme !== state.bootstrap.themeName) {
       startupTheme = await window.edex.getTheme(state.settings.theme);
     }
+    state.themeName = state.settings.theme || state.themeName;
   }
 
   // Prefer per-display layout; migrate legacy global layout onto primary once.
@@ -8055,7 +8087,7 @@ window.addEventListener("keydown", (event) => {
       receiveWidget(widget);
       return;
     }
-    receivePanelSetupTransfer(widget).then(
+    receivePanelSetupTransfer(widget, transferId).then(
       (result) => window.edex.sendWidgetTransferReceipt(transferId, result),
       (error) => window.edex.sendWidgetTransferReceipt(transferId, { ok: false, uncertain: true, message: error.message || String(error) })
     );

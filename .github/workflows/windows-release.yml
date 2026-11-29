@@ -99,4 +99,4 @@ jobs:
             echo "Release $TAG already exists; refusing to overwrite assets." >&2
             exit 1
           fi
-          gh release create "$TAG" "${assets[@]}" --draft --verify-tag --title "BOCKIS-eDEX $TAG" --notes "Windows x64 installer. Review and test before publishing. SHA-256 checksums are included. Windhawk is required by the installer and requires user consent; the mods and color synchronization are optional."
+          gh release create "$TAG" "${assets[@]}" --draft --verify-tag --title "BOCKIS-eDEX $TAG" --notes "Windows x64 installer. Review and test before publishing. SHA-256 checksums are included. Windhawk integration is optional and requires separate user consent; the installer can be used without enabling it."
