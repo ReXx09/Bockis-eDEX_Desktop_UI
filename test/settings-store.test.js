@@ -25,6 +25,14 @@ test("Persists and clamps the external preview dimensions", (t) => {
   assert.equal(settings.previewModalHeight, 360);
 });
 
+test("Persists unique theme favorites", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-theme-favorites-test-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  saveSettings(dir, { favoriteThemes: [" tron ", "apollo", "tron", ""] });
+  assert.deepEqual(loadSettings(dir).favoriteThemes, ["tron", "apollo"]);
+});
+
 test("Migrates legacy Windows color modes to independent features", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-settings-test-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

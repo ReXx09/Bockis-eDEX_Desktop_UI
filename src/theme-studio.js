@@ -32,9 +32,10 @@
         <button type="button" data-section="profiles" aria-pressed="false"><span>⛨</span><span data-i18n="studio.nav.profiles">Profile &amp; Sicherheit</span></button>
       </nav>
       <div class="studio-toolbar" data-studio-anchor="theme-library">
-       <label><span>Theme-Filter</span> <select data-id="theme-filter" aria-label="Theme-Filter"><option value="all">Alle Themes</option><option value="builtin">eDEX-Themes</option><option value="custom">Eigene Themes</option></select></label>
+       <label><span>Theme-Filter</span> <select data-id="theme-filter" aria-label="Theme-Filter"><option value="all">Alle Themes</option><option value="builtin">eDEX-Themes</option><option value="custom">Eigene Themes</option><option value="favorites">Favoriten</option></select></label>
        <select data-id="themes" class="studio-internal-control" aria-hidden="true" tabindex="-1"></select>
        <input data-id="name" class="studio-internal-control" maxlength="48" placeholder="mein_theme" spellcheck="false" aria-hidden="true" tabindex="-1">
+       <span class="studio-selected-theme" data-id="selected-theme" role="status"></span>
        <button data-act="new" data-i18n="studio.new">Neues Theme</button>
       </div>
       <section class="studio-section is-active" data-section-panel="edex">
@@ -262,9 +263,13 @@
       windowsPage.append(child);
     }
     legacyWindows.remove();
-    // Comparison belongs to the preview page, not the hidden backup page.
+    // Comparison replaces the large preview graphic when activated.
     const comparison = root.querySelector('[data-id="compare"]');
-    if (comparison) previewPage.append(comparison);
+    if (comparison) {
+      const previewGraphic = previewPage.querySelector(".studio-preview");
+      if (previewGraphic) previewPage.insertBefore(comparison, previewGraphic);
+      else previewPage.append(comparison);
+    }
 
     const pages = new Map([
       ["library", libraryPage], ["colors", colorsPage], ["panels", panelsPage],
@@ -294,6 +299,14 @@
     root.__bockisShowPage = showPage;
     showPage("library");
     const get = (selector) => root.querySelector(selector);
+    function updateSelectedThemeIndicator() {
+      const indicator = get('[data-id="selected-theme"]');
+      if (!indicator) return;
+      indicator.textContent = selected
+        ? `Ausgewählt: ${selected} · Dieses Theme wird bearbeitet`
+        : "Kein gespeichertes Theme ausgewählt";
+      indicator.dataset.selected = String(Boolean(selected));
+    }
     function startStudioTour(kind) {
       if (root.__bockisStudioTourClose) root.__bockisStudioTourClose(false);
       const windows = kind === "windows";
@@ -412,6 +425,7 @@
     root.__bockisStartStudioTour = startStudioTour;
     let theme = defaultTheme();
     let selected = "tron";
+    let favoriteThemes = new Set(Array.isArray(runtimeSettings?.favoriteThemes) ? runtimeSettings.favoriteThemes : []);
     let inProgress = false;
     let originalTheme = JSON.parse(JSON.stringify(theme));
     let studioBootstrap = null;
@@ -509,18 +523,19 @@
     ])].sort((a, b) => a.localeCompare(b));
     const filteredThemeNames = () => {
       const filter = themeFilter?.value || "all";
-      return filter === "all" || !Array.isArray(themeCatalog[filter])
-        ? allThemeNames()
-        : themeCatalog[filter];
+      if (filter === "favorites") return allThemeNames().filter((name) => favoriteThemes.has(name));
+      if (filter === "all" || !Array.isArray(themeCatalog[filter])) return allThemeNames();
+      // Theme update notifications may only contain the flat list. Do not
+      // blank the visible library while category metadata is being refreshed.
+      return themeCatalog[filter].length ? themeCatalog[filter] : allThemeNames();
     };
     const status = (message, error = false) => {
       const element = get('[data-id="status"]');
       element.textContent = message;
       element.classList.toggle("studio-error", error);
     };
-    function updatePreview() {
-      const colors = theme.colors;
-      const panel = get(".studio-preview");
+    function applyPreviewTheme(panel, sample) {
+      const colors = sample.colors;
       panel.style.setProperty("--studio-accent", toHex(colors));
       panel.style.setProperty("--studio-text", colors.text || toHex(colors));
       panel.style.setProperty("--studio-heading", colors.heading || colors.text || toHex(colors));
@@ -529,11 +544,18 @@
       panel.style.setProperty("--studio-bg", colors.black);
       panel.style.setProperty("--studio-surface", colors.light_black);
       panel.style.setProperty("--studio-warning", colors.yellow);
-      panel.style.setProperty("--studio-font", `"${theme.cssvars?.font_main || "United Sans Medium"}", "Rajdhani", "Segoe UI", sans-serif`);
-      panel.dataset.panelStyle = theme.panelStyle || "square";
+      panel.style.setProperty("--studio-font", `"${sample.cssvars?.font_main || "United Sans Medium"}", "Rajdhani", "Segoe UI", sans-serif`);
+      panel.dataset.panelStyle = sample.panelStyle || "square";
       // The studio sample uses a CPU panel when the automatic profile is selected.
-      window.edexFrameLayouts?.applyVariables?.(panel, theme);
-      panel.dataset.frameLayout = window.edexFrameLayouts?.resolve?.(theme, "cpu") || "standard";
+      window.edexFrameLayouts?.applyVariables?.(panel, sample);
+      panel.dataset.frameLayout = window.edexFrameLayouts?.resolve?.(sample, "cpu") || "standard";
+      const terminalPreview = panel.querySelector(".studio-preview-terminal");
+      terminalPreview.style.color = sample.terminal?.foreground || toHex(colors);
+      terminalPreview.style.backgroundColor = sample.terminal?.background || colors.light_black;
+    }
+    function updatePreview() {
+      const panel = get(".studio-preview");
+      applyPreviewTheme(panel, theme);
       root.style.setProperty("--studio-main-font", `"${theme.cssvars?.font_main || "United Sans Medium"}", "Rajdhani", "Segoe UI", sans-serif`);
       root.style.setProperty("--studio-terminal-font", `"${theme.terminal?.fontFamily || "Fira Mono"}", "Share Tech Mono", Consolas, monospace`);
       const designSample = get('[data-id="design-sample"]');
@@ -541,14 +563,11 @@
         designSample.dataset.panelStyle = theme.panelStyle || "square";
         designSample.dataset.frameLayout = window.edexFrameLayouts?.resolve?.(theme, "cpu") || "standard";
         window.edexFrameLayouts?.applyVariables?.(designSample, theme);
-        designSample.style.setProperty("--studio-accent", toHex(colors));
-        designSample.style.setProperty("--studio-bg", colors.black);
-        designSample.style.setProperty("--studio-surface", colors.light_black);
-        designSample.style.setProperty("--studio-text", colors.text || toHex(colors));
+        designSample.style.setProperty("--studio-accent", toHex(theme.colors));
+        designSample.style.setProperty("--studio-bg", theme.colors.black);
+        designSample.style.setProperty("--studio-surface", theme.colors.light_black);
+        designSample.style.setProperty("--studio-text", theme.colors.text || toHex(theme.colors));
       }
-      const terminalPreview = panel.querySelector(".studio-preview-terminal");
-      terminalPreview.style.color = theme.terminal?.foreground || toHex(colors);
-      terminalPreview.style.backgroundColor = theme.terminal?.background || colors.light_black;
       updatePreviewSource();
     }
     function setStudioPreviewOpen(open) {
@@ -564,7 +583,7 @@
             });
           }
           const previewDrawer = root.querySelector(".studio-preview-drawer");
-          const syncExternalPreviewPosition = () => {
+          const syncExternalPreviewPosition = (event) => {
             if (root.dataset.previewOpen !== "true" || !previewDrawer) return;
             const widthValue = Number(settingsModal.querySelector("#set-preview-width")?.value || runtimeSettings?.previewModalWidth || 520);
             const heightValue = Number(settingsModal.querySelector("#set-preview-height")?.value || runtimeSettings?.previewModalHeight || 720);
@@ -579,11 +598,17 @@
             const settingsRect = settingsModal.getBoundingClientRect();
             const previewRect = previewDrawer.getBoundingClientRect();
             const gap = 16;
-            const left = Math.max(8, Math.round((viewportWidth - settingsRect.width - previewRect.width - gap) / 2));
-            const top = Math.max(8, Math.round((viewportHeight - settingsRect.height) / 2));
+            const preserveSettingsPosition = event?.type === "settings-modal-moved";
+            const left = preserveSettingsPosition
+              ? Math.max(8, Math.min(viewportWidth - settingsRect.width - 8, Math.round(settingsRect.left)))
+              : Math.max(8, Math.round((viewportWidth - settingsRect.width - previewRect.width - gap) / 2));
+            const top = preserveSettingsPosition
+              ? Math.max(8, Math.min(viewportHeight - settingsRect.height - 8, Math.round(settingsRect.top)))
+              : Math.max(8, Math.round((viewportHeight - settingsRect.height) / 2));
             settingsModal.style.setProperty("left", `${left}px`, "important");
             settingsModal.style.setProperty("top", `${top}px`, "important");
-            previewDrawer.style.setProperty("left", `${left + settingsRect.width + gap}px`, "important");
+            const previewLeft = Math.min(left + settingsRect.width + gap, Math.max(8, viewportWidth - previewWidth - 8));
+            previewDrawer.style.setProperty("left", `${previewLeft}px`, "important");
             previewDrawer.style.setProperty("right", "auto", "important");
             previewDrawer.style.setProperty("top", `${top}px`, "important");
           };
@@ -1355,6 +1380,8 @@
     }
     function renderComparison() {
       const container = get('[data-id="compare"]');
+      const sourcePreview = get(".studio-preview");
+      sourcePreview.hidden = true;
       container.replaceChildren();
       container.classList.add("studio-compare-slider");
       const viewport = document.createElement("div");
@@ -1364,32 +1391,16 @@
       const divider = document.createElement("div");
       divider.className = "studio-compare-divider";
       divider.setAttribute("aria-hidden", "true");
-      const cards = [];
-      for (const [title, sample] of [["Vorher", originalTheme], ["Nachher", theme]]) {
-        const card = document.createElement("div");
-        card.className = "studio-compare-card";
-        card.dataset.side = title === "Vorher" ? "before" : "after";
-        const heading = document.createElement("strong");
-        heading.textContent = title;
-        card.append(heading);
-        for (const [name, color] of [
-          ["Akzent", toHex(sample.colors)],
-          ["Panel", sample.colors.black],
-          ["Terminal", sample.terminal?.background || sample.colors.light_black]
-        ]) {
-          const swatch = document.createElement("span");
-          swatch.className = "studio-swatch";
-          swatch.style.backgroundColor = color;
-          swatch.textContent = `${name} ${color}`;
-          card.append(swatch);
-        }
-        const typography = document.createElement("small");
-        typography.textContent = `${sample.cssvars?.font_main || "United Sans Medium"} · ${sample.terminal?.fontFamily || "Fira Mono"} · ${sample.panelStyle || "square"}`;
-        card.append(typography);
-        cards.push(card);
-      }
-      viewport.append(cards[1]);
-      beforeLayer.append(cards[0]);
+      const beforePreview = sourcePreview.cloneNode(true);
+      const afterPreview = sourcePreview.cloneNode(true);
+      beforePreview.hidden = false;
+      afterPreview.hidden = false;
+      beforePreview.className = "studio-compare-preview studio-compare-preview-before";
+      afterPreview.className = "studio-compare-preview studio-compare-preview-after";
+      applyPreviewTheme(beforePreview, originalTheme);
+      applyPreviewTheme(afterPreview, theme);
+      viewport.append(afterPreview);
+      beforeLayer.append(beforePreview);
       viewport.append(beforeLayer, divider);
       const range = document.createElement("input");
       range.type = "range";
@@ -1476,6 +1487,10 @@
       const row = document.createElement("article");
       row.className = "studio-library-row";
       row.dataset.themeName = name;
+      if (name === selected) {
+        row.classList.add("is-selected");
+        row.setAttribute("aria-current", "true");
+      }
       const identity = document.createElement("div");
       identity.className = "studio-library-identity";
       const title = document.createElement("strong");
@@ -1486,22 +1501,32 @@
 
       const actions = document.createElement("div");
       actions.className = "studio-library-actions";
-      for (const [action, label] of [
-        ["load", "Laden"],
-        ["edit", "Bearbeiten"],
-        ["save", "Speichern"],
-        ["delete", "Löschen"]
+      for (const [action, icon, label] of [
+        ["load", "▶", "Theme laden"],
+        ["edit", "✎", "Theme bearbeiten"],
+        ["save", "⇩", "Theme speichern"],
+        ["delete", "×", "Theme löschen"],
+        ["favorite", "★", "Favorit markieren"]
       ]) {
         const button = document.createElement("button");
         button.type = "button";
         button.dataset.libraryAction = action;
-        button.textContent = label;
+        button.textContent = icon;
+        button.title = label;
+        button.setAttribute("aria-label", label);
+        if (action === "favorite" && favoriteThemes.has(name)) {
+          button.classList.add("is-favorite");
+          button.textContent = "★";
+          button.title = "Favorit entfernen";
+          button.setAttribute("aria-label", "Favorit entfernen");
+        }
         actions.append(button);
       }
       row.append(identity, actions);
       return { row, identity, meta, actions };
     }
     async function renderThemeLibrary(themes) {
+      updateSelectedThemeIndicator();
       const token = ++libraryRenderToken;
       libraryList.replaceChildren();
       if (!themes.length) {
@@ -1518,6 +1543,17 @@
         entry.actions.querySelectorAll("[data-library-action]").forEach((button) => {
           button.addEventListener("click", busy(async () => {
             const rowAction = button.dataset.libraryAction;
+            if (rowAction === "favorite") {
+              if (favoriteThemes.has(entry.name)) favoriteThemes.delete(entry.name);
+              else favoriteThemes.add(entry.name);
+              const favorites = [...favoriteThemes].sort((a, b) => a.localeCompare(b));
+              await api().saveSettings({ favoriteThemes: favorites });
+              if (runtimeSettings) runtimeSettings.favoriteThemes = favorites;
+              await renderThemeLibrary(filteredThemeNames());
+              return status(favoriteThemes.has(entry.name)
+                ? `Theme „${entry.name}“ zu den Favoriten hinzugefügt.`
+                : `Theme „${entry.name}“ aus den Favoriten entfernt.`);
+            }
             if (rowAction === "load") {
               await loadSelection(entry.name, true);
               showPage("preview");
@@ -1548,10 +1584,13 @@
     root.__bockisSetThemeList = (themes) => {
       try {
         setThemeOptions(themes, selected);
+        const knownCustom = themeCatalog.custom.filter((name) => themes.includes(name));
         themeCatalog = {
           all: themes,
-          builtin: themeCatalog.builtin.filter((name) => themes.includes(name)),
-          custom: themeCatalog.custom.filter((name) => themes.includes(name))
+          builtin: themeCatalog.builtin.filter((name) => themes.includes(name)).length
+            ? themeCatalog.builtin.filter((name) => themes.includes(name))
+            : themes.filter((name) => !knownCustom.includes(name)),
+          custom: knownCustom
         };
         void renderThemeLibrary(filteredThemeNames()).catch((error) => status(errorMessage(error), true));
       }
@@ -1563,6 +1602,7 @@
         ? runtimeThemeName : (result.active || "tron");
       activeDesktopPreset = result.preset || "";
       setThemeOptions(result.themes, result.themes.includes(selectName) ? selectName : result.active);
+      updateSelectedThemeIndicator();
       themeCatalog = {
         all: result.themes,
         builtin: Array.isArray(result.builtinThemes) ? result.builtinThemes : result.themes,
@@ -1812,6 +1852,7 @@
           await resetDesktopPreview();
           theme = result.theme;
           selected = "";
+          updateSelectedThemeIndicator();
           importedDesktop = null;
           themeDropdown.value = "";
           originalTheme = JSON.parse(JSON.stringify(theme));
@@ -1822,6 +1863,12 @@
           return status(`Windows-Theme „${result.imported.displayName}“ nur eingelesen. Windows wurde nicht verändert; zum Übernehmen als eDEX-Theme speichern.`);
         }
         if (action === "compare") {
+          const comparison = get('[data-id="compare"]');
+          if (!comparison.hidden) {
+            comparison.hidden = true;
+            get(".studio-preview").hidden = false;
+            return;
+          }
           renderComparison();
           return;
         }
@@ -1832,6 +1879,7 @@
           await resetDesktopPreview();
           theme = imported.theme;
           selected = imported.name;
+          updateSelectedThemeIndicator();
           originalTheme = JSON.parse(JSON.stringify(theme));
           renderWindowsImport(theme.windowsThemeImport);
           importedDesktop = imported.desktop || null;
@@ -1869,8 +1917,10 @@
           await load(result.name);
           const bootstrap = await api().bootstrap();
           studioBootstrap = bootstrap;
+          favoriteThemes = new Set(Array.isArray(bootstrap?.settings?.favoriteThemes) ? bootstrap.settings.favoriteThemes : []);
           desktopSettings = bootstrap.settings || {};
           renderDesktopSettings(desktopSettings);
+          await renderThemeLibrary(filteredThemeNames());
           renderWindowsFeatures(desktopSettings.windowsThemeFeatures);
           const warning = await refreshHistoryAfterCommit(result.warning);
           return status(result.windowsApplied || bootstrap.platform !== "win32"
@@ -1896,6 +1946,7 @@
         await resetDesktopPreview();
         theme = defaultTheme();
         selected = "";
+        updateSelectedThemeIndicator();
         importedDesktop = null;
         themeDropdown.value = "";
         originalTheme = JSON.parse(JSON.stringify(theme));
@@ -1925,6 +1976,13 @@
         selected = saved.name;
         originalTheme = JSON.parse(JSON.stringify(theme));
         get('[data-id="name"]').value = selected;
+        const selectedIndicator = typeof root !== "undefined"
+          ? root.querySelector?.('[data-id="selected-theme"]')
+          : null;
+        if (selectedIndicator) {
+          selectedIndicator.textContent = `Ausgewählt: ${selected} · Dieses Theme wird bearbeitet`;
+          selectedIndicator.dataset.selected = "true";
+        }
         setThemeOptions(saved.themes, selected);
         refreshInputs();
         const warning = await refreshHistoryAfterCommit(saved.warning);
@@ -2033,6 +2091,8 @@
         const bootstrap = await api().bootstrap();
         studioBootstrap = bootstrap;
         desktopSettings = bootstrap?.settings || {};
+        favoriteThemes = new Set(Array.isArray(desktopSettings.favoriteThemes) ? desktopSettings.favoriteThemes : []);
+        await renderThemeLibrary(filteredThemeNames());
         window.edexI18n?.setLocale?.(desktopSettings.locale || "en");
         window.edexI18n?.translatePage?.(root);
         if (taskbarAlignmentInput) taskbarAlignmentInput.value = desktopSettings.windowsTaskbarAlignment || "center";
