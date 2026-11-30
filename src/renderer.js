@@ -48,6 +48,8 @@ const DEFAULT_WIDGETS_SECONDARY = {};
 const DEFAULT_DESKTOP_PRIMARY = { x: 18, y: 2, w: 47, h: 78 };
 const DEFAULT_DESKTOP_SECONDARY = { x: 8, y: 8, w: 84, h: 84 };
 
+const PANEL_VERSION = "v1.0.2";
+
 const PANEL_META = {
   clock: { title: "Uhr", box: { x: 1.2, y: 2, w: 16, h: 8 } },
   coderain: { title: "Code-Hintergrund", box: { x: 34, y: 64, w: 16, h: 22 } },
@@ -72,6 +74,10 @@ const PANEL_META = {
   dock: { title: "Dock", box: { x: 25, y: 94, w: 50, h: 6 } },
   taskdock: { title: "Task-Panel", box: { x: 25, y: 86, w: 50, h: 7, zone: "edge" } }
 };
+
+Object.values(PANEL_META).forEach((meta) => {
+  meta.version = PANEL_VERSION;
+});
 
 const WEATHER_LOCATION_PRESETS = [
   "Berlin",
@@ -614,7 +620,8 @@ const panelZoneMode = (...args) => window.edexDesktopLayout.panelZoneMode(...arg
 const centralZoneRect = (...args) => window.edexDesktopLayout.centralZoneRect(...args);
 const panelZoneRect = (...args) => window.edexDesktopLayout.panelZoneRect(...args);
 // Snap-Grid is a scaling-zone feature. Edge panels use temporary focus instead.
-const isEdgeZonePanel = (id) => window.edexEdgePanelFocus.isEdge(state.layout, id);
+const isEdgeZonePanel = (id) => state.settings?.edgeZoneEnabled !== false
+  && window.edexEdgePanelFocus.isEdge(state.layout, id);
 let edgeFocusSession = null;
 function updateEdgeSnapButton(el, focused = false) {
   const button = el?.querySelector('[data-card-act="snap"]');
@@ -1187,7 +1194,9 @@ function clearSnapGuides() {
 function showPanelZone(el) {
   const overlay = document.getElementById("zone-overlay");
   if (!overlay) return;
-  const edge = panelZoneMode(el) === "edge" && state.settings.windowZoneEnabled !== false;
+  const edge = panelZoneMode(el) === "edge"
+    && state.settings.windowZoneEnabled !== false
+    && state.settings.edgeZoneEnabled !== false;
   const zone = edge ? centralZoneRect() : panelZoneRect(el);
   overlay.classList.toggle("edge", edge);
   overlay.classList.add("on");
@@ -1202,21 +1211,18 @@ function showWindowZonePreview(settingsModal) {
   const guides = document.getElementById("snap-guides");
   if (!overlay || !guides) return;
   const enabled = Boolean(settingsModal.querySelector("#set-window-zone-enabled")?.checked);
-  if (!enabled) {
-    overlay.classList.remove("on", "edge", "preview");
-    guides.classList.remove("on");
-    return;
-  }
   const readMargin = (id, fallback) => {
     const value = Number(settingsModal.querySelector(id)?.value);
     return Number.isFinite(value) ? Math.max(0, Math.min(45, value)) : fallback;
   };
-  const zone = window.edexDesktopLayout.centralZoneRect({
-    left: readMargin("#set-zone-left", 18),
-    top: readMargin("#set-zone-top", 8),
-    right: readMargin("#set-zone-right", 18),
-    bottom: readMargin("#set-zone-bottom", 8)
-  });
+  const zone = enabled
+    ? window.edexDesktopLayout.centralZoneRect({
+      left: readMargin("#set-zone-left", 18),
+      top: readMargin("#set-zone-top", 8),
+      right: readMargin("#set-zone-right", 18),
+      bottom: readMargin("#set-zone-bottom", 8)
+    })
+    : workspaceRect();
   overlay.classList.remove("edge");
   overlay.classList.add("on", "preview");
   overlay.style.left = `${zone.x}px`;
@@ -2162,9 +2168,13 @@ function renderTaskDockItems() {
   applyTaskDockSizing(host);
   window.edexI18n?.translatePage?.(host);
   host.querySelectorAll("[data-task-dock-path]").forEach((button) => {
+    const item = taskbarDockItems.find((candidate) => candidate.path === button.dataset.taskDockPath);
     button.addEventListener("click", async () => {
-      const item = taskbarDockItems.find((candidate) => candidate.path === button.dataset.taskDockPath);
       if (item) await openTaskDockItem(item);
+    });
+    button.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      showTaskDockContextMenu(event, { pinned: true, item });
     });
   });
   host.querySelectorAll("[data-task-window-hwnd]").forEach((button) => {
@@ -2177,6 +2187,67 @@ function renderTaskDockItems() {
         await window.edex?.activateTaskbarWindow?.(hwnd);
       }
     });
+    button.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      const item = taskbarWindowItems.find((candidate) => String(candidate.hwnd) === button.dataset.taskWindowHwnd);
+      if (item) showTaskDockContextMenu(event, { pinned: false, item });
+    });
+  });
+}
+
+function showTaskDockContextMenu(event, { pinned, item }) {
+  document.querySelector(".task-dock-context-menu")?.remove();
+  const menu = document.createElement("div");
+  menu.className = "task-dock-context-menu";
+  menu.setAttribute("role", "menu");
+  const actions = pinned
+    ? [
+      ["open", "Öffnen"],
+      ["reveal", "Im Explorer anzeigen"]
+    ]
+    : [
+      ["activate", "Aktivieren"],
+      [item.minimized ? "restore" : "minimize", item.minimized ? "Wiederherstellen" : "Minimieren"],
+      ["close", "Fenster schließen"]
+    ];
+  actions.forEach(([action, label]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.action = action;
+    button.setAttribute("role", "menuitem");
+    button.textContent = label;
+    button.addEventListener("click", async () => {
+      menu.remove();
+      try {
+        if (action === "open") await openTaskDockItem(item);
+        if (action === "reveal") await window.edex?.revealPath?.(item.path);
+        if (action === "activate") await window.edex?.activateTaskbarWindow?.(item.hwnd);
+        if (action === "minimize") await window.edex?.minimizeTaskbarWindow?.(item.hwnd);
+        if (action === "restore") await window.edex?.activateTaskbarWindow?.(item.hwnd);
+        if (action === "close") await window.edex?.closeTaskbarWindow?.(item.hwnd);
+        if (action === "close" || action === "minimize" || action === "restore" || action === "activate") {
+          window.setTimeout(() => renderTaskDockItems(), 120);
+        }
+      } catch (error) {
+        toast(error.message || "Task-Dock-Aktion fehlgeschlagen");
+      }
+    });
+    menu.appendChild(button);
+  });
+  document.body.appendChild(menu);
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  menu.style.left = `${Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8))}px`;
+  const close = (closeEvent) => {
+    if (!menu.contains(closeEvent.target)) menu.remove();
+  };
+  document.addEventListener("pointerdown", close, { once: true });
+  document.addEventListener("keydown", function escape(closeEvent) {
+    if (closeEvent.key === "Escape") {
+      menu.remove();
+      document.removeEventListener("keydown", escape);
+    }
   });
 }
 
@@ -3009,12 +3080,15 @@ function openPanelSetup(el) {
   const iconSetup = id !== "desktop" && id !== "path"
     ? `<tr><td data-i18n="panelSetup.icon">Panel-Icon</td><td><select id="panel-icon-select">${PANEL_ICON_CHOICES.map((icon) => `<option value="${escapeHtml(icon.id)}" ${dockIcon("panel", id) === icon.id ? "selected" : ""}>${escapeHtml(icon.label)}</option>`).join("")}</select></td></tr>`
     : "";
+  const versionSetup = PANEL_META[id]
+    ? `<tr><td data-i18n="panelSetup.version">Panel-Version</td><td><strong>${escapeHtml(PANEL_META[id].version)}</strong></td></tr>`
+    : "";
   const modal = document.createElement("div");
   modal.className = "modal_popup info panel-setup-modal";
   modal.dataset.panelId = id;
   modal.innerHTML = `
     <h1>${escapeHtml(title)} - Setup</h1>
-    <table><tr><th data-i18n="panelSetup.option">Option</th><th data-i18n="panelSetup.value">Wert</th></tr>${nameSetup}${zoneSetup}${tourSetup}${backgroundSetup}${iconSetup}${body}
+    <table><tr><th data-i18n="panelSetup.option">Option</th><th data-i18n="panelSetup.value">Wert</th></tr>${versionSetup}${nameSetup}${zoneSetup}${tourSetup}${backgroundSetup}${iconSetup}${body}
       <tr><td data-i18n="panelSetup.panelFontSize">Panel-Schriftgröße</td><td><input id="panel-font-scale" type="number" min="0.7" max="1.8" step="0.1"></td></tr></table>
     <div class="settings-footer">
       <button type="button" id="panel-setup-save" data-i18n="studio.save">Speichern</button>
@@ -3869,9 +3943,29 @@ function openAddPicker(focusPage = "regular") {
     ?? (Number(state.settings?.dockWidth) || 720);
   const dockH = window.dockPanel?.dockHeight?.(state)
     ?? (Number(state.settings?.dockHeight) || 72);
+  const dockLabelColor = String(state.settings?.dockLabelColor || "theme");
+  const taskbarIntegration = state.settings?.taskbarIntegrationEnabled === true;
+  const taskDockAutoGrow = state.settings?.taskDockAutoGrow !== false;
+  const taskDockMaxWidth = Number(state.settings?.taskDockMaxWidth) || 90;
+  const taskDockTileSize = ["compact", "standard", "large"].includes(state.settings?.taskDockTileSize)
+    ? state.settings.taskDockTileSize : "standard";
+  const taskDockShowLabels = state.settings?.taskDockShowLabels !== false;
   const modal = document.createElement("div");
   modal.id = "addPickerModal";
   modal.className = "modal_popup info settings-modal add-picker-modal";
+  const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1;
+  const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 1;
+  const maxWidth = Math.max(320, viewportWidth - 32);
+  const maxHeight = Math.max(360, viewportHeight - 48);
+  const width = Math.min(Math.max(760, Math.round(Number(state.settings?.settingsModalWidth) || 1420)), Math.min(1600, maxWidth));
+  const height = Math.min(Math.max(480, Math.round(Number(state.settings?.settingsModalHeight) || 736)), maxHeight);
+  modal.style.setProperty("width", `${width}px`, "important");
+  modal.style.setProperty("height", `${height}px`, "important");
+  modal.style.setProperty("max-width", `${width}px`, "important");
+  modal.style.setProperty("max-height", `${height}px`, "important");
+  modal.style.setProperty("left", `${Math.max(8, (viewportWidth - width) / 2)}px`, "important");
+  modal.style.setProperty("top", `${Math.max(8, (viewportHeight - height) / 2)}px`, "important");
+  modal.style.setProperty("transform", "none", "important");
   modal.innerHTML = `
     <h1 data-i18n="addPicker.title">Container hinzufügen</h1>
     <div id="addPicker" class="settings-workspace">
@@ -3971,6 +4065,27 @@ function openAddPicker(focusPage = "regular") {
                 <span>px</span>
               </label>
             </div>
+            <div class="action-row dock-extended-settings" style="align-items:center;gap:0.8rem;flex-wrap:wrap;margin-top:1rem;">
+              <label style="display:inline-flex;align-items:center;gap:0.35rem;">
+                <input type="checkbox" id="dock-taskbar-integration" ${taskbarIntegration ? "checked" : ""}>
+                <span>Windows-Taskbar-Integration</span>
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:0.35rem;">
+                <span>Beschriftungsfarbe</span>
+                <select id="dock-label-color-mode">
+                  <option value="theme" ${dockLabelColor === "theme" ? "selected" : ""}>Theme-Farbe</option>
+                  <option value="custom" ${dockLabelColor !== "theme" ? "selected" : ""}>Benutzerdefiniert</option>
+                </select>
+                <input id="dock-label-color" type="color" value="${dockLabelColor === "theme" ? "#00eaff" : escapeHtml(dockLabelColor)}" ${dockLabelColor === "theme" ? "disabled" : ""} title="Dock-Beschriftungsfarbe">
+              </label>
+            </div>
+            <h3 style="margin-top:1.2rem;">Task-Dock</h3>
+            <div class="action-row" style="align-items:center;gap:0.8rem;flex-wrap:wrap;">
+              <label style="display:inline-flex;align-items:center;gap:0.35rem;"><input type="checkbox" id="dock-task-auto-grow" ${taskDockAutoGrow ? "checked" : ""}><span>Automatisch wachsen</span></label>
+              <label style="display:inline-flex;align-items:center;gap:0.35rem;"><span>Maximale Breite</span><input id="dock-task-max-width" type="number" min="50" max="100" step="5" value="${taskDockMaxWidth}" style="width:4.5rem;"><span>%</span></label>
+              <label style="display:inline-flex;align-items:center;gap:0.35rem;"><span>Kachelgröße</span><select id="dock-task-tile-size"><option value="compact" ${taskDockTileSize === "compact" ? "selected" : ""}>Kompakt</option><option value="standard" ${taskDockTileSize === "standard" ? "selected" : ""}>Standard</option><option value="large" ${taskDockTileSize === "large" ? "selected" : ""}>Groß</option></select></label>
+              <label style="display:inline-flex;align-items:center;gap:0.35rem;"><input type="checkbox" id="dock-task-labels" ${taskDockShowLabels ? "checked" : ""}><span>Beschriftungen anzeigen</span></label>
+            </div>
           </section>
           <section class="settings-view-panel" id="add-picker-page-embed" data-picker-page="embed" hidden>
             <div class="action-row" style="align-items:center;gap:0.5rem;flex-wrap:wrap;">
@@ -4032,6 +4147,44 @@ function openAddPicker(focusPage = "regular") {
   };
   modal.querySelector("#dock-width")?.addEventListener("change", applyDockSizeFromInputs);
   modal.querySelector("#dock-height")?.addEventListener("change", applyDockSizeFromInputs);
+  const saveDockSettings = (patch) => {
+    state.settings = { ...state.settings, ...patch };
+    window.edex?.saveSettings?.(patch).catch?.(() => {});
+  };
+  modal.querySelector("#dock-taskbar-integration")?.addEventListener("change", (event) => {
+    saveDockSettings({ taskbarIntegrationEnabled: Boolean(event.target.checked) });
+    renderTaskDockItems();
+  });
+  const labelMode = modal.querySelector("#dock-label-color-mode");
+  const labelColor = modal.querySelector("#dock-label-color");
+  const updateLabelColorState = () => {
+    if (labelColor) labelColor.disabled = labelMode?.value !== "custom";
+  };
+  labelMode?.addEventListener("change", () => {
+    updateLabelColorState();
+    const value = labelMode.value === "custom" && /^#[0-9a-f]{6}$/i.test(labelColor?.value || "")
+      ? labelColor.value.toLowerCase() : "theme";
+    saveDockSettings({ dockLabelColor: value });
+    window.dockPanel?.refresh?.(state);
+  });
+  labelColor?.addEventListener("input", () => {
+    if (labelMode?.value !== "custom" || !/^#[0-9a-f]{6}$/i.test(labelColor.value)) return;
+    saveDockSettings({ dockLabelColor: labelColor.value.toLowerCase() });
+    window.dockPanel?.refresh?.(state);
+  });
+  const saveTaskDockSettings = () => {
+    const patch = {
+      taskDockAutoGrow: Boolean(modal.querySelector("#dock-task-auto-grow")?.checked),
+      taskDockMaxWidth: Math.max(50, Math.min(100, Math.round(Number(modal.querySelector("#dock-task-max-width")?.value) || 90))),
+      taskDockTileSize: ["compact", "standard", "large"].includes(modal.querySelector("#dock-task-tile-size")?.value)
+        ? modal.querySelector("#dock-task-tile-size").value : "standard",
+      taskDockShowLabels: Boolean(modal.querySelector("#dock-task-labels")?.checked)
+    };
+    saveDockSettings(patch);
+    renderTaskDockItems();
+  };
+  ["#dock-task-auto-grow", "#dock-task-max-width", "#dock-task-tile-size", "#dock-task-labels"]
+    .forEach((selector) => modal.querySelector(selector)?.addEventListener("change", saveTaskDockSettings));
   const embedSelect = modal.querySelector("#embed-window");
   const refreshEmbedWindows = async () => {
     if (!embedSelect) return;
@@ -6844,25 +6997,21 @@ function openSettings(focusPanel = "") {
         <td>各自獨立視窗，非鏡像</td>
         <td>${state.displays.length || 1} 台</td>
       </tr>
-      <tr>
-        <td>Settings-Fenster-Breite</td>
-        <td>Breite des Einstellungsfensters in Pixeln (760–1600)</td>
-        <td><input id="set-settings-width" type="number" min="760" max="1600" step="10" value="${Math.round(Number(state.settings.settingsModalWidth) || 1420)}"></td>
+      <tr class="settings-compact-pair">
+        <td>Settings-Fenster</td>
+        <td>Breite und Höhe des Einstellungsfensters in Pixeln</td>
+        <td><div class="settings-compact-fields">
+          <label>Breite <input id="set-settings-width" type="number" min="760" max="1600" step="10" value="${Math.round(Number(state.settings.settingsModalWidth) || 1420)}"></label>
+          <label>Höhe <input id="set-settings-height" type="number" min="480" max="900" step="10" value="${Math.round(Number(state.settings.settingsModalHeight) || 736)}"></label>
+        </div></td>
       </tr>
-      <tr>
-        <td>Settings-Fenster-Höhe</td>
-        <td>Höhe des Einstellungsfensters in Pixeln (480–900)</td>
-        <td><input id="set-settings-height" type="number" min="480" max="900" step="10" value="${Math.round(Number(state.settings.settingsModalHeight) || 736)}"></td>
-      </tr>
-      <tr>
-        <td>eDEX-Vorschau-Breite</td>
-        <td>Breite des Vorschaufensters in Pixeln (360–900)</td>
-        <td><input id="set-preview-width" type="number" min="360" max="900" step="10" value="${Math.round(Number(state.settings.previewModalWidth) || 520)}"></td>
-      </tr>
-      <tr>
-        <td>eDEX-Vorschau-Höhe</td>
-        <td>Höhe des Vorschaufensters in Pixeln (360–1000)</td>
-        <td><input id="set-preview-height" type="number" min="360" max="1000" step="10" value="${Math.round(Number(state.settings.previewModalHeight) || 720)}"></td>
+      <tr class="settings-compact-pair">
+        <td>eDEX-Vorschau</td>
+        <td>Breite und Höhe des Vorschaufensters in Pixeln</td>
+        <td><div class="settings-compact-fields">
+          <label>Breite <input id="set-preview-width" type="number" min="360" max="900" step="10" value="${Math.round(Number(state.settings.previewModalWidth) || 520)}"></label>
+          <label>Höhe <input id="set-preview-height" type="number" min="360" max="1000" step="10" value="${Math.round(Number(state.settings.previewModalHeight) || 720)}"></label>
+        </div></td>
       </tr>
       <tr>
         <td>主題</td>
@@ -6957,8 +7106,13 @@ function openSettings(focusPanel = "") {
       </tr>
       <tr>
         <td>Windows-Skalierzone</td>
-        <td>Geschützter Bereich für eingebettete Windows-Fenster und skalierbare Programme</td>
+        <td>Geschützter Bereich für eingebettete Windows-Fenster und skalierbare Programme. Deaktivieren, wenn das Grid den kompletten Monitor nutzen soll.</td>
         <td><input id="set-window-zone-enabled" type="checkbox" ${state.settings.windowZoneEnabled !== false ? "checked" : ""}></td>
+      </tr>
+      <tr>
+        <td>Randzone</td>
+        <td>Reservierte Bildschirmränder für Panels mit Randzonen-Layout. Deaktivieren, um Rand- und Arbeitsbereich zusammenzuführen.</td>
+        <td><label><input id="set-edge-zone-enabled" type="checkbox" ${state.settings.edgeZoneEnabled !== false ? "checked" : ""}> Randzone aktiv</label><small class="settings-control-help">Für eine vollständige Win11-ähnliche Grid-Ansicht beide Zonen deaktivieren.</small></td>
       </tr>
       <tr>
         <td>Skalierzone-Ränder</td>
@@ -7510,7 +7664,7 @@ function openSettings(focusPanel = "") {
     if (checkbox) checkbox.checked = Boolean(enabled);
   }).catch(() => {});
   const updateZonePreview = () => showWindowZonePreview(modal);
-  ["#set-zone-left", "#set-zone-top", "#set-zone-right", "#set-zone-bottom", "#set-window-zone-enabled"]
+  ["#set-zone-left", "#set-zone-top", "#set-zone-right", "#set-zone-bottom", "#set-window-zone-enabled", "#set-edge-zone-enabled"]
     .forEach((selector) => {
       modal.querySelector(selector)?.addEventListener("input", updateZonePreview);
       modal.querySelector(selector)?.addEventListener("change", updateZonePreview);
@@ -7735,6 +7889,7 @@ function openSettings(focusPanel = "") {
       return Number.isFinite(value) ? Math.max(0, Math.min(45, Math.round(value))) : fallback;
     };
     const windowZoneEnabled = Boolean(modal.querySelector("#set-window-zone-enabled")?.checked);
+    const edgeZoneEnabled = Boolean(modal.querySelector("#set-edge-zone-enabled")?.checked);
     const windowZoneMargins = {
       left: zoneRaster("#set-zone-left", 18),
       top: zoneRaster("#set-zone-top", 8),
@@ -7750,6 +7905,7 @@ function openSettings(focusPanel = "") {
       dockLabelColor: dockLabelColorValue,
       startWithWindows,
       windowZoneEnabled,
+      edgeZoneEnabled,
       windowZoneMargins
     };
     state.displayDockEnabled = dockEnabledValue;
@@ -7779,6 +7935,7 @@ function openSettings(focusPanel = "") {
       windowsWallpaper,
       iconView: state.iconView,
       windowZoneEnabled,
+      edgeZoneEnabled,
       windowZoneMargins,
       locale: localeValue,
       startupPreset: startupPresetSelect?.value || ""

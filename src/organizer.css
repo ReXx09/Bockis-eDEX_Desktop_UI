@@ -57,6 +57,48 @@ html {
     display: none !important;
 }
 
+body[data-scrollbar-style] * {
+    scrollbar-color: var(--scrollbar-thumb, var(--color_r)) var(--scrollbar-track, var(--color_light_black));
+    scrollbar-width: thin;
+}
+
+body[data-scrollbar-style] *::-webkit-scrollbar {
+    display: block !important;
+    width: 0.55rem !important;
+    height: 0.55rem !important;
+    background: var(--scrollbar-track, var(--color_light_black));
+}
+
+body[data-scrollbar-style] *::-webkit-scrollbar-thumb {
+    min-height: 2rem;
+    border: 2px solid var(--scrollbar-track, var(--color_light_black));
+    border-radius: 999px;
+    background: var(--scrollbar-thumb, #00eaff);
+    box-shadow: 0 0 0.45rem var(--scrollbar-thumb, #00eaff);
+}
+
+body[data-scrollbar-style="square"] *::-webkit-scrollbar-thumb {
+    border-radius: 0;
+    box-shadow: none;
+}
+
+body[data-scrollbar-style="minimal"] *::-webkit-scrollbar {
+    width: 0.35rem !important;
+    height: 0.35rem !important;
+}
+
+body[data-scrollbar-style="minimal"] *::-webkit-scrollbar-thumb {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+body[data-scrollbar-style="glass"] *::-webkit-scrollbar-thumb {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--scrollbar-thumb, #00eaff) 65%, transparent);
+    box-shadow: 0 0 0.7rem var(--scrollbar-thumb, #00eaff);
+}
+
 body {
     font-family: var(--font_main), sans-serif;
     font-size: var(--fs);
@@ -2562,6 +2604,15 @@ div.modal_popup > h1,
     min-width: 3.7rem;
 }
 
+.settings-control-help {
+    display: block;
+    max-width: 30rem;
+    margin-top: 0.3rem;
+    color: rgba(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b, var(--color_b)), 0.68);
+    font-size: 0.78em;
+    line-height: 1.35;
+}
+
 .settings-inline-status[data-state="ready"] { color: #00ff75; }
 .settings-inline-status[data-state="missing"] { color: #ff6969; }
 
@@ -2735,6 +2786,30 @@ div.modal_popup table#settingsEditor tbody {
 div.modal_popup table th,
 div.modal_popup table td {
     padding: 0.35rem 0.45rem !important;
+}
+
+.modal_popup .settings-compact-pair > td:first-child {
+    white-space: nowrap;
+}
+
+.settings-compact-fields {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+}
+
+.settings-compact-fields label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    white-space: nowrap;
+    color: rgb(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b));
+}
+
+.settings-compact-fields input[type="number"] {
+    width: 5.2rem;
+    min-width: 5.2rem;
 }
 
 div.modal_popup select,

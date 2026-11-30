@@ -10,6 +10,7 @@
   const defaultTheme = () => ({
     colors: { r: 0, g: 234, b: 255, black: "#000000", light_black: "#05080d", grey: "#262828", text: "#00eaff", heading: "#00eaff", secondaryText: "#00eaff", buttonText: "#00eaff", red: "#ff3c3c", yellow: "#ffd23c" },
     panelStyle: "square",
+    scrollbar: { variant: "neon", color: "#00eaff" },
     frameLayout: "standard",
     frameDetails: { density: "normal", dividerStyle: "ticks", lineWidth: 1, tickMarks: true, gridDots: true, sectionBorders: true },
     cssvars: { font_main: "United Sans Medium" },
@@ -48,6 +49,7 @@
           <h3 data-i18n="studio.panels.heading" data-studio-anchor="panel-design">Panel-Design und Rahmen</h3>
           <label class="studio-setting"><span data-i18n="studio.panels.font">Panel-Schrift</span><select data-theme-setting="font_main"><option>United Sans Medium</option><option>Rajdhani</option><option>Orbitron</option><option>Oxanium</option><option>Exo 2</option><option>Chakra Petch</option><option>Electrolize</option><option>Titillium Web</option><option>Segoe UI</option><option>Consolas</option></select></label>
           <label class="studio-setting"><span data-i18n="studio.panels.border">Rahmenstil</span><select data-theme-setting="panelStyle"><option value="square" data-i18n="studio.panels.square">Eckig</option><option value="rounded" data-i18n="studio.panels.rounded">Abgerundet</option><option value="glass" data-i18n="studio.panels.glass">Glas</option><option value="chamfer" data-i18n="studio.panels.chamfer">Abgeschrägt</option><option value="double" data-i18n="studio.panels.double">Doppelrahmen</option><option value="brackets" data-i18n="studio.panels.brackets">Eckmarker</option><option value="minimal" data-i18n="studio.panels.minimal">Minimal-Linien</option><option value="glow" data-i18n="studio.panels.glow">Neon-Glow</option><option value="heavy" data-i18n="studio.panels.heavy">Terminal Heavy</option></select></label>
+          <div class="studio-scrollbar-settings"><h3>Scrollbalken</h3><div class="studio-frame-controls"><label class="studio-setting"><span>Variante</span><select data-theme-setting="scrollbarVariant"><option value="neon">eDEX Neon</option><option value="square">Terminal eckig</option><option value="minimal">Minimal</option><option value="glass">Glass Glow</option></select></label><label class="studio-color"><span>Farbe</span><input data-color="scrollbar" type="color"><input data-hex="scrollbar" maxlength="7" spellcheck="false"></label></div><p class="studio-help">Der Scrollbalken wird in Panels, Menüs und langen Einstellungen sichtbar.</p></div>
           <h3 data-i18n="studio.frame.heading">Innenrahmen und HUD-Struktur</h3>
           <p class="studio-help" data-i18n="studio.frame.help">Innenlayout unabhängig vom Außenrahmen wählen; bestehende Themes bleiben unverändert.</p>
           <div class="studio-frame-controls">
@@ -699,7 +701,8 @@
       }
       for (const [key, value] of [
         ["terminalForeground", theme.terminal?.foreground || toHex(colors)],
-        ["terminalBackground", theme.terminal?.background || colors.light_black]
+        ["terminalBackground", theme.terminal?.background || colors.light_black],
+        ["scrollbar", theme.scrollbar?.color || toHex(colors)]
       ]) {
         get(`[data-color="${key}"]`).value = value;
         get(`[data-hex="${key}"]`).value = value;
@@ -719,6 +722,7 @@
         field.value = value;
       }
       get('[data-theme-setting="panelStyle"]').value = theme.panelStyle || "square";
+      get('[data-theme-setting="scrollbarVariant"]').value = theme.scrollbar?.variant || "neon";
       get('[data-theme-setting="frameLayout"]').value = theme.frameLayout || "standard";
       get('[data-theme-setting="frameDensity"]').value = theme.frameDetails?.density || "normal";
       get('[data-theme-setting="frameDividerStyle"]').value = theme.frameDetails?.dividerStyle || "ticks";
@@ -1479,6 +1483,8 @@
       if (key === "accent") Object.assign(theme.colors, fromHex(value));
       else if (key === "terminalForeground" || key === "terminalBackground") {
         theme.terminal = { ...(theme.terminal || {}), [key === "terminalForeground" ? "foreground" : "background"]: value.toLowerCase() };
+      } else if (key === "scrollbar") {
+        theme.scrollbar = { ...(theme.scrollbar || {}), color: value.toLowerCase() };
       } else theme.colors[key] = value.toLowerCase();
       refreshInputs();
       scheduleDesktopPreview();
@@ -1661,12 +1667,12 @@
       if (!name) throw new Error("Bitte Theme auswählen.");
       // An older draft must never remain on the desktop while another theme is selected.
       await resetDesktopPreview();
+      theme = await api().themeStudioLoad(name);
       const comparison = get('[data-id="compare"]');
       if (comparison && !comparison.hidden) {
         comparison.hidden = true;
         get(".studio-preview").hidden = false;
       }
-      theme = await api().themeStudioLoad(name);
       selected = name;
       importedDesktop = null;
       themeDropdown.value = name;
@@ -1773,6 +1779,7 @@
         const key = input.dataset.themeSetting;
         if (key === "font_main") theme.cssvars = { ...(theme.cssvars || {}), font_main: input.value, font_main_light: input.value };
         if (key === "panelStyle") theme.panelStyle = input.value;
+        if (key === "scrollbarVariant") theme.scrollbar = { ...(theme.scrollbar || {}), variant: input.value };
         if (key === "frameLayout") theme.frameLayout = input.value;
         if (key === "frameDensity") theme.frameDetails = { ...(theme.frameDetails || {}), density: input.value };
         if (key === "frameDividerStyle") theme.frameDetails = { ...(theme.frameDetails || {}), dividerStyle: input.value };

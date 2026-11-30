@@ -3309,6 +3309,11 @@ ipcMain.handle("minimize-taskbar-window", async (event, hwnd) => {
   return { ok: await win32Embed.minimizeWindow(hwnd) };
 });
 
+ipcMain.handle("close-taskbar-window", async (event, hwnd) => {
+  requireTrustedWindow(event);
+  return { ok: await win32Embed.closeWindow(hwnd) };
+});
+
 function parentHwndOf(event) {
   const win = getSenderWindow(event);
   if (!win || win.isDestroyed()) return "";

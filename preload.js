@@ -157,6 +157,7 @@ contextBridge.exposeInMainWorld("edex", {
   listTaskbarWindows: () => ipcRenderer.invoke("list-taskbar-windows"),
   activateTaskbarWindow: (hwnd) => ipcRenderer.invoke("activate-taskbar-window", hwnd),
   minimizeTaskbarWindow: (hwnd) => ipcRenderer.invoke("minimize-taskbar-window", hwnd),
+  closeTaskbarWindow: (hwnd) => ipcRenderer.invoke("close-taskbar-window", hwnd),
   embedLaunch: (payload) => ipcRenderer.invoke("embed-launch", payload),
   embedFileBrowser: (payload) => ipcRenderer.invoke("embed-file-browser", payload),
   embedAttach: (payload) => ipcRenderer.invoke("embed-attach", payload),

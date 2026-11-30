@@ -419,6 +419,7 @@ window.edexI18n.register("de", {
   "panelSetup.transferWarning": "Bitte das Panel auf beiden Bildschirmen prüfen.",
   "panelSetup.unavailable": "Das Panel ist nicht mehr verfügbar.",
   "panelSetup.value": "Wert",
+  "panelSetup.version": "Panel-Version",
   "panelSetup.videos": "Videos",
   "panelSetup.view": "Ansicht",
   "panelSetup.workspacePercent": "% der Arbeitsfläche",

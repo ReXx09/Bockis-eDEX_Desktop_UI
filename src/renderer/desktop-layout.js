@@ -503,7 +503,8 @@
 
   function panelZoneRect(el) {
     const ws = workspaceRect();
-    if (panelZoneMode(el) === "edge" || state().settings.windowZoneEnabled === false) {
+    if (state().settings.windowZoneEnabled === false
+      || (panelZoneMode(el) === "edge" && state().settings.edgeZoneEnabled !== false)) {
       return { x: 0, y: 0, width: ws.width, height: ws.height };
     }
     return centralZoneRect();
@@ -518,7 +519,7 @@
         y: Math.max(0, Math.min(ws.height - h, y))
       };
     }
-    if (panelZoneMode(el) === "workspace") {
+    if (panelZoneMode(el) === "workspace" || current.settings.edgeZoneEnabled === false) {
       const zone = centralZoneRect();
       return {
         x: Math.max(zone.x, Math.min(zone.x + zone.width - w, x)),
@@ -550,7 +551,7 @@
     const box = pxFromBox(current.layout[id]);
     const ws = workspaceRect();
     const central = centralZoneRect();
-    const regions = panelZoneMode(el) === "edge"
+    const regions = panelZoneMode(el) === "edge" && current.settings.edgeZoneEnabled !== false
       ? [
         { x: 0, y: 0, width: central.x, height: ws.height },
         { x: central.x + central.width, y: 0, width: ws.width - central.x - central.width, height: ws.height },
@@ -770,6 +771,14 @@
     document.documentElement.style.setProperty("--panel-text", panelText);
     document.documentElement.style.setProperty("--panel-border", `rgba(${r}, ${g}, ${b}, 0.28)`);
     document.documentElement.style.setProperty("--panel-border-strong", `rgba(${r}, ${g}, ${b}, 0.55)`);
+    const scrollbar = theme.scrollbar || {};
+    const scrollbarVariant = ["neon", "square", "minimal", "glass"].includes(scrollbar.variant) ? scrollbar.variant : "neon";
+    const scrollbarColor = /^#[0-9a-f]{6}$/i.test(scrollbar.color || "") ? scrollbar.color : accentHex;
+    document.documentElement.style.setProperty("--scrollbar-thumb", scrollbarColor);
+    document.documentElement.style.setProperty("--scrollbar-track", panelLight);
+    if (document.documentElement && document.documentElement.dataset) {
+      document.documentElement.dataset.scrollbarStyle = scrollbarVariant;
+    }
     document.documentElement.style.setProperty("--snap-gap", `${snapGap()}px`);
     applyUiMetrics();
     window.__edexTheme = theme;
