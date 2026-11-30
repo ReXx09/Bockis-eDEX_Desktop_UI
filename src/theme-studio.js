@@ -1590,7 +1590,6 @@
             }
             if (rowAction === "load") {
               await loadSelection(entry.name, true);
-              showPage("preview");
               setStudioPreviewOpen(true);
               return;
             }

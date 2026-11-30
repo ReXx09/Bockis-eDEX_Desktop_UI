@@ -23,6 +23,13 @@
 .bockis-studio .studio-preview-source[data-mismatch="true"] {border-color:#bd9547;color:#f3d398}
  .bockis-studio .studio-use-desktop[hidden]{display:none}
 .bockis-studio .studio-use-desktop{margin:0 0 9px;border-color:#c69b4a;color:#ffda97}
+ .bockis-studio dialog{width:min(440px,calc(100vw - 32px));border:1px solid #337d92;border-radius:6px;padding:0;background:#07121b;color:#cdebf1;box-shadow:0 18px 60px #000d;font:13px/1.5 Consolas,'Segoe UI',monospace}
+ .bockis-studio dialog::backdrop{background:#02070dcc}
+ .bockis-studio dialog form{padding:18px}
+ .bockis-studio dialog h2{margin:0 0 10px;color:#00eaff;font-size:15px;letter-spacing:1px;text-transform:uppercase}
+ .bockis-studio dialog p{margin:0 0 14px;color:#9ebdc5}
+ .bockis-studio dialog input{display:block;width:100%;margin-bottom:16px}
+ .bockis-studio dialog .settings-footer{display:flex;justify-content:flex-end;gap:8px;margin:0}
 /* Independent Studio pages: no duplicate inputs or remounting. */
 .bockis-studio .studio-subpage[hidden] { display: none !important; }
 .bockis-studio .studio-subpage { min-width:0; }
