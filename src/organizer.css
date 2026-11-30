@@ -57,11 +57,13 @@ html {
     display: none !important;
 }
 
+html[data-scrollbar-style] *,
 body[data-scrollbar-style] * {
     scrollbar-color: var(--scrollbar-thumb, var(--color_r)) var(--scrollbar-track, var(--color_light_black));
     scrollbar-width: thin;
 }
 
+html[data-scrollbar-style] *::-webkit-scrollbar,
 body[data-scrollbar-style] *::-webkit-scrollbar {
     display: block !important;
     width: 0.55rem !important;
@@ -69,6 +71,7 @@ body[data-scrollbar-style] *::-webkit-scrollbar {
     background: var(--scrollbar-track, var(--color_light_black));
 }
 
+html[data-scrollbar-style] *::-webkit-scrollbar-thumb,
 body[data-scrollbar-style] *::-webkit-scrollbar-thumb {
     min-height: 2rem;
     border: 2px solid var(--scrollbar-track, var(--color_light_black));
@@ -77,22 +80,26 @@ body[data-scrollbar-style] *::-webkit-scrollbar-thumb {
     box-shadow: 0 0 0.45rem var(--scrollbar-thumb, #00eaff);
 }
 
+html[data-scrollbar-style="square"] *::-webkit-scrollbar-thumb,
 body[data-scrollbar-style="square"] *::-webkit-scrollbar-thumb {
     border-radius: 0;
     box-shadow: none;
 }
 
+html[data-scrollbar-style="minimal"] *::-webkit-scrollbar,
 body[data-scrollbar-style="minimal"] *::-webkit-scrollbar {
     width: 0.35rem !important;
     height: 0.35rem !important;
 }
 
+html[data-scrollbar-style="minimal"] *::-webkit-scrollbar-thumb,
 body[data-scrollbar-style="minimal"] *::-webkit-scrollbar-thumb {
     border: 0;
     border-radius: 0;
     box-shadow: none;
 }
 
+html[data-scrollbar-style="glass"] *::-webkit-scrollbar-thumb,
 body[data-scrollbar-style="glass"] *::-webkit-scrollbar-thumb {
     border-color: transparent;
     background: color-mix(in srgb, var(--scrollbar-thumb, #00eaff) 65%, transparent);

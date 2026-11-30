@@ -216,6 +216,24 @@
     cursor: pointer;
 }
 
+.task-dock-context-heading {
+    max-width: 20rem;
+    overflow: hidden;
+    padding: 0.45rem 0.7rem 0.5rem;
+    border-bottom: 1px solid rgba(var(--ddj), 0.25);
+    color: rgba(var(--ddj), 0.7);
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.task-dock-context-separator {
+    height: 1px;
+    margin: 0.25rem 0.35rem;
+    background: rgba(var(--ddj), 0.28);
+}
+
 .task-dock-context-menu button:hover,
 .task-dock-context-menu button:focus-visible {
     outline: none;

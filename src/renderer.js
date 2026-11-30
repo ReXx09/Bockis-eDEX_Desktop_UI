@@ -48,7 +48,7 @@ const DEFAULT_WIDGETS_SECONDARY = {};
 const DEFAULT_DESKTOP_PRIMARY = { x: 18, y: 2, w: 47, h: 78 };
 const DEFAULT_DESKTOP_SECONDARY = { x: 8, y: 8, w: 84, h: 84 };
 
-const PANEL_VERSION = "v1.0.2";
+const COMPONENT_VERSIONS = window.edexComponentVersions || { panels: {} };
 
 const PANEL_META = {
   clock: { title: "Uhr", box: { x: 1.2, y: 2, w: 16, h: 8 } },
@@ -75,8 +75,8 @@ const PANEL_META = {
   taskdock: { title: "Task-Panel", box: { x: 25, y: 86, w: 50, h: 7, zone: "edge" } }
 };
 
-Object.values(PANEL_META).forEach((meta) => {
-  meta.version = PANEL_VERSION;
+Object.entries(PANEL_META).forEach(([id, meta]) => {
+  meta.version = COMPONENT_VERSIONS.panels?.[id] || "v1.0.0";
 });
 
 const WEATHER_LOCATION_PRESETS = [
@@ -2197,20 +2197,34 @@ function renderTaskDockItems() {
 
 function showTaskDockContextMenu(event, { pinned, item }) {
   document.querySelector(".task-dock-context-menu")?.remove();
+  const taskDockText = (key, fallback) => window.edexI18n?.t?.(`taskDock.context.${key}`) || fallback;
+  const origin = event.target?.closest?.("[data-task-dock-path], [data-task-window-hwnd]");
   const menu = document.createElement("div");
   menu.className = "task-dock-context-menu";
   menu.setAttribute("role", "menu");
+  const heading = document.createElement("div");
+  heading.className = "task-dock-context-heading";
+  heading.textContent = pinned ? item.name : item.title;
+  menu.appendChild(heading);
   const actions = pinned
     ? [
-      ["open", "Öffnen"],
-      ["reveal", "Im Explorer anzeigen"]
+      ["open", taskDockText("open", "Öffnen")],
+      ["reveal", taskDockText("reveal", "Im Explorer anzeigen")]
     ]
     : [
-      ["activate", "Aktivieren"],
-      [item.minimized ? "restore" : "minimize", item.minimized ? "Wiederherstellen" : "Minimieren"],
-      ["close", "Fenster schließen"]
+      ["activate", taskDockText("activate", "Aktivieren")],
+      [item.minimized ? "restore" : "minimize", item.minimized
+        ? taskDockText("restore", "Wiederherstellen")
+        : taskDockText("minimize", "Minimieren")],
+      ["close", taskDockText("close", "Fenster schließen")]
     ];
-  actions.forEach(([action, label]) => {
+  actions.forEach(([action, label], index) => {
+    if (!pinned && index === 2) {
+      const separator = document.createElement("div");
+      separator.className = "task-dock-context-separator";
+      separator.setAttribute("role", "separator");
+      menu.appendChild(separator);
+    }
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.action = action;
@@ -2235,6 +2249,25 @@ function showTaskDockContextMenu(event, { pinned, item }) {
     menu.appendChild(button);
   });
   document.body.appendChild(menu);
+  const menuButtons = [...menu.querySelectorAll("button")];
+  menuButtons[0]?.focus();
+  menu.addEventListener("keydown", (keyEvent) => {
+    if (keyEvent.key === "Escape") {
+      keyEvent.preventDefault();
+      menu.remove();
+      origin?.focus?.();
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(keyEvent.key)) return;
+    keyEvent.preventDefault();
+    const currentIndex = menuButtons.indexOf(document.activeElement);
+    const nextIndex = keyEvent.key === "Home"
+      ? 0
+      : keyEvent.key === "End"
+        ? menuButtons.length - 1
+        : (currentIndex + (keyEvent.key === "ArrowDown" ? 1 : -1) + menuButtons.length) % menuButtons.length;
+    menuButtons[nextIndex]?.focus();
+  });
   const width = menu.offsetWidth;
   const height = menu.offsetHeight;
   menu.style.left = `${Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8))}px`;
@@ -3725,6 +3758,9 @@ let keepAddPicker = false;
 function closeAddPicker() {
   keepAddPicker = false;
   document.getElementById("addPickerModal")?.remove();
+  if (state.dockEmbed?.hwnd) {
+    Promise.resolve(window.edex?.embedSetVisible?.({ hwnd: state.dockEmbed.hwnd, visible: true })).catch(() => {});
+  }
 }
 
 function ensureDesktopCard() {
@@ -4088,12 +4124,18 @@ function openAddPicker(focusPage = "regular") {
             </div>
           </section>
           <section class="settings-view-panel" id="add-picker-page-embed" data-picker-page="embed" hidden>
+            <div class="settings-help-text" style="margin-bottom:.65rem;">
+              Fenstereinbettung <strong>${window.edexComponentVersions?.features?.["window-embedding"] || "v1.0.3"}</strong>
+              <span style="opacity:.75;">&mdash; Das Fenster bleibt bedienbar und folgt dem eDEX-Dock beim Größenändern.</span>
+            </div>
             <div class="action-row" style="align-items:center;gap:0.5rem;flex-wrap:wrap;">
               <button type="button" id="embed-refresh">Fenster laden</button>
               <select id="embed-window" aria-label="Fenster auswählen" style="min-width:min(16rem, 100%);max-width:100%;">
                 <option value="">Noch keine Fenster geladen</option>
               </select>
               <button type="button" id="embed-attach">Andocken</button>
+              <button type="button" id="embed-focus" ${state.dockEmbed?.hwnd ? "" : "disabled"}>Fokus</button>
+              <button type="button" id="embed-close" ${state.dockEmbed?.hwnd ? "" : "disabled"}>Fenster schließen</button>
               <button type="button" id="embed-release">Freigeben</button>
             </div>
           </section>
@@ -4109,17 +4151,37 @@ function openAddPicker(focusPage = "regular") {
       </main>
     </div>
     <div class="settings-actions-footer">
-      <span class="settings-save-status" data-i18n="addPicker.footer">Du kannst mehrere Elemente hinzufügen und danach schließen.</span>
+      <span class="settings-save-status" data-i18n="addPicker.footer">Änderungen werden übernommen, sobald du sie hinzufügst. Du kannst sie hier zusätzlich speichern.</span>
+      <button type="button" id="add-save" class="primary-action" data-i18n="addPicker.save">Speichern und schließen</button>
       <button type="button" id="add-cancel" data-i18n="settings.close">Schließen</button>
     </div>
   `;
   document.body.appendChild(modal);
+  if (state.dockEmbed?.hwnd) {
+    Promise.resolve(window.edex?.embedSetVisible?.({ hwnd: state.dockEmbed.hwnd, visible: false })).catch(() => {});
+  }
   window.edexI18n?.translatePage?.(modal);
   setupAddPickerNavigation(modal, focusPage);
   placeCentered(modal, { width: Math.min(1120, window.innerWidth * 0.9) });
   modal.querySelector("#add-cancel").onclick = () => {
     closeAddPicker();
   };
+  modal.querySelector("#add-save")?.addEventListener("click", async () => {
+    const saveButton = modal.querySelector("#add-save");
+    const status = modal.querySelector(".settings-save-status");
+    if (saveButton) saveButton.disabled = true;
+    try {
+      await persistLayout();
+      if (status) status.textContent = "Änderungen wurden gespeichert.";
+      toast("Änderungen gespeichert");
+      closeAddPicker();
+    } catch (error) {
+      if (saveButton) saveButton.disabled = false;
+      if (status) status.textContent = "Speichern fehlgeschlagen. Bitte erneut versuchen.";
+      console.warn("Add-Picker-Layout konnte nicht gespeichert werden:", error);
+      toast("Speichern fehlgeschlagen");
+    }
+  });
   modal.querySelector("#toggle-dock")?.addEventListener("change", (event) => {
     setDockEnabled(event.target.checked);
   });
@@ -4186,6 +4248,13 @@ function openAddPicker(focusPage = "regular") {
   ["#dock-task-auto-grow", "#dock-task-max-width", "#dock-task-tile-size", "#dock-task-labels"]
     .forEach((selector) => modal.querySelector(selector)?.addEventListener("change", saveTaskDockSettings));
   const embedSelect = modal.querySelector("#embed-window");
+  const updateEmbedActions = () => {
+    const attached = Boolean(state.dockEmbed?.hwnd);
+    ["#embed-focus", "#embed-close"].forEach((selector) => {
+      const button = modal.querySelector(selector);
+      if (button) button.disabled = !attached;
+    });
+  };
   const refreshEmbedWindows = async () => {
     if (!embedSelect) return;
     embedSelect.replaceChildren(new Option("Fenster werden geladen ...", ""));
@@ -4216,17 +4285,36 @@ function openAddPicker(focusPage = "regular") {
       });
       if (!result?.ok) throw new Error("Andocken fehlgeschlagen");
       state.dockEmbed = { hwnd: option.value, pid: Number(option.dataset.pid) || 0 };
+      await window.edex?.embedSetVisible?.({ hwnd: option.value, visible: false });
+      updateEmbedActions();
       toast("Fenster im Dock angedockt");
       window.dockPanel?.syncEmbedBounds?.(state);
     } catch (error) {
       toast(error?.message || "Andocken fehlgeschlagen");
     }
   });
+  modal.querySelector("#embed-focus")?.addEventListener("click", async () => {
+    const hwnd = state.dockEmbed?.hwnd;
+    if (!hwnd) return toast("Kein Fenster angedockt");
+    const result = await window.edex?.embedFocus?.({ hwnd });
+    if (!result?.ok) toast("Fenster konnte nicht aktiviert werden");
+  });
+  modal.querySelector("#embed-close")?.addEventListener("click", async () => {
+    const hwnd = state.dockEmbed?.hwnd;
+    if (!hwnd) return toast("Kein Fenster angedockt");
+    const result = await window.edex?.closeTaskbarWindow?.(hwnd);
+    if (!result?.ok) return toast("Fenster konnte nicht geschlossen werden");
+    delete state.dockEmbed;
+    updateEmbedActions();
+    closeAddPicker();
+  });
   modal.querySelector("#embed-release")?.addEventListener("click", async () => {
     const hwnd = state.dockEmbed?.hwnd;
     if (!hwnd) return toast("Kein Fenster angedockt");
-    await window.edex?.embedRelease?.({ hwnd });
+    const result = await window.edex?.embedRelease?.({ hwnd });
+    if (!result?.ok) return toast("Fenster konnte nicht freigegeben werden");
     delete state.dockEmbed;
+    updateEmbedActions();
     toast("Fenster freigegeben");
   });
   modal.querySelectorAll("[data-add-panel]").forEach((btn) => {
@@ -6957,6 +7045,19 @@ function openSettings(focusPanel = "") {
     : currentLocale === "en"
       ? "Traditional Chinese"
       : "Chinesisch (traditionell)";
+  const layoutProfile = !state.settings.windowZoneEnabled && !state.settings.edgeZoneEnabled
+    ? "full-grid"
+    : state.settings.windowZoneEnabled && !state.settings.edgeZoneEnabled
+      ? "protected"
+      : state.settings.windowZoneEnabled && state.settings.edgeZoneEnabled
+        ? "standard"
+        : "full-grid";
+  const layoutProfileLabel = {
+    standard: window.edexI18n?.t?.("settings.layoutProfile.standard") || "Standard: Skalierzone und Randzone",
+    protected: window.edexI18n?.t?.("settings.layoutProfile.protected") || "Windows-Fenster schützen",
+    "full-grid": window.edexI18n?.t?.("settings.layoutProfile.fullGrid") || "Vollbild-Grid",
+    custom: window.edexI18n?.t?.("settings.layoutProfile.custom") || "Benutzerdefiniert"
+  }[layoutProfile];
 
   modal.innerHTML = `
     <h1>Einstellungen · Monitor ${state.displayIndex + 1}${state.primary ? " (Hauptmonitor)" : ""}</h1>
@@ -7105,14 +7206,27 @@ function openSettings(focusPanel = "") {
         </td>
       </tr>
       <tr>
-        <td>Windows-Skalierzone</td>
-        <td>Geschützter Bereich für eingebettete Windows-Fenster und skalierbare Programme. Deaktivieren, wenn das Grid den kompletten Monitor nutzen soll.</td>
-        <td><input id="set-window-zone-enabled" type="checkbox" ${state.settings.windowZoneEnabled !== false ? "checked" : ""}></td>
+        <td data-i18n="settings.layoutProfile">Layout-Modus</td>
+        <td data-i18n="settings.layoutProfileHelp">Wählt eine verständliche Grundkonfiguration für Grid, Windows-Fenster und Randbereiche.</td>
+        <td>
+          <select id="set-layout-profile">
+            <option value="standard" data-i18n="settings.layoutProfile.standard" ${layoutProfile === "standard" ? "selected" : ""}>Standard: Skalierzone und Randzone</option>
+            <option value="protected" data-i18n="settings.layoutProfile.protected" ${layoutProfile === "protected" ? "selected" : ""}>Windows-Fenster schützen</option>
+            <option value="full-grid" data-i18n="settings.layoutProfile.fullGrid" ${layoutProfile === "full-grid" ? "selected" : ""}>Vollbild-Grid</option>
+            <option value="custom" data-i18n="settings.layoutProfile.custom" ${layoutProfile === "custom" ? "selected" : ""}>Benutzerdefiniert</option>
+          </select>
+          <small id="set-layout-profile-status" class="settings-control-help">${escapeHtml(layoutProfileLabel)}</small>
+        </td>
       </tr>
       <tr>
-        <td>Randzone</td>
-        <td>Reservierte Bildschirmränder für Panels mit Randzonen-Layout. Deaktivieren, um Rand- und Arbeitsbereich zusammenzuführen.</td>
-        <td><label><input id="set-edge-zone-enabled" type="checkbox" ${state.settings.edgeZoneEnabled !== false ? "checked" : ""}> Randzone aktiv</label><small class="settings-control-help">Für eine vollständige Win11-ähnliche Grid-Ansicht beide Zonen deaktivieren.</small></td>
+        <td data-i18n="settings.windowZone">Windows-Skalierzone</td>
+        <td data-i18n="settings.windowZoneHelp">Geschützter Bereich für eingebettete Windows-Fenster und skalierbare Programme. Deaktivieren, wenn das Grid den kompletten Monitor nutzen soll.</td>
+        <td><label><input id="set-window-zone-enabled" type="checkbox" ${state.settings.windowZoneEnabled !== false ? "checked" : ""}> <span data-i18n="settings.windowZoneActive">Skalierzone aktiv</span></label></td>
+      </tr>
+      <tr>
+        <td data-i18n="settings.edgeZone">Randzone</td>
+        <td data-i18n="settings.edgeZoneHelp">Reservierte Bildschirmränder für Panels mit Randzonen-Layout. Deaktivieren, um Rand- und Arbeitsbereich zusammenzuführen.</td>
+        <td><label><input id="set-edge-zone-enabled" type="checkbox" ${state.settings.edgeZoneEnabled !== false ? "checked" : ""}> <span data-i18n="settings.edgeZoneActive">Randzone aktiv</span></label><small class="settings-control-help" data-i18n="settings.fullGridHint">Für eine vollständige Win11-ähnliche Grid-Ansicht beide Zonen deaktivieren.</small></td>
       </tr>
       <tr>
         <td>Skalierzone-Ränder</td>
@@ -7221,6 +7335,7 @@ function openSettings(focusPanel = "") {
         || rowContains(row, "set-settings-height")
         || rowContains(row, "set-preview-width")
         || rowContains(row, "set-preview-height")
+        || rowContains(row, "set-layout-profile")
         || rowContains(row, "set-layout-mode")
         || rowContains(row, "set-ui-scale")) return "layout";
       if (rowContains(row, "set-theme")
@@ -7664,12 +7779,62 @@ function openSettings(focusPanel = "") {
     if (checkbox) checkbox.checked = Boolean(enabled);
   }).catch(() => {});
   const updateZonePreview = () => showWindowZonePreview(modal);
+  const layoutProfileSelect = modal.querySelector("#set-layout-profile");
+  const windowZoneCheckbox = modal.querySelector("#set-window-zone-enabled");
+  const edgeZoneCheckbox = modal.querySelector("#set-edge-zone-enabled");
+  const layoutProfileStatus = modal.querySelector("#set-layout-profile-status");
+  const markCustomLayout = () => {
+    if (layoutProfileSelect) layoutProfileSelect.value = "custom";
+    if (layoutProfileStatus) layoutProfileStatus.textContent = window.edexI18n?.t?.("settings.layoutProfile.custom") || "Benutzerdefiniert";
+    updateZonePreview();
+    setSaveStatus("Ungespeicherte Änderungen", true);
+  };
+  const syncLayoutProfileControls = () => {
+    const profile = layoutProfileSelect?.value || "custom";
+    if (profile === "standard") {
+      if (windowZoneCheckbox) windowZoneCheckbox.checked = true;
+      if (edgeZoneCheckbox) edgeZoneCheckbox.checked = true;
+    } else if (profile === "protected") {
+      if (windowZoneCheckbox) windowZoneCheckbox.checked = true;
+      if (edgeZoneCheckbox) edgeZoneCheckbox.checked = false;
+    } else if (profile === "full-grid") {
+      if (windowZoneCheckbox) windowZoneCheckbox.checked = false;
+      if (edgeZoneCheckbox) edgeZoneCheckbox.checked = false;
+    }
+    if (edgeZoneCheckbox) {
+      edgeZoneCheckbox.disabled = windowZoneCheckbox?.checked === false;
+      if (edgeZoneCheckbox.disabled) edgeZoneCheckbox.checked = false;
+    }
+    if (layoutProfileStatus) {
+      layoutProfileStatus.textContent = layoutProfileSelect?.selectedOptions?.[0]?.textContent
+        || window.edexI18n?.t?.("settings.layoutProfile.custom")
+        || "Benutzerdefiniert";
+    }
+    updateZonePreview();
+    setSaveStatus("Ungespeicherte Änderungen", true);
+  };
+  layoutProfileSelect?.addEventListener("change", syncLayoutProfileControls);
+  windowZoneCheckbox?.addEventListener("change", () => {
+    if (!windowZoneCheckbox.checked && layoutProfileSelect) layoutProfileSelect.value = "full-grid";
+    else if (windowZoneCheckbox.checked && edgeZoneCheckbox?.checked === false && layoutProfileSelect) layoutProfileSelect.value = "protected";
+    syncLayoutProfileControls();
+  });
+  edgeZoneCheckbox?.addEventListener("change", () => {
+    if (layoutProfileSelect) {
+      layoutProfileSelect.value = windowZoneCheckbox?.checked === false
+        ? "full-grid"
+        : edgeZoneCheckbox.checked ? "standard" : "protected";
+    }
+    syncLayoutProfileControls();
+  });
   ["#set-zone-left", "#set-zone-top", "#set-zone-right", "#set-zone-bottom", "#set-window-zone-enabled", "#set-edge-zone-enabled"]
     .forEach((selector) => {
-      modal.querySelector(selector)?.addEventListener("input", updateZonePreview);
-      modal.querySelector(selector)?.addEventListener("change", updateZonePreview);
+      const isMargin = selector.startsWith("#set-zone-");
+      modal.querySelector(selector)?.addEventListener("input", isMargin ? markCustomLayout : updateZonePreview);
+      modal.querySelector(selector)?.addEventListener("change", isMargin ? markCustomLayout : updateZonePreview);
     });
   updateZonePreview();
+  syncLayoutProfileControls();
   window.edex?.getRainmeterStatus?.().then((status) => {
     const statusEl = modal.querySelector("#rainmeter-status");
     if (!statusEl) return;

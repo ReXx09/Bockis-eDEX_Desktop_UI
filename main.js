@@ -3314,6 +3314,13 @@ ipcMain.handle("close-taskbar-window", async (event, hwnd) => {
   return { ok: await win32Embed.closeWindow(hwnd) };
 });
 
+ipcMain.handle("embed-visible", async (event, payload = {}) => {
+  requireTrustedWindow(event);
+  const hwnd = String(payload?.hwnd || "").trim();
+  if (!hwnd) return { ok: false };
+  return { ok: await win32Embed.setWindowVisible(hwnd, payload.visible !== false) };
+});
+
 function parentHwndOf(event) {
   const win = getSenderWindow(event);
   if (!win || win.isDestroyed()) return "";

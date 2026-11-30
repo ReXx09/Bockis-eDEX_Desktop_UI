@@ -190,8 +190,11 @@ function openAddPickerFixture({
   const openedPages = [];
   const messages = [];
   const controls = new Map([["#add-cancel", {}], ["#add-path", {}]]);
+  const modalStyle = {
+    setProperty(name, value) { this[name] = value; }
+  };
   const modal = {
-    style: {},
+    style: modalStyle,
     querySelector: (selector) => controls.get(selector) || null,
     querySelectorAll: (selector) => selector === "[data-add-panel]" ? modal.panelButtons : []
   };
