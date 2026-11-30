@@ -1,6 +1,39 @@
 # Changelog
 
-## [1.2.8.0] - 2026-11-29
+## [1.2.8.1] - 2026-11-30
+
+### Added
+
+- Added a central component-version registry for panels, plugins and features.
+- Added version display for panel setup views; all updated panels currently use
+  `v1.0.2`.
+- Added versioned Windows window embedding (`v1.0.3`) with focus, close and
+  release controls.
+- Embedded Windows windows remain interactive and follow the eDEX dock bounds
+  when the grid or window size changes.
+- Added explicit **Save and close** handling to the container picker, including
+  save status and retry feedback when persistence fails.
+- Added localized container-picker save text for English, German and
+  Traditional Chinese.
+- Added Theme Studio library improvements with built-in, custom and combined
+  theme lists, active-theme highlighting and persistent favorites.
+- Added the Theme Studio before/after comparison slider for the runtime theme
+  and the current draft.
+
+### Changed
+
+- Theme Studio library entries now use a more compact responsive layout and a
+  single central save action.
+- Replaced the native theme-name prompt with an eDEX-styled dialog.
+- Separated theme saving from exporting: exporting now opens the native
+  Windows file dialog only when explicitly selected.
+- Improved the live-preview switch with a keyboard-accessible eDEX toggle and
+  clearer enabled/disabled states.
+- Loading another theme closes the comparison view to avoid stale comparisons.
+- Embedded native windows are hidden while the container/settings picker is
+  open so they cannot cover or block the HTML dialog.
+- Container-picker footer text now explains that additions are applied
+  immediately and can also be explicitly saved.
 
 - Updated Electron to 44.9.1 and electron-builder to 26.18.0.
 - Improved release dependency safety and retained the verified Windows installer pipeline.
