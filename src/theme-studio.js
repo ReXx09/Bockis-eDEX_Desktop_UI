@@ -1406,6 +1406,16 @@
       const afterLabel = document.createElement("span");
       afterLabel.className = "studio-compare-label studio-compare-label-after";
       afterLabel.textContent = selected || "Entwurf";
+      const compareButton = document.createElement("button");
+      compareButton.type = "button";
+      compareButton.className = "studio-compare-toggle";
+      compareButton.textContent = "↔";
+      compareButton.title = "Vergleich schließen";
+      compareButton.setAttribute("aria-label", "Vergleich schließen");
+      compareButton.addEventListener("click", () => {
+        container.hidden = true;
+        sourcePreview.hidden = false;
+      });
       const beforePreview = sourcePreview.cloneNode(true);
       const afterPreview = sourcePreview.cloneNode(true);
       beforePreview.hidden = false;
@@ -1432,7 +1442,7 @@
         divider.style.left = `${position}%`;
       };
       range.addEventListener("input", updateSlider);
-      viewport.append(beforeLabel, afterLabel);
+      viewport.append(beforeLabel, afterLabel, compareButton);
       container.append(viewport, range);
       container.hidden = false;
       updateSlider();
@@ -1651,6 +1661,11 @@
       if (!name) throw new Error("Bitte Theme auswählen.");
       // An older draft must never remain on the desktop while another theme is selected.
       await resetDesktopPreview();
+      const comparison = get('[data-id="compare"]');
+      if (comparison && !comparison.hidden) {
+        comparison.hidden = true;
+        get(".studio-preview").hidden = false;
+      }
       theme = await api().themeStudioLoad(name);
       selected = name;
       importedDesktop = null;
