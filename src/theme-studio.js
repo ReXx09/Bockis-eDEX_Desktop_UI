@@ -1720,6 +1720,31 @@
         input.select();
       });
     }
+    function requestSaveAction() {
+      if (typeof document === "undefined") return Promise.resolve("save");
+      return new Promise((resolve) => {
+        const dialog = document.createElement("dialog");
+        dialog.className = "studio-save-dialog";
+        dialog.innerHTML = `
+          <form method="dialog">
+            <h2>Theme speichern</h2>
+            <p>Wie soll der aktuelle Entwurf gespeichert werden?</p>
+            <div class="studio-save-options">
+              <button value="save" type="submit"><strong>Nur speichern</strong><small>Im Theme Studio sichern</small></button>
+              <button value="export" type="submit"><strong>Speichern und exportieren</strong><small>Zusätzlich als Theme-Paket exportieren</small></button>
+            </div>
+            <div class="settings-footer"><button value="cancel" type="submit">Abbrechen</button></div>
+          </form>`;
+        root.appendChild(dialog);
+        const finish = () => {
+          const value = ["save", "export"].includes(dialog.returnValue) ? dialog.returnValue : "";
+          dialog.remove();
+          resolve(value);
+        };
+        dialog.addEventListener("close", finish, { once: true });
+        dialog.showModal();
+      });
+    }
     async function lockThemeFields(fn) {
       if (inProgress) return;
       inProgress = true;
@@ -2025,6 +2050,11 @@
         return status("Neues Theme erstellt. Bitte benennen und speichern.");
       }
       if (action === "save") {
+        const saveAction = typeof requestSaveAction === "function"
+          ? await requestSaveAction()
+          : "save";
+        if (!saveAction) return;
+        const shouldExport = saveAction === "export";
         let name = get('[data-id="name"]').value.trim() || selected;
         const isBuiltin = name === selected
           && typeof themeCatalog !== "undefined"
@@ -2053,7 +2083,7 @@
         }
         setThemeOptions(saved.themes, selected);
         refreshInputs();
-        const exportResult = await api().themeStudioExport?.(selected);
+        const exportResult = shouldExport ? await api().themeStudioExport?.(selected) : null;
         const warning = await refreshHistoryAfterCommit(saved.warning);
         if (warning) {
           return status(window.edexI18n?.t?.("studio.savedWithWarning", { name: selected, warning })

@@ -990,7 +990,8 @@ test("Theme Studio header saves the current draft instead of forcing export nami
   assert.match(studio, /data-act="save" class="studio-primary"/);
   assert.doesNotMatch(studio, /data-act="save-as" class="studio-primary"/);
   assert.match(studio, /const isBuiltin = name === selected[\s\S]*themeCatalog\.custom\.includes\(selected\)/);
-  assert.match(studio, /const exportResult = await api\(\)\.themeStudioExport\?\.\(selected\)/);
+  assert.match(studio, /requestSaveAction/);
+  assert.match(studio, /const exportResult = shouldExport \? await api\(\)\.themeStudioExport\?\.\(selected\) : null/);
 });
 
 test("Role-specific text colors are backward-compatible and independent", () => {
