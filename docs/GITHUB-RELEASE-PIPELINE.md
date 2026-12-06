@@ -30,7 +30,7 @@ Nach erfolgreichem Build legt die Pipeline einen **Draft Release** mit folgenden
 - `latest.yml` – aktuell vom Wrapper erzeugte Update-Metadaten; **noch kein Nachweis für einen funktionierenden automatischen Updater**
 - `SHA256SUMS.txt` – SHA-256 für EXE und Manifest
 
-Die Notes des Release-Entwurfs werden aus dem aktuellen Abschnitt von `release-notes.md` übernommen. Bei erneutem Tag-Build wird ein vorhandener Entwurf aktualisiert, ohne seine geprüften Assets zu überschreiben; veröffentlichte Releases werden nicht nachträglich bearbeitet. Die gezielte Veröffentlichung von `v1.2.9.0` erfolgt erst nach erfolgreichen Windows-Tests und Paketprüfungen und ändert nicht das manuelle Draft-Verhalten künftiger Tags. Eine zusätzliche manuelle Windows-Abnahme bleibt für künftige Releases empfohlen.
+Die Notes eines Releases werden aus dem aktuellen Abschnitt von `release-notes.md` übernommen. Bei erneutem Tag-Build wird ein vorhandener Entwurf aktualisiert, ohne seine geprüften Assets zu überschreiben. Für das bereits veröffentlichte `v1.2.9.0` darf die Pipeline ausnahmsweise die Notes aktualisieren, ebenfalls ohne Assets zu ersetzen; andere öffentliche Releases bleiben geschützt. Der Publish-Schritt ist für diesen Tag idempotent und lässt ein bereits öffentliches Release unverändert. Künftige Tags bleiben manuelle Drafts. Eine zusätzliche manuelle Windows-Abnahme bleibt für künftige Releases empfohlen.
 
 ## Technischer Ablauf
 
@@ -40,7 +40,7 @@ Die Notes des Release-Entwurfs werden aus dem aktuellen Abschnitt von `release-n
 4. `npm run dist` führt den vorhandenen `predist`- und `postdist`-Ablauf aus: Assets, native Module, Windhawk- und Rainmeter-Installer, .NET-Helfer, NSIS-Setup und danach den grafischen C#-Bootstrapper. `--publish never` ist fest im npm-Script gesetzt, damit npm den Schalter nicht als eigenes Argument interpretiert.
 5. `release:verify` prüft die fertige PE-Datei, deren Größe und die zu ihr passende `latest.yml`.
 6. `release:checksums` schreibt Prüfsummen und der Workflow lädt die drei Artefakte hoch.
-7. Nur bei einem gepushten Tag erstellt oder aktualisiert ein separater Job einen **Entwurf**. Für `v1.2.9.0` veröffentlicht ein zusätzlicher, exakt auf diesen Tag begrenzter Job den geprüften Entwurf.
+7. Nur bei einem gepushten Tag erstellt oder aktualisiert ein separater Job einen Release. Bestehende Drafts und ausschließlich die Notes des öffentlichen `v1.2.9.0` können aktualisiert werden; Installer-Assets eines bestehenden Releases werden dabei nicht ersetzt. Für `v1.2.9.0` veröffentlicht ein zusätzlicher, exakt auf diesen Tag begrenzter Job einen Draft oder lässt ein bereits veröffentlichtes Release unverändert.
 
 ## Grenzen und bewusst nicht enthalten
 

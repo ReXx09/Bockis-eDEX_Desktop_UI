@@ -1,35 +1,47 @@
-# Bockis-eDEX Desktop UI v1.2.9 – BOCKIS Connect & Bootscreen
+# Bockis-eDEX Desktop UI v1.2.9.0 – alle Neuerungen seit v1.2.8.0
 
-## Neuerungen
+Diese Veröffentlichung bündelt die Änderungen aus v1.2.8.1, v1.2.8.2, v1.2.8.3 und v1.2.9.0. Die internen Zwischenstände sind keine zusätzlichen öffentlichen Releases.
 
-### Versionsanzeige beim Start
+## Einstellungen, Themes und Vorschau
 
-Die installierte App-Version erscheint jetzt dynamisch im Bootscreen und im abschließenden Startbild.
+- **Unified Settings:** sechs Hauptbereiche, Standard- und Expertenmodus, verbesserte Suche und Navigation sowie ein gemeinsamer, theme-unabhängiger Live-Bereich für Layout, Panels, Themes, Windows-Integration, Presets und Connect.
+- **Zonen und Raster:** Zonen lassen sich mit D-Pad, Schrittweiten sowie Pixel- und Rasterwerten präzise einstellen. Der Live-Bereich zeigt Objektmaße, Zoom und Geometrieunterschiede.
+- **Theme Studio:** gemeinsame Bibliothek für Standard- und eigene Themes, Favoriten, Vorher/Nachher-Vergleich, sicherer Entwurfs- und Speichervorgang sowie getrennte Theme-Speicherung und Export.
+- **Mehr Gestaltung:** 22 überarbeitete Standard-Themes, 18 Hintergrundmuster, neun Panelrahmen, sieben HUD-Layouts, vier Scrollleistenstile, Dockrahmen-Auswahl und visuelle Schriftlisten mit Fallback-Hinweisen. Eigene Themes bleiben bearbeitbar; integrierte Themes werden geschützt.
+- **Vorschau:** optionale Live-Desktopvorschau für Theme-Entwürfe aktualisiert nur die eDEX-Vorschau und verändert nicht die Windows-Registry. Die aktive Auswahl bleibt mit dem Theme aus dem Start-Preset synchronisiert.
+- **Windows-Design:** verbesserte Windows-11-Akzentfarbensynchronisierung und eine optionale Windhawk-Farbbrücke für unterstützte Taskleisten-, Start- und Explorer-Elemente. Die Brücke nutzt vorhandene Mods und prüft beim Zurücksetzen auf Konflikte; gleichzeitige externe Mod-Änderungen können dennoch kollidieren. Windhawk-Mods werden nicht automatisch installiert; die Integration verlangt Zustimmung.
+- **Versionen und Fenster:** Panel- und Komponenten-Versionen werden in den jeweiligen Setup-Ansichten angezeigt. Eingebettete Windows-Fenster bleiben interaktiv, folgen den Dock-Grenzen und bieten Fokus-, Schließen- und Freigabesteuerung.
 
-### Touch Portal Connect v16
+## Panels, Arbeitsfläche und Bedienung
 
-- Die Aktion **Aktives BOCKIS-Panel auswählen** bietet die Panel-Arten an, die in den gespeicherten Layouts aller Displays aktiv sind. Touch Portal zeigt die Auswahl und ihren Status als States an.
-- Die Auswahl ist zunächst ein globaler Touch-Portal-Zustand: Sie erstellt, verschiebt oder rendert keine einzelnen BOCKIS-Panels. Wenn dieselbe Panel-Art mehrfach aktiv ist, unterscheidet die Auswahl diese Instanzen nicht.
-- Die Gruppe **Live Gauges** ergänzt 21 eigene 256 × 256-PNG-States für CPU- und GPU-Auslastung, Temperatur, Takt, Leistung und Lüfter, Board-Temperatur, RAM/VRAM sowie Netzwerk-Upload und -Download. Fehlende Messwerte werden als `N/V` angezeigt; vorhandene Text-States bleiben erhalten.
-- Grafische Touch-Portal-States benötigen Touch Portal Desktop 4.3+, Node.js 22+ auf demselben PC und das Touch-Portal-Pro-Upgrade. Das Plugin der Version 16 muss separat in Touch Portal importiert werden.
+- **Live Grid:** neue Panels werden im Platzierungsmodus angelegt. Freie Flächen werden hervorgehoben, die gewünschte Position kann angeklickt werden; automatische Platzierung und Abbrechen bleiben verfügbar. Für Panels aus der Randzone gibt es eine temporäre Fokusansicht in der Skalierzone, die beim Schließen die ursprüngliche Position wiederherstellt.
+- **Panel-Setup:** einheitliche Seitenleiste, scrollbarer Einstellungsbereich und Live-Vorschau. Entwürfe zeigen Name, Symbol, Hintergrund und Schrift; die Uhr zeigt echte Zeit und ihre ausgewählten Darstellungsoptionen. Änderungen werden erst nach „Speichern“ angewendet.
+- **Container-Auswahl:** eingebettete Windows-Fenster verdecken den Dialog nicht mehr. „Speichern und schließen“ zeigt den Speicherstatus und bietet bei Fehlern einen erneuten Versuch.
+- **Drei-Punkte-Menüs:** Aktionen sind konsistent gruppiert, lange Listen bleiben begrenzt und scrollbar; das separate Snap-Grid bleibt erhalten.
+- **Dialoge und Hinweise:** Bestätigungen, Eingaben und Meldungen verwenden konsistente BOCKIS-HUD-Dialoge mit Tastaturbedienung. Panel-Hinweise sind lesbar und umbrechen innerhalb des Fensters.
+- **Touren und Hilfe:** zentrale Hilfeseite mit Wiederholungs- und Startoptionen, gezielten Einstellungen-Verknüpfungen, Tastaturfokus, Zurück-Navigation und interaktiven Panel-Vorschauen.
+- **Mehrmonitorbetrieb:** Panel-Transfers haben Zielbestätigung, Abbruchbehandlung und Rollback, wenn das Speichern auf einer Seite fehlschlägt.
 
-### Zuverlässiger Ordnerimport unter Windows
+## Updates, Windows-Integration und Zuverlässigkeit
 
-Ordnerimporte brechen nicht mehr mit `EEXIST` ab, wenn das Ziel für einen Import reserviert wurde. Bei einem fehlgeschlagenen Kopiervorgang werden unvollständige Importdaten bereinigt; vorhandene Zielordner bleiben erhalten.
+- **Updateprüfung und Installation:** neuere GitHub-Releases werden angezeigt. Der Installer wird nur über den passenden Release-Eintrag geladen und Größe sowie SHA-256 werden geprüft. Nach dem Update kann das aktuelle Layout behalten, BOCKIS Standard oder ein eigenes Preset gewählt oder die Entscheidung verschoben werden.
+- **Dateien und Organizer:** Importe überschreiben keine vorhandenen Dateien; unterbrochene Dateioperationen lassen sich wiederherstellen und Undo-Verläufe bleiben erhalten. Der Windows-Ordnerimport bricht nicht mehr mit `EEXIST` ab und bereinigt fehlgeschlagene Teilkopien.
+- **Einstellungen und Kalender:** atomare Speicherung, Sicherungen und Validierung schützen vor Datenverlust. Beschädigte Daten werden erhalten und gemeldet, statt still ersetzt zu werden; unveränderte Einstellungen lösen keine unnötigen Schreib- oder Neuaufbauvorgänge aus.
+- **Windows-Wiederherstellung:** Wallpaper und Desktopsymbole können nach einem abrupten Beenden beim nächsten Login wiederhergestellt werden. Windows-Theme-Änderungen verwenden gesicherte Transaktionen; Registry-Prüfung und sichtbare Windows-Wirkung werden getrennt ausgewiesen.
+- **Stabilität:** koordinierter Shutdown für Terminals und Hintergrundprozesse, zuverlässigere DPI-/Monitorwechsel sowie begrenzte Caches, Protokolle, Vorschauen und Updateantworten.
+- **Installation:** Windows-x64-Installer mit optionalen Komponenten. Windhawk erfordert separate Zustimmung. Der Installer ist nicht signiert; Windows kann deshalb eine Sicherheitswarnung anzeigen. `latest.yml` und `SHA256SUMS.txt` sind beigefügt.
 
-## Installation und Release-Dateien
+## Touch Portal Connect v16
 
-- Der Installer ist für Windows x64. `latest.yml` und `SHA256SUMS.txt` sind dem Release beigefügt; die Prüfsumme des Installers kann damit kontrolliert werden.
-- Der Installer ist nicht signiert. Windows kann daher eine Sicherheitswarnung anzeigen.
-- Eine optionale Windhawk-Integration erfordert eine separate Zustimmung. Der Installer kann ohne Aktivierung dieser Integration verwendet werden.
+- Die Aktion **Aktives BOCKIS-Panel auswählen** listet Panel-Arten aus den gespeicherten Layouts aller Displays auf und liefert Auswahl-, Status- und Anzahl-States. Die Auswahl ist global; sie erstellt, verschiebt oder rendert keine einzelnen Panels und unterscheidet gleichartige Panel-Instanzen nicht.
+- **Live Gauges** ergänzt 21 eigene 256 × 256-PNG-States für CPU/GPU-Auslastung, Temperatur, Takt, Leistung und Lüfter, Board-Temperatur, RAM/VRAM und Netzwerk. Fehlende Werte erscheinen als `N/V`; bestehende Text-States bleiben erhalten.
+- Voraussetzungen für grafische States: Touch Portal Desktop 4.3+, Node.js 22+ auf demselben PC und Touch Portal Pro. Das Plugin v16 muss separat importiert werden.
 
-## Version und Update-Kompatibilität
+## Bootscreen und Versionskompatibilität
 
-Die öffentliche npm-Version lautet `1.2.9`; Windows-Anzeige, Installer-Datei und GitHub-Tag verwenden `1.2.9.0` (`v1.2.9.0`). Interne Testbuilds `1.2.9.0` haben dieselbe Versionsnummer und lösen daher keine Update-Meldung aus. Builds von `1.2.10.0` bis `1.2.19.0` sind höher und werden nicht automatisch zurückgestuft. Vor einer manuellen Installation über einen gleich hohen oder höheren Build die Konfiguration sichern.
+Die installierte App-Version wird dynamisch im Bootscreen und im Abschlussbild angezeigt. Die npm-Version lautet `1.2.9`; Windows-Anzeige, Installer und GitHub-Tag verwenden `1.2.9.0` (`v1.2.9.0`). Ältere Installationen wie v1.2.8.0 bis v1.2.8.3 können das Update finden. Interne Testbuilds `1.2.9.0` haben dieselbe Versionsnummer und erhalten keine Update-Meldung; höhere Builds `1.2.10.0` bis `1.2.19.0` werden nicht automatisch zurückgestuft. Vor einer manuellen Installation über einen gleich hohen oder höheren Build die Konfiguration sichern.
 
-## Prüfung
-
-Der Windows-x64-Release-Workflow mit Tests, Installer-Build und Paketprüfung ist erfolgreich durchgelaufen.
+Der Windows-x64-Release-Workflow, der Installer-Build und die Paketprüfung sind erfolgreich durchgelaufen. Der vollständige technische Verlauf einschließlich weiterer Fehlerbehebungen steht im [CHANGELOG](https://github.com/ReXx09/Bockis-eDEX_Desktop_UI/blob/v1.2.9.0/CHANGELOG.md).
 
 ---
 

@@ -78,7 +78,7 @@ jobs:
             dist/SHA256SUMS.txt
 
   release-draft:
-    name: Prepare GitHub Release draft (manual publication)
+    name: Sync GitHub Release notes (preserve assets)
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build-windows
     runs-on: ubuntu-latest
@@ -103,7 +103,7 @@ jobs:
             END { if (!found) exit 1 }
           ' release-notes.md > release-files/release-notes.md
 
-      - name: Create draft release (do not publish automatically)
+      - name: Create release or update its notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -119,10 +119,11 @@ jobs:
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             is_draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft')
-            if [ "$is_draft" != true ]; then
+            if [ "$is_draft" != true ] && [ "$TAG" != "v1.2.9.0" ]; then
               echo "Release $TAG is already public; refusing to edit it." >&2
               exit 1
             fi
+            # v1.2.9.0 is the sole published-release exception: refresh notes only.
             gh release edit "$TAG" --notes-file release-files/release-notes.md
           else
             gh release create "$TAG" "${assets[@]}" --draft --verify-tag --title "BOCKIS-eDEX $TAG" --notes-file release-files/release-notes.md
@@ -145,8 +146,8 @@ jobs:
         run: |
           set -euo pipefail
           is_draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft')
-          if [ "$is_draft" != true ]; then
-            echo "Release $TAG is not a draft; refusing to publish." >&2
-            exit 1
+          if [ "$is_draft" = true ]; then
+            gh release edit "$TAG" --draft=false
+          else
+            echo "Release $TAG is already public; notes were synchronized without replacing assets."
           fi
-          gh release edit "$TAG" --draft=false
