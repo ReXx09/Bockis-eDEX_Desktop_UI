@@ -37,6 +37,8 @@ Der zweite Lauf deckte einen echten Windows-Fehler auf: `fs.cp` erhielt beim Ord
 
 ## Veröffentlichung und Kompatibilität
 
-Der vierte GitHub-Actions-Lauf für `v1.2.9.0` auf Commit `81fd937` erstellte den Release-Entwurf. Der fünfte Lauf auf Commit `5445636` bestand ebenfalls; er aktualisierte den Entwurf mit dem vollständigen aktuellen Abschnitt aus `release-notes.md`, ohne die Assets zu überschreiben. Da der Updater GitHubs `/releases/latest` abfragt und dieser Endpunkt Drafts ausblendet, wird `v1.2.9.0` auf ausdrücklichen Veröffentlichungswunsch nach erfolgreichem Build und Paketprüfung freigegeben. Künftige Tags bleiben weiterhin manuelle Drafts.
+Der vierte GitHub-Actions-Lauf für `v1.2.9.0` auf Commit `81fd937` erstellte den Release-Entwurf. Der fünfte Lauf auf Commit `5445636` aktualisierte ihn mit dem vollständigen aktuellen Abschnitt aus `release-notes.md`, ohne die Assets zu überschreiben. Der sechste Lauf auf Commit `1802e00` bestand mit Windows-Tests, Installer-Build, Paketprüfung, Notes-Synchronisierung und Veröffentlichung. Der Release ist jetzt auf GitHub als **Latest** sichtbar; die veröffentlichten Notes enthalten den vollständigen Benutzerabschnitt.
+
+Die Updateprüfung verwendet GitHubs `/releases/latest`, das Drafts ausblendet. Das erklärt den Screenshot mit „Keine neue Version verfügbar“. Nach Veröffentlichung lieferte derselbe `fetchLatestRelease`-Pfad `1.2.9.0` samt geprüftem Installer-Asset und SHA-256; der Vergleich bestätigt `1.2.8.3` als älter. Künftige Tags bleiben weiterhin manuelle Drafts.
 
 Vorhandene interne Builds `1.2.9.0` haben dieselbe Versionsnummer und erhalten deshalb keinen Update-Hinweis. Builds `1.2.10.0` bis `1.2.19.0` sind höher; vor einer manuellen Installation darüber die BOCKIS-Konfiguration sichern.
