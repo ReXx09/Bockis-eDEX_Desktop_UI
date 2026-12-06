@@ -85,11 +85,23 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout release notes
+        uses: actions/checkout@v4
+
       - name: Download verified Windows build
         uses: actions/download-artifact@v4
         with:
           name: BOCKIS-Windows-Setup-${{ github.run_number }}
           path: release-files
+
+      - name: Extract current release notes
+        shell: bash
+        run: |
+          awk '
+            /^# Vorherige Version:/ { found=1; exit }
+            { print }
+            END { if (!found) exit 1 }
+          ' release-notes.md > release-files/release-notes.md
 
       - name: Create draft release (do not publish automatically)
         env:
@@ -106,7 +118,12 @@ jobs:
             exit 1
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; refusing to overwrite assets." >&2
-            exit 1
+            is_draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft')
+            if [ "$is_draft" != true ]; then
+              echo "Release $TAG is already public; refusing to edit it." >&2
+              exit 1
+            fi
+            gh release edit "$TAG" --notes-file release-files/release-notes.md
+          else
+            gh release create "$TAG" "${assets[@]}" --draft --verify-tag --title "BOCKIS-eDEX $TAG" --notes-file release-files/release-notes.md
           fi
-          gh release create "$TAG" "${assets[@]}" --draft --verify-tag --title "BOCKIS-eDEX $TAG" --notes "Windows x64 installer. Review and test before publishing. SHA-256 checksums are included. Windhawk integration is optional and requires separate user consent; the installer can be used without enabling it."

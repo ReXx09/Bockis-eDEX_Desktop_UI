@@ -14,6 +14,7 @@ Die vierstellige Windows-Version und der Tag folgen dem bestehenden Release-Pref
 - Die Anwendungsversion erscheint dynamisch im Bootscreen und im Abschlussbild.
 - Touch Portal Connect v16 unterstützt die Auswahl aktiver BOCKIS-Paneltypen und 21 zusätzliche Live-Gauge-PNG-States.
 - Der Windows-Ordnerimport kopiert Inhalte in das reservierte Zielverzeichnis und vermeidet den `EEXIST`-Fehler bei parallelen Imports.
+- Der GitHub-Entwurf übernimmt die vollständigen Notes aus dem aktuellen Abschnitt von `release-notes.md`; ein erneuter Tag-Build aktualisiert bei bestehenden Entwürfen nur den Text und lässt die geprüften Assets unverändert.
 - Der Installer-Befehl setzt `--publish never` direkt im npm-Script. Das verhindert, dass npm den Build-Schalter als eigenes Argument verarbeitet; Workflow und Build-Dokumentation verwenden nun denselben funktionierenden Aufruf.
 
 ## Prüfung und Build
@@ -36,6 +37,6 @@ Der zweite Lauf deckte einen echten Windows-Fehler auf: `fs.cp` erhielt beim Ord
 
 ## Veröffentlichung und Kompatibilität
 
-Der vierte GitHub-Actions-Lauf für `v1.2.9.0` auf Commit `81fd937` lief erfolgreich durch und erstellte den Release-Entwurf einschließlich Installer-Asset. Der Workflow veröffentlicht absichtlich nicht automatisch; der Entwurf muss manuell veröffentlicht werden.
+Der vierte GitHub-Actions-Lauf für `v1.2.9.0` auf Commit `81fd937` lief erfolgreich durch und erstellte den Release-Entwurf einschließlich Installer-Asset. Der Workflow veröffentlicht absichtlich nicht automatisch. Bei einem weiteren erfolgreichen Tag-Build werden die Notes des vorhandenen Entwurfs aus `release-notes.md` aktualisiert, ohne Assets zu überschreiben; veröffentlichte Releases werden dabei nicht verändert.
 
 Vorhandene interne Builds `1.2.9.0` haben dieselbe Versionsnummer und erhalten deshalb keinen Update-Hinweis. Builds `1.2.10.0` bis `1.2.19.0` sind höher; vor einer manuellen Installation darüber die BOCKIS-Konfiguration sichern.

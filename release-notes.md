@@ -1,14 +1,35 @@
 # Bockis-eDEX Desktop UI v1.2.9 – BOCKIS Connect & Bootscreen
 
-## Was ist neu?
+## Neuerungen
 
-- Die installierte App-Version wird automatisch im Bootscreen und im abschließenden Startbild angezeigt.
-- Touch Portal Connect v16 erlaubt die Auswahl aktiver BOCKIS-Paneltypen und stellt 21 Live-Gauge-PNG-States für Systemmesswerte bereit. Die bisherigen Text-States bleiben erhalten.
-- Ordnerimporte brechen unter Windows nicht mehr mit `EEXIST` ab, wenn der Zielordner bereits für den Import reserviert wurde.
+### Versionsanzeige beim Start
 
-## Versions- und Update-Hinweis
+Die installierte App-Version erscheint jetzt dynamisch im Bootscreen und im abschließenden Startbild.
+
+### Touch Portal Connect v16
+
+- Die Aktion **Aktives BOCKIS-Panel auswählen** bietet die Panel-Arten an, die in den gespeicherten Layouts aller Displays aktiv sind. Touch Portal zeigt die Auswahl und ihren Status als States an.
+- Die Auswahl ist zunächst ein globaler Touch-Portal-Zustand: Sie erstellt, verschiebt oder rendert keine einzelnen BOCKIS-Panels. Wenn dieselbe Panel-Art mehrfach aktiv ist, unterscheidet die Auswahl diese Instanzen nicht.
+- Die Gruppe **Live Gauges** ergänzt 21 eigene 256 × 256-PNG-States für CPU- und GPU-Auslastung, Temperatur, Takt, Leistung und Lüfter, Board-Temperatur, RAM/VRAM sowie Netzwerk-Upload und -Download. Fehlende Messwerte werden als `N/V` angezeigt; vorhandene Text-States bleiben erhalten.
+- Grafische Touch-Portal-States benötigen Touch Portal Desktop 4.3+, Node.js 22+ auf demselben PC und das Touch-Portal-Pro-Upgrade. Das Plugin der Version 16 muss separat in Touch Portal importiert werden.
+
+### Zuverlässiger Ordnerimport unter Windows
+
+Ordnerimporte brechen nicht mehr mit `EEXIST` ab, wenn das Ziel für einen Import reserviert wurde. Bei einem fehlgeschlagenen Kopiervorgang werden unvollständige Importdaten bereinigt; vorhandene Zielordner bleiben erhalten.
+
+## Installation und Release-Dateien
+
+- Der Installer ist für Windows x64. `latest.yml` und `SHA256SUMS.txt` sind dem Release beigefügt; die Prüfsumme des Installers kann damit kontrolliert werden.
+- Der Installer ist nicht signiert. Windows kann daher eine Sicherheitswarnung anzeigen.
+- Eine optionale Windhawk-Integration erfordert eine separate Zustimmung. Der Installer kann ohne Aktivierung dieser Integration verwendet werden.
+
+## Version und Update-Kompatibilität
 
 Die öffentliche npm-Version lautet `1.2.9`; Windows-Anzeige, Installer-Datei und GitHub-Tag verwenden `1.2.9.0` (`v1.2.9.0`). Interne Testbuilds `1.2.9.0` haben dieselbe Versionsnummer und lösen daher keine Update-Meldung aus. Builds von `1.2.10.0` bis `1.2.19.0` sind höher und werden nicht automatisch zurückgestuft. Vor einer manuellen Installation über einen gleich hohen oder höheren Build die Konfiguration sichern.
+
+## Prüfung
+
+Der Windows-x64-Release-Workflow mit Tests, Installer-Build und Paketprüfung ist erfolgreich durchgelaufen.
 
 ---
 
