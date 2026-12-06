@@ -2622,6 +2622,17 @@ div.modal_popup > h1,
 .settings-inline-status[data-state="ready"] { color: #00ff75; }
 .settings-inline-status[data-state="missing"] { color: #ff6969; }
 
+.settings-modal .settings-release-download {
+    margin-left: 0.4rem;
+    color: #00c8ff;
+    text-decoration: underline;
+}
+
+.settings-modal .settings-release-download:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 .modal_popup h1 {
     margin: 0 0 1rem !important;
 }

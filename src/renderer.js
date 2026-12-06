@@ -8156,7 +8156,7 @@ function openSettings(focusPanel = "") {
       <tr>
         <td data-i18n="settings.startup.version">Version & Updates</td>
         <td>Installierte Version und Prüfung auf neue GitHub-Releases</td>
-        <td><span id="set-app-version">${escapeHtml(state.appVersion || "unbekannt")}</span> <button type="button" id="set-check-updates">Jetzt prüfen</button> <button type="button" id="set-install-update" data-i18n="update.install" ${state.updateResult?.installable ? "" : "hidden"}>Jetzt installieren</button> <span id="set-update-status" class="settings-inline-status" aria-live="polite"></span></td>
+        <td><span id="set-app-version">${escapeHtml(state.appVersion || "unbekannt")}</span> <button type="button" id="set-check-updates">Jetzt prüfen</button> <button type="button" id="set-install-update" data-i18n="update.install" ${state.updateResult?.installable ? "" : "hidden"}>Jetzt installieren</button> <a id="set-download-exe" class="settings-release-download" href="https://github.com/ReXx09/Bockis-eDEX_Desktop_UI/releases/latest" data-i18n="update.downloadExe">EXE herunterladen</a> <span id="set-update-status" class="settings-inline-status" aria-live="polite"></span></td>
       </tr>
       <tr id="set-windows-sync-row">
         <td>Windows-Synchronisierung</td>
@@ -8987,6 +8987,14 @@ function openSettings(focusPanel = "") {
     }
   });
   modal.querySelector("#set-install-update")?.addEventListener("click", () => installAvailableUpdate());
+  modal.querySelector("#set-download-exe")?.addEventListener("click", async (event) => {
+    event.preventDefault();
+    try {
+      await window.edex.openLatestReleasePage();
+    } catch (error) {
+      toast(error.message || String(error));
+    }
+  });
   const saveStatus = modal.querySelector("#settings-save-status");
   const setSaveStatus = (message, dirty = false) => {
     if (!saveStatus) return;

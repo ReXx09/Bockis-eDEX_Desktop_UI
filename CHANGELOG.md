@@ -283,8 +283,13 @@ This release consolidates internal development milestones 4.0–4.9.10 since the
 - Release metadata no longer describes Windhawk as a mandatory installer
   component; Windhawk remains an optional, consent-controlled integration.
 
-### Fixed
+### Added
 
+- **Manual update download:** add a localized link in Settings › Start & Updates
+  to the latest GitHub release page, where the Windows EXE can be downloaded
+  even when the automatic update check is unavailable.
+
+### Fixed
 - **In-app update installation:** start the administrator-required bootstrapper
   through Windows UAC instead of direct process spawning, which cannot elevate
   the installer. Preserve the running app's install directory and enable

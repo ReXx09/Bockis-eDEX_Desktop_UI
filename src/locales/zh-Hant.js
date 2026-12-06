@@ -283,6 +283,7 @@ window.edexI18n.register("zh-Hant", {
   "update.promptTitle": "有可用更新",
   "update.promptMessage": "BOCKIS {version} 已可用（已安裝：{current}）。要立即下載並安裝嗎？BOCKIS 將關閉並啟動安裝程式。",
   "update.install": "立即安裝",
+  "update.downloadExe": "下載 EXE",
   "update.later": "稍後",
   "update.downloading": "正在下載更新… {percent} %",
   "update.installing": "正在啟動安裝程式，BOCKIS 即將關閉…",

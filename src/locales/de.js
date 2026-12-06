@@ -283,6 +283,7 @@ window.edexI18n.register("de", {
   "update.promptTitle": "Update verfügbar",
   "update.promptMessage": "BOCKIS {version} ist verfügbar (installiert: {current}). Jetzt herunterladen und installieren? BOCKIS wird dafür beendet und der Installer gestartet.",
   "update.install": "Jetzt installieren",
+  "update.downloadExe": "EXE herunterladen",
   "update.later": "Später",
   "update.downloading": "Update wird heruntergeladen … {percent} %",
   "update.installing": "Installer wird gestartet, BOCKIS wird beendet …",

@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, screen, Tray, Menu, nativeImage, clipboard, desktopCapturer, systemPreferences, nativeTheme } = require("electron");
 const APP_VERSION = String(require("./package.json").displayVersion || app.getVersion());
+const LATEST_RELEASE_URL = "https://github.com/ReXx09/Bockis-eDEX_Desktop_UI/releases/latest";
 const { execFile, spawn } = require("child_process");
 const path = require("path");
 const os = require("os");
@@ -2557,6 +2558,12 @@ ipcMain.handle("get-app-version", (event) => {
 ipcMain.handle("check-for-updates", (event) => {
   requireTrustedWindow(event);
   return checkForUpdates("manual");
+});
+
+ipcMain.handle("open-latest-release-page", async (event) => {
+  requireTrustedWindow(event);
+  await shell.openExternal(LATEST_RELEASE_URL);
+  return true;
 });
 
 ipcMain.handle("install-update", (event) => {
