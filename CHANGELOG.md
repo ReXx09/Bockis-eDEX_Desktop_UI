@@ -285,6 +285,11 @@ This release consolidates internal development milestones 4.0–4.9.10 since the
 
 ### Fixed
 
+- **In-app update installation:** start the administrator-required bootstrapper
+  through Windows UAC instead of direct process spawning, which cannot elevate
+  the installer. Preserve the running app's install directory and enable
+  launching BOCKIS after a successful update by default. If UAC cannot start
+  the installer, report the error and reopen the current app.
 - **Desktop recovery:** restore the saved Windows wallpaper and desktop-icon
   visibility at the next login after an abrupt shutdown, even when eDEX itself
   is not configured to start with Windows. A separate temporary recovery

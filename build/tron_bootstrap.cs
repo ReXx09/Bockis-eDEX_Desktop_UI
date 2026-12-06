@@ -279,7 +279,7 @@ internal static class TronBootstrap
             section(InstallerLanguage.T("installer.section.extras"));
             CheckBox rainmeter = checkbox(InstallerLanguage.T("installer.rainmeter"), false);
             desc(InstallerLanguage.T("installer.rainmeter.desc"));
-            CheckBox launch = checkbox(InstallerLanguage.T("installer.launch"), false);
+            CheckBox launch = checkbox(InstallerLanguage.T("installer.launch"), selection.LaunchAfter);
             y += 10;
             section(InstallerLanguage.T("installer.section.path"));
             TextBox pathField = new TextBox { Text = selection.Path, Left = 15, Top = y, Width = 410, Font = new Font("Segoe UI", 9f), BackColor = Color.FromArgb(26, 45, 62), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
@@ -381,16 +381,40 @@ internal static class TronBootstrap
         catch (Exception error) { WriteLine("  [WARN] Mod-Seite konnte nicht geöffnet werden: " + error.Message, ConsoleColor.DarkYellow); }
     }
 
+    private static void RestartExistingApp(string installPath)
+    {
+        string executable = Path.Combine(installPath, "Bockis-eDEX Desktop UI.exe");
+        if (!File.Exists(executable)) return;
+        try { Process.Start(new ProcessStartInfo { FileName = executable, UseShellExecute = true, WorkingDirectory = installPath }); }
+        catch (Exception error) { WriteLine("  [WARN] Die vorhandene BOCKIS-Version konnte nicht erneut gestartet werden: " + error.Message, ConsoleColor.DarkYellow); }
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
         bool silent = false;
+        bool invalidUpdatePath = false;
+        bool updateInstall = false;
+        string updatePath = null;
         foreach (string argument in args)
         {
             if (string.Equals(argument, "/S", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(argument, "/silent", StringComparison.OrdinalIgnoreCase))
             {
                 silent = true;
+            }
+            const string updatePathPrefix = "/BOCKISUPDATE=";
+            if (argument.StartsWith(updatePathPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                updateInstall = true;
+                try
+                {
+                    updatePath = Encoding.Unicode.GetString(Convert.FromBase64String(argument.Substring(updatePathPrefix.Length)));
+                }
+                catch (FormatException)
+                {
+                    invalidUpdatePath = true;
+                }
             }
         }
 
@@ -414,17 +438,36 @@ internal static class TronBootstrap
         WriteLine("  [LINK] NSIS installation channel ready", ConsoleColor.DarkCyan);
         WriteLine("  [INFO] Architecture: " + (Environment.Is64BitOperatingSystem ? "x64" : "x86"), ConsoleColor.DarkGray);
         WriteLine("  [INFO] .NET Framework CLR: " + Environment.Version, ConsoleColor.DarkGray);
+        if (invalidUpdatePath)
+        {
+            WriteLine("  [FAIL] Update installation path is invalid.", ConsoleColor.Red);
+            WaitForClose(silent);
+            return 1;
+        }
 
         string defaultPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Programs",
             "Bockis-eDEX Desktop UI");
-        SetupChoice choice = new SetupChoice { Path = defaultPath };
+        if (updateInstall)
+        {
+            if (string.IsNullOrWhiteSpace(updatePath)
+                || !Directory.Exists(updatePath)
+                || !File.Exists(Path.Combine(updatePath, "Bockis-eDEX Desktop UI.exe")))
+            {
+                WriteLine("  [FAIL] The existing BOCKIS installation could not be located. Setup stopped to avoid installing into a second directory.", ConsoleColor.Red);
+                WaitForClose(silent);
+                return 1;
+            }
+            defaultPath = updatePath;
+        }
+        SetupChoice choice = new SetupChoice { Path = defaultPath, LaunchAfter = updateInstall };
         if (!silent)
         {
             if (!ConfigureGraphically(choice))
             {
                 WriteLine("  [ABORT] Installation cancelled by operator.", ConsoleColor.Yellow);
+                if (updateInstall) RestartExistingApp(defaultPath);
                 return 0;
             }
         }
@@ -521,6 +564,7 @@ internal static class TronBootstrap
                     if (!File.Exists(installedAsar)) WriteLine("  [FAIL] Missing application resources: " + installedAsar, ConsoleColor.Red);
                     WriteLine("  [LOG ] Saved installer log: " + logPath, ConsoleColor.DarkYellow);
                     ShowLogTail(logPath);
+                    if (updateInstall) RestartExistingApp(installPath);
                     WaitForClose(silent);
                     return installer.ExitCode != 0 ? installer.ExitCode : 1;
                 }
@@ -574,6 +618,7 @@ internal static class TronBootstrap
             WriteLine("  [FAIL] " + error.Message, ConsoleColor.Red);
             WriteLine("  [LOG ] Installer log: " + logPath, ConsoleColor.DarkYellow);
             ShowLogTail(logPath);
+            if (updateInstall) RestartExistingApp(installPath);
             WaitForClose(silent);
             return 1;
         }

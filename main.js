@@ -124,6 +124,7 @@ const fileOps = require("./lib/file-ops");
 const { PathPolicy } = require("./lib/path-policy");
 const { compareVersions, fetchLatestRelease } = require("./lib/update-checker");
 const { downloadInstaller } = require("./lib/update-installer");
+const { launchElevatedUpdateInstaller } = require("./lib/update-installer-launcher");
 const { remotePathExpression } = require("./lib/ssh-path");
 const clipboardFiles = require("./lib/clipboard-files");
 const win32Embed = require("./lib/win32-embed");
@@ -900,16 +901,19 @@ async function installUpdate() {
   return updateInstallInFlight;
 }
 
-function launchPendingUpdateInstaller() {
+async function launchPendingUpdateInstaller() {
   if (!pendingUpdateInstaller) return;
   const file = pendingUpdateInstaller;
   pendingUpdateInstaller = "";
   try {
-    const child = spawn(file, [], { detached: true, stdio: "ignore", windowsHide: false });
-    child.on("error", (error) => console.error("update installer", error));
-    child.unref();
+    await launchElevatedUpdateInstaller(file, path.dirname(process.execPath));
   } catch (error) {
     console.error("update installer", error);
+    dialog.showErrorBox(
+      "BOCKIS Update",
+      `Der Installer konnte nicht gestartet werden. BOCKIS wird erneut geöffnet.\n\n${error.message}`
+    );
+    app.relaunch();
   }
 }
 
@@ -1156,7 +1160,7 @@ if (!gotLock) {
       } catch (err) {
         reportDesktopRecoveryError("Der Windows-Desktop konnte beim Beenden nicht vollständig wiederhergestellt werden.", err);
       }
-      launchPendingUpdateInstaller();
+      await launchPendingUpdateInstaller();
       appLog.close();
   }, () => app.quit());
   app.on("before-quit", event => {
