@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.9.0] – BOCKIS Connect & Bootscreen
+
+The application version is 1.2.9.0 (npm SemVer `1.2.9`); the Settings version remains 4.9.10.
+
+### Added
+
+- Show the application version dynamically in the boot screen and final startup screen.
+- Touch Portal Connect v16: select active BOCKIS panel types and use 21 live-gauge PNG states for system metrics; existing text states remain available.
+
+### Compatibility
+
+- Internal builds at `1.2.9.0` compare equal to this release and will not receive an update notification. Builds `1.2.10.0` through `1.2.19.0` compare newer. Back up configuration before manually installing over an equal or higher development build.
+- The GitHub release pipeline expects tag `v1.2.9.0`; its Windows installer and assets must pass the Windows CI build before publication.
+
 ## [1.2.8.3] – Konsistente Panel-Menüs
 
 The application version is 1.2.8.3 (npm SemVer `1.2.8+3`); the Settings version remains 4.9.10.

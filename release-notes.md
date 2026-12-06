@@ -1,4 +1,17 @@
-# Bockis-eDEX Desktop UI v1.2.8.3 – Konsistente Panel-Menüs
+# Bockis-eDEX Desktop UI v1.2.9 – BOCKIS Connect & Bootscreen
+
+## Was ist neu?
+
+- Die installierte App-Version wird automatisch im Bootscreen und im abschließenden Startbild angezeigt.
+- Touch Portal Connect v16 erlaubt die Auswahl aktiver BOCKIS-Paneltypen und stellt 21 Live-Gauge-PNG-States für Systemmesswerte bereit. Die bisherigen Text-States bleiben erhalten.
+
+## Versions- und Update-Hinweis
+
+Die öffentliche npm-Version lautet `1.2.9`; Windows-Anzeige, Installer-Datei und GitHub-Tag verwenden `1.2.9.0` (`v1.2.9.0`). Interne Testbuilds `1.2.9.0` haben dieselbe Versionsnummer und lösen daher keine Update-Meldung aus. Builds von `1.2.10.0` bis `1.2.19.0` sind höher und werden nicht automatisch zurückgestuft. Vor einer manuellen Installation über einen gleich hohen oder höheren Build die Konfiguration sichern.
+
+---
+
+# Vorherige Version: Bockis-eDEX Desktop UI v1.2.8.3 – Konsistente Panel-Menüs
 
 ## Was ist neu?
 

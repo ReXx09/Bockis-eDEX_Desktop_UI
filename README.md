@@ -13,19 +13,19 @@ Mehrmonitor-Ansicht.
 
 **[▶ Release-Trailer v1.2.8.2 ansehen](BOCKIS-v1.2.8.2-Release-Trailer.mp4)** (MP4, ca. 23 MB)
 
-## Version 1.2.8.3 – Konsistente Panel-Menüs
+## Version 1.2.9 – BOCKIS Connect & Bootscreen
 
-Die öffentliche Version v1.2.8.3 vereinheitlicht und verkürzt die Drei-Punkte-Menüs. Häufige Aktionen bleiben direkt erreichbar; umfangreiche Optionen sind nach Thema aufklappbar. Vollständige Historie: [CHANGELOG.md](CHANGELOG.md); Neuerungen für Benutzer: [release-notes.md](release-notes.md).
+Die öffentliche Version v1.2.9 ergänzt die dynamische Versionsanzeige im Bootscreen und erweitert BOCKIS Connect für Touch Portal um auswählbare aktive Panels und Live-Gauges. Windows-/Installer-Version und Release-Tag: `1.2.9.0` bzw. `v1.2.9.0`. Vollständige Historie: [CHANGELOG.md](CHANGELOG.md); Neuerungen für Benutzer: [release-notes.md](release-notes.md).
 
-Die Vorgängerversion v1.2.8.2 bündelte die internen Meilensteine 4.0–4.9.10, darunter das überarbeitete Visual Theme Studio. Interne Testbuilds mit höheren Versionsnummern werden vom Update-System weiterhin als neuer eingestuft.
+Die Vorgängerversion v1.2.8.3 vereinheitlichte und verkürzte die Drei-Punkte-Menüs. Interne Builds ab `1.2.10.0` werden vom Update-System weiterhin als neuer eingestuft.
 
 ## Windows-Installer per Doppelklick erstellen
 
-Wer mit npm-Befehlen nicht vertraut ist, kann im Projekt-Hauptordner **`Build-BOCKIS.bat` doppelt anklicken**. Das Skript prueft Node.js (mindestens 22.12), das .NET 8 SDK, Python, C++-Build-Tools, Windows SDK und den .NET-Framework-C#-Compiler. Fehlende Build-Werkzeuge koennen nach Zustimmung ueber WinGet installiert werden. Danach fuehrt sie `npm run release:preflight`, **`npm ci`**, **`npm test`** und **`npm run dist -- --publish never`** aus und kontrolliert die fertige Setup-EXE mit SHA-256-Pruefsumme. Der Ordner `dist/` wird nach einem erfolgreichen Build automatisch geoeffnet. Es wird kein Installer automatisch ausgefuehrt und nichts auf GitHub veroeffentlicht. Eine Internetverbindung ist beim ersten Build erforderlich; Windhawk wird lediglich als optionaler Bestandteil des Installers bezogen, **nicht auf dem Entwickler-PC installiert**.
+Wer mit npm-Befehlen nicht vertraut ist, kann im Projekt-Hauptordner **`Build-BOCKIS.bat` doppelt anklicken**. Das Skript prueft Node.js (mindestens 22.12), das .NET 8 SDK, Python, C++-Build-Tools, Windows SDK und den .NET-Framework-C#-Compiler. Fehlende Build-Werkzeuge koennen nach Zustimmung ueber WinGet installiert werden. Danach fuehrt sie `npm run release:preflight`, **`npm ci`**, **`npm test`** und **`npm run dist`** aus und kontrolliert die fertige Setup-EXE mit SHA-256-Pruefsumme. Der Ordner `dist/` wird nach einem erfolgreichen Build automatisch geoeffnet. Es wird kein Installer automatisch ausgefuehrt und nichts auf GitHub veroeffentlicht. Eine Internetverbindung ist beim ersten Build erforderlich; Windhawk wird lediglich als optionaler Bestandteil des Installers bezogen, **nicht auf dem Entwickler-PC installiert**.
 
 **Build ohne mitgelieferte Fonts:** Fehlen die fuenf eDEX-Basis-Schriftdateien in `assets/fonts/`, bietet `Build-BOCKIS.bat` einen einmaligen, bestaetigungspflichtigen Download aus dem offiziellen Google-Fonts-Repository an. Die Dateien werden gegen festgelegte Quell-Hashes geprueft und nur im Projekt gespeichert. Alternativ: `npm run fonts:core`. Die GitHub-Actions-Pipeline laedt diese Basisfonts vor der Release-Vorabpruefung ebenfalls. Das optionale erweiterte Schriftpaket (`npm run fonts:install`) bleibt davon getrennt.
 
-Eine Schritt-fuer-Schritt-Anleitung und Voraussetzungen findest du in [`BUILD-WINDOWS-ANLEITUNG.md`](BUILD-WINDOWS-ANLEITUNG.md). Alternativ bleibt der Build im Terminal mit `npm ci` und `npm run dist -- --publish never` moeglich.
+Eine Schritt-fuer-Schritt-Anleitung und Voraussetzungen findest du in [`BUILD-WINDOWS-ANLEITUNG.md`](BUILD-WINDOWS-ANLEITUNG.md). Alternativ bleibt der Build im Terminal mit `npm ci` und `npm run dist` moeglich.
 
 ## Randzonen-Panels: Fokus statt Snap-Grid
 

@@ -22,7 +22,7 @@ GitHub → **Actions** → **BOCKIS Windows Installer** → **Run workflow**. Na
 
 ## Versions-Release vorbereiten
 
-Die drei Versionsfelder `displayVersion`, `shortVersionWindows`, `build.buildVersion` in `package.json` müssen gleich sein. Dann einen Tag nach Schema `v<displayVersion>` pushen, z.B. `v1.2.8.3` für diese Quelle. Der Preflight blockiert einen falschen Tag.
+Die drei Versionsfelder `displayVersion`, `shortVersionWindows`, `build.buildVersion` in `package.json` müssen gleich sein. Dann einen Tag nach Schema `v<displayVersion>` pushen, z.B. `v1.2.9.0` für diese Quelle. Der Preflight blockiert einen falschen Tag.
 
 Nach erfolgreichem Build legt die Pipeline einen **Draft Release** mit folgenden Dateien an:
 
@@ -37,7 +37,7 @@ Vor dem **Publish release** auf GitHub Release-Notizen ergänzen und den Install
 1. `release:preflight` prüft Font-Dateien, Versionskonsistenz und Tag.
 2. `npm ci` installiert die abhängigen Build-Tools.
 3. `npm run i18n:check`, `npm test` müssen bestehen.
-4. `npm run dist -- --publish never` führt den vorhandenen `predist`- und `postdist`-Ablauf aus: Assets, native Module, Windhawk- und Rainmeter-Installer, .NET-Helfer, NSIS-Setup und danach den grafischen C#-Bootstrapper.
+4. `npm run dist` führt den vorhandenen `predist`- und `postdist`-Ablauf aus: Assets, native Module, Windhawk- und Rainmeter-Installer, .NET-Helfer, NSIS-Setup und danach den grafischen C#-Bootstrapper. `--publish never` ist fest im npm-Script gesetzt, damit npm den Schalter nicht als eigenes Argument interpretiert.
 5. `release:verify` prüft die fertige PE-Datei, deren Größe und die zu ihr passende `latest.yml`.
 6. `release:checksums` schreibt Prüfsummen und der Workflow lädt die drei Artefakte hoch.
 7. Nur bei einem gepushten Tag legt ein separater Job einen **Entwurf** an.
@@ -56,7 +56,7 @@ Vor dem **Publish release** auf GitHub Release-Notizen ergänzen und den Install
 npm run release:preflight
 npm ci
 npm test
-npm run dist -- --publish never
+npm run dist
 npm run release:verify
 npm run release:checksums
 ```

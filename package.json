@@ -1,9 +1,9 @@
 {
   "name": "bockis-edex-desktop-ui",
   "productName": "Bockis-eDEX Desktop UI",
-  "version": "1.2.8+3",
-  "displayVersion": "1.2.8.3",
-  "shortVersionWindows": "1.2.8.3",
+  "version": "1.2.9",
+  "displayVersion": "1.2.9.0",
+  "shortVersionWindows": "1.2.9.0",
   "settingsVersion": "4.9.10",
   "description": "Desktop UI using the eDEX-UI sci-fi HUD layout",
   "main": "main.js",
@@ -22,7 +22,7 @@
     "start": "electron .",
     "rebuild-native": "electron-rebuild -f -w node-pty",
     "predist": "npm run fonts:core && npm run release:preflight && npm run i18n:check && npm run panel-tour:check && npm run rebuild-native && node scripts/prepare-assets.js && node scripts/prepare-rainmeter.js && node scripts/prepare-windhawk.js && npm run build-hardware-monitor",
-    "dist": "electron-builder --win nsis --x64",
+    "dist": "electron-builder --win nsis --x64 --publish never",
     "predist:dir": "npm run fonts:core && npm run release:preflight && npm run build-hardware-monitor",
     "postdist": "node scripts/build-tron-installer.js",
     "dist:dir": "electron-builder --win dir --x64",
@@ -46,7 +46,7 @@
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "buildVersion": "1.2.8.3",
+    "buildVersion": "1.2.9.0",
     "appId": "com.bockis.edex-desktop-ui",
     "productName": "Bockis-eDEX Desktop UI",
     "copyright": "Copyright © Bockis-eDEX Desktop UI",

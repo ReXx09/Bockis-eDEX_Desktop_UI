@@ -59,7 +59,7 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GITHUB_TOKEN: ${{ github.token }}
-        run: npm run dist -- --publish never
+        run: npm run dist
 
       - name: Verify final packaged Windows setup
         run: |
