@@ -21,6 +21,7 @@ This release consolidates internal development milestones 4.0–4.9.10 since the
 - Coordinate shutdown, monitor topology and DPI changes, terminal sessions, helpers and slow background polling.
 - Set publisher metadata to ReXx09 while preserving historical attribution and licenses.
 - Adding a panel opens the Live Grid in placement mode. Free areas are highlighted, a click places the new panel, and the closest free spot is preselected. "Place automatically" and Esc/Cancel remain available. Previously, new panels were placed automatically and could overlap existing panels when space was short.
+- Panel setup now uses the same layout as Settings: a sidebar (General, Appearance, Panel options, Help & tour), a scrollable detail area, and an amber live preview. The preview shows the draft name, icon, background, font size and, for the clock, the real time in the selected digital/analog mode, format, colour and frame. Nothing is applied until "Save". The clock setup now offers "Show as panel" (previously only in Settings).
 
 ### Fixed and security
 

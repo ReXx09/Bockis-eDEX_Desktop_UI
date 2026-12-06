@@ -315,6 +315,7 @@
       }
       const heading = t(step.titleKey), body = t(step.descriptionKey);
       const practice = practiceControl();
+      if (step.target?.startsWith("setup:")) stepTarget()?.scrollIntoView?.({block: "nearest"});
       const group = step.id.startsWith("common-") ? t("panelTour.title") : t("panelGuide.specificIntro");
       const hasTarget = Boolean(getTargetRect());
       const moveStatus = step.interaction === "move-panel"

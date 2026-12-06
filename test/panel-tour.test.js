@@ -170,6 +170,7 @@ function panelSetupFixture(id, saveSettings, options = {}) {
     control("#panel-clock-date-format");
     control("#panel-clock-led");
     control("#panel-clock-led-hex");
+    control("#panel-clock-panel");
   } else {
     control("#panel-path-icon-scale");
     control("#panel-path-font-scale");
@@ -276,6 +277,19 @@ test("panel setup waits for one combined save, rolls back failures, and can retr
   assert.deepEqual(fixture.events, ["edex:panel-setup-error", "edex:panel-setup-saved"]);
   assert.equal(fixture.modal.isConnected, false);
   assert.equal(fixture.rebuilds, 1);
+});
+
+test("clock panel setup saves the show-as-panel frame option", async () => {
+  let saved;
+  const fixture = panelSetupFixture("clock", async (patch) => {
+    saved = JSON.parse(JSON.stringify(patch));
+    return { settings: { clockPanelFrame: patch.clockPanelFrame } };
+  });
+  fixture.controls.get("#panel-clock-panel").checked = true;
+  await fixture.save.click();
+  assert.equal(saved.clockPanelFrame, true);
+  assert.equal(fixture.state.settings.clockPanelFrame, true);
+  assert.deepEqual(fixture.events, ["edex:panel-setup-saved"]);
 });
 
 test("panel setup reports a refresh error without undoing a successful save", async () => {

@@ -941,6 +941,23 @@ function alignClockToWallpaperGrid() {
   host.style.top = `${Math.round(top + dy)}px`;
 }
 
+function clockTextParts(now, timeMode, dateMode) {
+  const hour24 = now.getHours();
+  const timeHour = String(timeMode).startsWith("12h") ? hour24 % 12 || 12 : hour24;
+  const time = `${pad(timeHour)}:${pad(now.getMinutes())}${String(timeMode).endsWith("seconds") ? `:${pad(now.getSeconds())}` : ""}`;
+  const year = now.getFullYear();
+  const month = pad(now.getMonth() + 1);
+  const day = pad(now.getDate());
+  const dateFormats = {
+    "yy/m/d": `${String(year).slice(-2)}/${Number(month)}/${Number(day)}`,
+    "dd/mm/yy": `${day}/${month}/${String(year).slice(-2)}`,
+    "mm/dd/yy": `${month}/${day}/${String(year).slice(-2)}`,
+    "dd.mm.yy": `${day}.${month}.${String(year).slice(-2)}`,
+    "yyyy/mm/dd": `${year}/${month}/${day}`
+  };
+  return { time, date: dateFormats[dateMode] || dateFormats["yy/m/d"] };
+}
+
 function renderClock() {
   const host = document.getElementById("mod_clock_led");
   const analog = document.getElementById("mod_clock_analog");
@@ -962,22 +979,7 @@ function renderClock() {
     analogDate.textContent = `${String(now.getFullYear()).slice(-2)}/${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")}`;
     return;
   }
-  const timeMode = clockTimeFormat();
-  const hour24 = now.getHours();
-  const hour12 = hour24 % 12 || 12;
-  const timeHour = timeMode.startsWith("12h") ? hour12 : hour24;
-  const time = `${pad(timeHour)}:${pad(now.getMinutes())}${timeMode.endsWith("seconds") ? `:${pad(now.getSeconds())}` : ""}`;
-  const year = now.getFullYear();
-  const month = pad(now.getMonth() + 1);
-  const day = pad(now.getDate());
-  const dateFormats = {
-    "yy/m/d": `${String(year).slice(-2)}/${Number(month)}/${Number(day)}`,
-    "dd/mm/yy": `${day}/${month}/${String(year).slice(-2)}`,
-    "mm/dd/yy": `${month}/${day}/${String(year).slice(-2)}`,
-    "dd.mm.yy": `${day}.${month}.${String(year).slice(-2)}`,
-    "yyyy/mm/dd": `${year}/${month}/${day}`
-  };
-  const date = dateFormats[clockDateFormat()];
+  const { time, date } = clockTextParts(now, clockTimeFormat(), clockDateFormat());
   const matrix = buildLedMatrix(clockShowDate() ? [time, date] : [time]);
   const rows = matrix.length;
   const cols = matrix[0]?.length || 0;
@@ -3519,6 +3521,168 @@ async function savePanelTourState(panelTours) {
   return result.settings.panelTours;
 }
 
+function attachPanelSetupWorkspace(modal, id, title = "") {
+  const field = (selector) => modal.querySelector(selector);
+  const tr = (key, fallback) => {
+    const value = window.edexI18n?.t?.(key);
+    return value && value !== key ? value : fallback;
+  };
+  const viewBody = field(".settings-view-body");
+  const navButtons = [...modal.querySelectorAll("[data-panel-setup-nav]")];
+  const sectionOf = (key) => field(`[data-panel-setup-section="${key}"]`);
+  const setActive = (key) => {
+    for (const button of navButtons) {
+      const active = button.dataset.panelSetupNav === key;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    }
+  };
+  for (const button of navButtons) {
+    button.addEventListener("click", () => {
+      setActive(button.dataset.panelSetupNav);
+      sectionOf(button.dataset.panelSetupNav)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
+  }
+  viewBody?.addEventListener("scroll", () => {
+    if (!navButtons.length) return;
+    if (viewBody.scrollTop + viewBody.clientHeight >= viewBody.scrollHeight - 2) {
+      setActive(navButtons[navButtons.length - 1].dataset.panelSetupNav);
+      return;
+    }
+    const top = viewBody.getBoundingClientRect().top + 24;
+    let current = navButtons[0].dataset.panelSetupNav;
+    for (const button of navButtons) {
+      const section = sectionOf(button.dataset.panelSetupNav);
+      if (section && section.getBoundingClientRect().top <= top) current = button.dataset.panelSetupNav;
+    }
+    setActive(current);
+  }, { passive: true });
+  modal.addEventListener("focusin", (event) => {
+    const section = event.target?.closest?.("[data-panel-setup-section]");
+    if (section) setActive(section.dataset.panelSetupSection);
+  });
+
+  const stage = field("[data-panel-setup-preview]");
+  if (!stage) return;
+  stage.innerHTML = `
+    <div class="panel-setup-preview-card">
+      <div class="panel-setup-preview-title"><span class="dock-item-icon panel-setup-preview-icon" aria-hidden="true"></span><span class="panel-setup-preview-name"></span></div>
+      <div class="panel-setup-preview-body"></div>
+    </div>
+    <div class="panel-setup-preview-meta"></div>`;
+  const card = stage.querySelector(".panel-setup-preview-card");
+  const icon = stage.querySelector(".panel-setup-preview-icon");
+  const name = stage.querySelector(".panel-setup-preview-name");
+  const previewBody = stage.querySelector(".panel-setup-preview-body");
+  const meta = stage.querySelector(".panel-setup-preview-meta");
+  let clockCanvas = null;
+
+  const controlText = (control) => {
+    if (control.type === "checkbox") return control.checked ? tr("panelSetup.previewOn", "an") : tr("panelSetup.previewOff", "aus");
+    if (control.tagName === "SELECT") return control.selectedOptions?.[0]?.textContent?.trim() || control.value;
+    return String(control.value || "").trim();
+  };
+  const optionSummary = () => {
+    const rows = [...(sectionOf("options")?.querySelectorAll("tr") || [])];
+    return rows.map((row) => {
+      const cells = row.querySelectorAll(":scope > td");
+      if (cells.length < 2) return null;
+      const controls = [...cells[1].querySelectorAll("select, input")].filter((control) => !control.hidden && control.type !== "color");
+      const value = controls.length ? controls.map(controlText).filter(Boolean).join(" ") : cells[1].textContent.trim();
+      return value ? { label: cells[0].textContent.trim(), value } : null;
+    }).filter(Boolean);
+  };
+  const clockColor = () => {
+    const hex = field("#panel-clock-led-hex")?.value?.trim() || "";
+    return /^#[0-9a-f]{6}$/i.test(hex) ? hex : toHex6(field("#panel-clock-led")?.value || clockLedColor());
+  };
+  const renderClockPreview = () => {
+    const color = clockColor();
+    const analog = field("#panel-clock-mode")?.value === "analog";
+    const showDate = field("#panel-clock-date")?.checked !== false;
+    const now = new Date();
+    const { time, date } = clockTextParts(now, field("#panel-clock-time-format")?.value || clockTimeFormat(), field("#panel-clock-date-format")?.value || clockDateFormat());
+    previewBody.dataset.clockMode = analog ? "analog" : "digital";
+    if (analog) {
+      clockCanvas = null;
+      const seconds = now.getSeconds();
+      const minute = now.getMinutes() + seconds / 60;
+      const hour = (now.getHours() % 12) + minute / 60;
+      const hand = (angle, length, width) => {
+        const rad = (angle - 90) * Math.PI / 180;
+        return `<line x1="60" y1="60" x2="${(60 + Math.cos(rad) * length).toFixed(1)}" y2="${(60 + Math.sin(rad) * length).toFixed(1)}" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
+      };
+      const ticks = Array.from({ length: 12 }, (_, index) => {
+        const rad = (index * 30 - 90) * Math.PI / 180;
+        return `<line x1="${(60 + Math.cos(rad) * 46).toFixed(1)}" y1="${(60 + Math.sin(rad) * 46).toFixed(1)}" x2="${(60 + Math.cos(rad) * 52).toFixed(1)}" y2="${(60 + Math.sin(rad) * 52).toFixed(1)}" stroke="${color}" stroke-width="2"/>`;
+      }).join("");
+      previewBody.innerHTML = `<svg class="panel-setup-preview-analog" viewBox="0 0 120 120" role="img" aria-label="${escapeHtml(time)}"><circle cx="60" cy="60" r="55" fill="none" stroke="${color}" stroke-width="2" opacity=".75"/>${ticks}${hand(hour * 30, 28, 4)}${hand(minute * 6, 40, 3)}${hand(seconds * 6, 46, 1)}<circle cx="60" cy="60" r="3" fill="${color}"/></svg>${showDate ? `<div class="panel-setup-preview-date" style="color:${color}">${escapeHtml(date)}</div>` : ""}`;
+      return;
+    }
+    if (!clockCanvas?.isConnected) {
+      previewBody.innerHTML = "";
+      clockCanvas = document.createElement("canvas");
+      clockCanvas.className = "panel-setup-preview-led";
+      previewBody.appendChild(clockCanvas);
+    }
+    const matrix = buildLedMatrix(showDate ? [time, date] : [time]);
+    const rows = matrix.length;
+    const cols = matrix[0]?.length || 0;
+    if (!cols) return;
+    const width = Math.max(160, previewBody.clientWidth - 16 || 280);
+    const cell = Math.max(2, Math.min(8, Math.floor(Math.min(width / cols, 150 / rows))));
+    clockCanvas.width = cols * cell;
+    clockCanvas.height = rows * cell;
+    clockCanvas.setAttribute("aria-label", showDate ? `${time} ${date}` : time);
+    const context = clockCanvas.getContext("2d");
+    if (!context) return;
+    const lit = parseLedColor(color);
+    context.clearRect(0, 0, clockCanvas.width, clockCanvas.height);
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        context.fillStyle = matrix[r][c] ? lit.css : `rgba(${lit.r}, ${lit.g}, ${lit.b}, 0.08)`;
+        context.fillRect(c * cell, r * cell, Math.max(1, cell - 1), Math.max(1, cell - 1));
+      }
+    }
+  };
+  const renderOptionPreview = () => {
+    const summary = optionSummary();
+    previewBody.innerHTML = summary.length
+      ? `<dl class="panel-setup-preview-options">${summary.map((item) => `<dt>${escapeHtml(item.label)}</dt><dd>${escapeHtml(item.value)}</dd>`).join("")}</dl>`
+      : `<p class="panel-setup-preview-empty">${escapeHtml(tr("panelSetup.previewContent", "Panel-Inhalt"))}</p>`;
+  };
+  const update = () => {
+    const nameInput = field("#panel-name");
+    name.textContent = nameInput?.value.trim() || nameInput?.placeholder || title;
+    const iconId = field("#panel-icon-select")?.value || (id === "desktop" || id === "path" ? "folders" : dockIcon("panel", id));
+    icon.className = `dock-item-icon panel-setup-preview-icon dock-item-icon-${iconId}`;
+    const bgSelect = field("#panel-bg-select");
+    const bg = bgSelect?.value === "__custom__" ? field("#panel-bg-custom")?.value || "" : bgSelect && bgSelect.value !== "__default__" ? bgSelect.value : "";
+    const fill = bg ? colorToFill(bg) : "";
+    if (fill) card.style.setProperty("--panel-setup-preview-bg", fill);
+    else card.style.removeProperty("--panel-setup-preview-bg");
+    card.classList.toggle("has-custom-bg", Boolean(fill));
+    const fontScale = Math.max(0.7, Math.min(1.8, Number(field("#panel-font-scale")?.value) || 1));
+    card.style.setProperty("--panel-font-scale", String(fontScale));
+    card.classList.toggle("is-bare", id === "clock" && field("#panel-clock-panel")?.checked !== true);
+    const zone = field("#panel-zone");
+    const version = PANEL_META[id]?.version;
+    meta.textContent = [zone ? controlText(zone) : "", version || ""].filter(Boolean).join(" · ");
+    if (id === "clock") renderClockPreview();
+    else renderOptionPreview();
+  };
+  modal.addEventListener("input", update);
+  modal.addEventListener("change", update);
+  update();
+  if (id === "clock") {
+    const timer = setInterval(() => {
+      if (!modal.isConnected) clearInterval(timer);
+      else renderClockPreview();
+    }, 1000);
+  }
+}
+
 function openPanelSetup(el) {
   if (!el?.isConnected) {
     toast(window.edexI18n?.t?.("panelSetup.unavailable") || "Das Panel ist nicht mehr verfügbar.");
@@ -3646,19 +3810,51 @@ function openPanelSetup(el) {
   const versionSetup = PANEL_META[id]
     ? `<tr><td data-i18n="panelSetup.version">Panel-Version</td><td><strong>${escapeHtml(PANEL_META[id].version)}</strong></td></tr>`
     : "";
+  const clockFrameSetup = id === "clock"
+    ? `<tr><td data-i18n="panelSetup.clockPanelFrame">Als Panel anzeigen</td><td><label class="panel-setup-check"><input id="panel-clock-panel" type="checkbox" ${state.settings.clockPanelFrame === true ? "checked" : ""}> <span data-i18n="panelSetup.clockPanelFrameHelp">Uhr mit Rahmen und Titelleiste als verschiebbares Panel anzeigen</span></label></td></tr>`
+    : "";
+  const fontScaleSetup = `<tr><td data-i18n="panelSetup.panelFontSize">Panel-Schriftgröße</td><td><input id="panel-font-scale" type="number" min="0.7" max="1.8" step="0.1"></td></tr>`;
+  const setupSections = [
+    { key: "general", i18n: "panelSetup.sectionGeneral", label: "Allgemein", rows: `${versionSetup}${nameSetup}${zoneSetup}${iconSetup}` },
+    { key: "appearance", i18n: "panelSetup.sectionAppearance", label: "Darstellung", rows: `${clockFrameSetup}${backgroundSetup}${fontScaleSetup}` },
+    { key: "options", i18n: "panelSetup.sectionOptions", label: "Panel-Optionen", rows: body },
+    { key: "help", i18n: "panelGuide.section.title", label: "Hilfe & Einführung", rows: tourSetup }
+  ].filter((section) => section.rows);
   const modal = document.createElement("div");
-  modal.className = "modal_popup info panel-setup-modal";
+  modal.className = "modal_popup info panel-setup-modal settings-modal settings-clean48";
   modal.dataset.panelId = id;
   modal.innerHTML = `
     <h1>${escapeHtml(title)} - Setup</h1>
-    <table><tr><th data-i18n="panelSetup.option">Option</th><th data-i18n="panelSetup.value">Wert</th></tr>${versionSetup}${nameSetup}${zoneSetup}${tourSetup}${backgroundSetup}${iconSetup}${body}
-      <tr><td data-i18n="panelSetup.panelFontSize">Panel-Schriftgröße</td><td><input id="panel-font-scale" type="number" min="0.7" max="1.8" step="0.1"></td></tr></table>
-    <div class="settings-footer">
+    <div class="settings-workspace panel-setup-workspace">
+      <aside class="settings-sidebar">
+        <nav class="settings-navigation" aria-label="Panel-Setup">
+          ${setupSections.map((section, index) => `<button type="button" class="settings-submenu${index ? "" : " active"}" data-panel-setup-nav="${section.key}" ${index ? "" : 'aria-current="true"'} data-i18n="${section.i18n}">${section.label}</button>`).join("")}
+        </nav>
+      </aside>
+      <div class="settings-main panel-setup-main">
+        <div class="settings-view-header">
+          <h2 class="settings-view-title">${escapeHtml(title)}</h2>
+          <p class="settings-view-help" data-i18n="panelSetup.previewHelp">Änderungen erscheinen sofort in der Live-Vorschau und werden erst mit „Speichern“ übernommen.</p>
+        </div>
+        <div class="settings-view-body">
+          ${setupSections.map((section) => `<section class="settings-view-panel" data-panel-setup-section="${section.key}">
+            <h3 data-i18n="${section.i18n}">${section.label}</h3>
+            <table class="settings-section-table"><tr><th data-i18n="panelSetup.option">Option</th><th data-i18n="panelSetup.value">Wert</th></tr>${section.rows}</table>
+          </section>`).join("")}
+        </div>
+        <aside class="settings-layout-preview panel-setup-preview">
+          <div class="settings-preview-toolbar"><h3 data-i18n="panelSetup.livePreview">Live-Vorschau</h3></div>
+          <div class="panel-setup-preview-stage" data-panel-setup-preview></div>
+          <p class="settings-preview-status" data-i18n="panelSetup.previewNote">Nur Vorschau – gespeichert wird erst mit „Speichern“.</p>
+        </aside>
+      </div>
+    </div>
+    <div class="settings-footer settings-actions-footer">
       <button type="button" id="panel-setup-save" data-i18n="studio.save">Speichern</button>
       <button type="button" id="panel-setup-close" data-i18n="settings.close">Schließen</button>
     </div>`;
   document.body.appendChild(modal);
-  placeCentered(modal);
+  placeCentered(modal, { width: 1120 });
   window.edexI18n?.translatePage?.(modal);
   const clockMode = modal.querySelector("#panel-clock-mode");
   const clockDate = modal.querySelector("#panel-clock-date");
@@ -3758,6 +3954,7 @@ function openPanelSetup(el) {
   let saving = false;
   let completedTransferId = "";
   if (panelNameInput) panelNameInput.value = panelDisplayTitle(id);
+  if (typeof attachPanelSetupWorkspace === "function") attachPanelSetupWorkspace(modal, id, title);
   panelBgCustom?.addEventListener("input", () => {
     if (panelBgSelect) panelBgSelect.value = "__custom__";
   });
@@ -3925,6 +4122,8 @@ function openPanelSetup(el) {
           : "yy/m/d";
         patch.clockLedColor = /^#[0-9a-f]{6}$/i.test(clockLedHexInput?.value?.trim() || "")
           ? clockLedHexInput.value.trim().toLowerCase() : toHex6(clockLedInput?.value || clockLedColor());
+        const clockPanelInput = modal.querySelector("#panel-clock-panel");
+        patch.clockPanelFrame = clockPanelInput ? Boolean(clockPanelInput.checked) : state.settings.clockPanelFrame === true;
       } else if (id === "ram") {
         patch.ramGaugeMode = ["used", "free", "cached", "available", "total"].includes(ramMode?.value)
           ? ramMode.value

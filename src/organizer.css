@@ -5149,3 +5149,51 @@ html[data-theme-surface="light"] .settings-clean48 .settings-preview-conflicts {
 /* The studio library/utility tiles deliberately keep their own dark backgrounds. */
 html[data-theme-surface="light"] .settings-clean48 :is(.studio-library-row,.settings-tour-card,.settings-tour-row) button {color:#d8f6fb!important;}
 html[data-theme-surface="light"] .settings-clean48 :is(.studio-library-row,.settings-tour-card,.settings-tour-row) {color:#d8f6fb;}
+
+/* Panel setup: same navigation/detail/preview structure as the settings dialog. */
+.modal_popup.settings-modal.panel-setup-modal {
+  min-height:min(28rem,calc(100vh - 4rem));
+}
+.panel-setup-modal .settings-workspace {grid-template-columns:clamp(9.5rem,17%,13rem) minmax(0,1fr);}
+.modal_popup.settings-modal.panel-setup-modal .settings-main.panel-setup-main {
+  display:grid;grid-template-columns:minmax(0,1.15fr) minmax(15rem,.85fr);grid-template-rows:auto minmax(0,1fr);
+}
+.panel-setup-modal .panel-setup-main > .settings-view-header {grid-column:1/-1;}
+.panel-setup-modal .panel-setup-main > .settings-layout-preview {max-height:none;min-height:0;border-top:0;overflow:auto;}
+.panel-setup-modal .settings-view-panel + .settings-view-panel {margin-top:1rem;}
+.panel-setup-modal .settings-section-table {width:100%;}
+.panel-setup-modal .settings-section-table td:first-child {width:38%;}
+.panel-setup-modal .panel-setup-check {display:inline-flex;align-items:center;gap:.45rem;}
+.panel-setup-modal .settings-actions-footer {display:flex;justify-content:flex-end;gap:.6rem;}
+.panel-setup-preview-stage {display:flex;flex-direction:column;align-items:center;gap:.5rem;padding:.75rem 0;}
+.panel-setup-preview-card {
+  --panel-setup-preview-bg:rgba(0,0,0,.35);
+  width:min(100%,22rem);box-sizing:border-box;
+  border:1px solid rgba(var(--color_r),var(--color_g),var(--color_b),.75);
+  background:var(--panel-setup-preview-bg);
+  color:rgb(var(--color_text_r,var(--color_r)),var(--color_text_g,var(--color_g)),var(--color_text_b,var(--color_b)));
+  font-size:calc(1rem * var(--panel-font-scale,1));
+}
+.panel-setup-preview-title {display:flex;align-items:center;gap:.45rem;min-width:0;padding:.35rem .55rem;border-bottom:1px solid rgba(var(--color_r),var(--color_g),var(--color_b),.45);font-size:.85em;font-weight:700;letter-spacing:.04em;text-transform:uppercase;}
+.panel-setup-preview-title .dock-item-icon {width:1.3em;height:1.3em;}
+.panel-setup-preview-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.panel-setup-preview-body {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4rem;min-height:8rem;padding:.7rem;}
+.panel-setup-preview-card.is-bare {border-color:transparent;background:transparent;}
+.panel-setup-preview-card.is-bare.has-custom-bg {background:var(--panel-setup-preview-bg);}
+.panel-setup-preview-card.is-bare .panel-setup-preview-title {display:none;}
+.panel-setup-preview-led {display:block;max-width:100%;height:auto;image-rendering:pixelated;}
+.panel-setup-modal .settings-layout-preview svg.panel-setup-preview-analog {width:min(9rem,70%);height:auto;max-height:none;margin:0 auto;border:0;}
+.panel-setup-preview-date {font-family:var(--font_mono,monospace);font-size:.9em;letter-spacing:.08em;}
+.panel-setup-preview-options {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.25rem .75rem;width:100%;margin:0;font-size:.82em;}
+.panel-setup-preview-options dt {opacity:.7;overflow-wrap:anywhere;}
+.panel-setup-preview-options dd {margin:0;font-weight:700;overflow-wrap:anywhere;}
+.panel-setup-preview-empty {margin:0;opacity:.6;}
+.panel-setup-preview-meta {font-size:.78em;opacity:.7;text-align:center;}
+@container settings-workspace (max-width:760px) {
+  .modal_popup.settings-modal.panel-setup-modal .settings-main.panel-setup-main {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;}
+  .panel-setup-modal .panel-setup-main > .settings-layout-preview {max-height:40vh;}
+}
+@media (max-width:760px) {
+  .panel-setup-modal .settings-workspace {grid-template-columns:minmax(0,1fr);}
+  .panel-setup-modal .settings-sidebar {max-height:9rem;}
+}
