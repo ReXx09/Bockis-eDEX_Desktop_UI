@@ -47,15 +47,38 @@ internal static class TronBootstrap
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr handle);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GetConsoleWindow();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AllocConsole();
+
+    private static bool consoleAvailable;
+
+    private static bool EnsureConsole()
+    {
+        if (GetConsoleWindow() == IntPtr.Zero) AllocConsole();
+        return GetConsoleWindow() != IntPtr.Zero;
+    }
+
     private static void WriteLine(string text, ConsoleColor color)
     {
-        Console.ForegroundColor = color;
-        Console.WriteLine(text);
-        Console.ResetColor();
+        if (!consoleAvailable) return;
+        try
+        {
+            Console.ForegroundColor = color;
+            Console.WriteLine(text);
+            Console.ResetColor();
+        }
+        catch (IOException)
+        {
+            consoleAvailable = false;
+        }
     }
 
     private static void Beep(int frequency, int duration)
     {
+        if (!consoleAvailable) return;
         try { Console.Beep(frequency, duration); } catch { }
     }
 
@@ -550,16 +573,27 @@ internal static class TronBootstrap
             invalidUpdatePath = string.IsNullOrWhiteSpace(updatePath);
         }
 
-        Console.Title = "Bockis-eDEX :: TRON INSTALL TERMINAL";
-        Console.ForegroundColor = ConsoleColor.DarkCyan;
-        Console.BackgroundColor = ConsoleColor.Black;
-        Console.Clear();
+        consoleAvailable = EnsureConsole();
+        if (consoleAvailable)
+        {
+            try
+            {
+                Console.Title = "Bockis-eDEX :: TRON INSTALL TERMINAL";
+                Console.ForegroundColor = ConsoleColor.DarkCyan;
+                Console.BackgroundColor = ConsoleColor.Black;
+                Console.Clear();
+            }
+            catch (IOException)
+            {
+                consoleAvailable = false;
+            }
+        }
 
         WriteLine("============================================================", ConsoleColor.Cyan);
         WriteLine("  B O C K I S - e D E X   D E S K T O P   U I", ConsoleColor.Cyan);
         WriteLine("  T R O N   I N S T A L L   T E R M I N A L", ConsoleColor.Cyan);
         WriteLine("============================================================", ConsoleColor.Cyan);
-        Console.WriteLine();
+        WriteLine("", ConsoleColor.Gray);
 
         WriteSection("System initialization");
         Beep(440, 80);
@@ -643,7 +677,7 @@ internal static class TronBootstrap
             WriteLine("  [LOAD] Installer payload extracted", ConsoleColor.Cyan);
             WriteLine("  [PROC] Phase 1/4: Installation channel prepared", ConsoleColor.Cyan);
             WriteLine("  [PROC] Phase 2/4: Electron application files are being installed", ConsoleColor.Cyan);
-            Console.WriteLine();
+            WriteLine("", ConsoleColor.Gray);
 
             Environment.SetEnvironmentVariable("EDEX_INSTALL_RAINMETER", installRainmeter ? "1" : "0");
             Environment.SetEnvironmentVariable("EDEX_INSTALL_WINDHAWK", choice.Windhawk ? "1" : "0");
@@ -948,10 +982,11 @@ internal static class TronBootstrap
 
     private static void WaitForClose(bool silent)
     {
-        if (silent) return;
-        Console.WriteLine();
+        if (silent || !consoleAvailable) return;
         WriteLine("  Press any key to close this installation console.", ConsoleColor.DarkCyan);
-        try { Console.ReadKey(true); } catch { }
+        try { Console.ReadKey(true); }
+        catch (IOException) { consoleAvailable = false; }
+        catch (InvalidOperationException) { consoleAvailable = false; }
     }
 
 }

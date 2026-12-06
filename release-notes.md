@@ -5,6 +5,8 @@
 - Der Update-Installer wird mit Windows-UAC gestartet und verwendet den
   bestehenden Installationsordner. Nach erfolgreicher Installation startet
   BOCKIS automatisch wieder.
+- Der Installer funktioniert auch dann, wenn eine ältere BOCKIS-Version ihn
+  ohne Konsolenfenster startet.
 - Wird die Installation abgebrochen oder schlägt sie fehl, wird die vorhandene
   Version nach Möglichkeit erneut geöffnet.
 - In **Einstellungen → Start & Updates** gibt es zusätzlich einen Link zur

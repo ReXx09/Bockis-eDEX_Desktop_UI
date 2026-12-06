@@ -10,6 +10,8 @@ The application version is 1.2.10.0 (npm SemVer `1.2.10`); the Settings version 
   through Windows UAC, reuse the running installation directory and start BOCKIS
   after a successful update. If installation is cancelled or fails, restart the
   existing version when possible.
+- Prevent the setup bootstrapper from crashing when an older BOCKIS updater
+  starts it without a console.
 
 ### Added
 

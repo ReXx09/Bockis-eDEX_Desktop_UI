@@ -15,6 +15,8 @@ test("the bootstrapper can start from an older non-elevating updater and request
   assert.match(manifest, /requestedExecutionLevel level="asInvoker"/);
   assert.match(bootstrapper, /TryGetParentInstallPath/);
   assert.match(bootstrapper, /Verb = "runas"/);
+  assert.match(bootstrapper, /private static extern bool AllocConsole\(\)/);
+  assert.match(bootstrapper, /consoleAvailable = EnsureConsole\(\)/);
 });
 
 test("update installer launch requests elevation and preserves the current install directory", async () => {
