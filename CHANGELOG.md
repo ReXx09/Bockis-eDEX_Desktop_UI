@@ -12,6 +12,7 @@ This release consolidates internal development milestones 4.0–4.9.10 since the
 - Eighteen background patterns, visual dock-frame selection, nine panel-frame styles, seven HUD layouts, four scrollbar styles and visual panel/terminal font lists with fallback guidance.
 - Twenty-two redesigned built-in themes with distinct accents, typography, frame and HUD styles; user themes remain editable and built-in originals protected.
 - Read-only installation-size report; bounded caches, log reading and improved recovery journals.
+- In-app update installation: when a newer GitHub release is found, the primary monitor offers "Install now". Settings › Start & Updates shows the same button. BOCKIS downloads only the release's exact setup EXE from GitHub, verifies its size and the SHA-256 digest published by GitHub, restores the Windows desktop, closes, and starts the installer. Releases without a matching setup asset or digest are only announced.
 
 ### Changed
 
@@ -27,6 +28,7 @@ This release consolidates internal development milestones 4.0–4.9.10 since the
 - Windows 11 synchronization: write the theme color into `AccentPalette` slot 3, which Windows uses as the actual system accent color (previously it ended up as a lighter shade). After each change, broadcast `WM_SETTINGCHANGE` (`ImmersiveColorSet`) so the running taskbar, Start, and apps pick up the new values right away.
 - Settings live preview: the fitted view no longer shows a horizontal scrollbar. The preview's 1px border made it 2px wider than its container.
 - Presets: loading "BOCKIS Standard" or a user preset now takes effect immediately. The overlay's `will-navigate` guard also blocked the renderer's own `location.reload()`. The new settings were saved, but the old layout stayed on screen and was never replaced. Navigation is now allowed only to the app's own `src/index.html`, so a reload works and foreign documents stay blocked.
+- Live Grid placement texts: restore the umlauts and separators in German and the Traditional Chinese strings, which had been saved as `?`.
 - Prevent regular-file overwrite races in imports and rename; preserve undo history and recover interrupted organizer operations.
 - Protect calendar data with atomic writes, backups, unique IDs and corruption handling; validate loaded Settings and avoid unchanged writes/rebuilds.
 - Harden directory identity, organizer plans, IPC sender/document validation, bounded file previews and update requests. Correct Windows file-preview identity handling without disabling security checks.

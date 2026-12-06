@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld("edex", {
   getTheme: (name) => ipcRenderer.invoke("get-theme", name),
   getAppVersion: () => ipcRenderer.invoke("get-app-version"),
   checkForUpdates: () => ipcRenderer.invoke("check-for-updates"),
+  installUpdate: () => ipcRenderer.invoke("install-update"),
   themeStudioOpen: () => ipcRenderer.invoke("theme-studio-open"),
   themeStudioList: () => ipcRenderer.invoke("theme-studio-list"),
   themeStudioLoad: (name) => ipcRenderer.invoke("theme-studio-load", name),
@@ -214,6 +215,9 @@ contextBridge.exposeInMainWorld("edex", {
   },
   onUpdateAvailable: (fn) => {
     ipcRenderer.on("update-available", (_e, payload) => fn(payload));
+  },
+  onUpdateInstallProgress: (fn) => {
+    ipcRenderer.on("update-install-progress", (_e, payload) => fn(payload));
   },
   onReceiveWidget: (fn) => {
     ipcRenderer.on("receive-widget", (_e, widget, transferId) => fn(widget, transferId));

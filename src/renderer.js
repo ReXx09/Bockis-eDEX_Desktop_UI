@@ -323,7 +323,7 @@ async function openInVsCode(target) {
 }
 
 function toast(message) {
-  document.querySelector(".toast")?.remove();
+  document.querySelector(".toast:not(.update-progress)")?.remove();
   const el = document.createElement("div");
   el.className = "toast";
   el.textContent = window.edexI18n?.translateDynamic?.(message) || message;
@@ -1897,6 +1897,73 @@ function showThemedConfirmDialog({
     dialog.showModal();
     document.dispatchEvent(new Event("edex:dialog-change"));
   });
+}
+
+const updateText = (key, fallback, values = {}) => window.edexI18n?.t?.(`update.${key}`, values) || fallback;
+let updateInstalling = false;
+const updatePromptedVersions = new Set();
+
+function updateResultText(result) {
+  if (!result?.ok) return `Prüfung fehlgeschlagen: ${result?.error || ""}`;
+  if (!result.updateAvailable) return "Keine neue Version verfügbar";
+  const version = result.latestVersion;
+  return result.installable
+    ? updateText("available", `Neue Version ${version} verfügbar`, { version })
+    : updateText("manual", `Neue Version ${version} verfügbar – Installer bitte über GitHub Releases laden`, { version });
+}
+
+function syncUpdateControls() {
+  const button = document.querySelector("#set-install-update");
+  if (!button) return;
+  button.hidden = !state.updateResult?.installable;
+  button.disabled = updateInstalling;
+}
+
+function showUpdateProgress(progress) {
+  let el = document.getElementById("update-progress");
+  if (progress?.phase === "error" || !state.primary) {
+    el?.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "update-progress";
+    el.className = "toast update-progress";
+    el.setAttribute("role", "status");
+    Object.assign(el.style, { left: "50%", top: "auto", bottom: "15vh", transform: "translateX(-50%)" });
+    document.body.appendChild(el);
+  }
+  el.textContent = progress?.phase === "download"
+    ? updateText("downloading", `Update wird heruntergeladen … ${progress.percent} %`, { percent: progress.percent })
+    : updateText("installing", "Installer wird gestartet, BOCKIS wird beendet …");
+}
+
+async function installAvailableUpdate() {
+  if (updateInstalling || !state.updateResult?.installable) return;
+  updateInstalling = true;
+  syncUpdateControls();
+  try {
+    await window.edex.installUpdate();
+  } catch (error) {
+    updateInstalling = false;
+    syncUpdateControls();
+    const message = String(error?.message || error).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");
+    toast(updateText("failed", `Update fehlgeschlagen: ${message}`, { error: message }));
+  }
+}
+
+async function promptUpdateInstall(result) {
+  const version = result.latestVersion;
+  if (updateInstalling || shutdownInProgress || updatePromptedVersions.has(version)) return;
+  updatePromptedVersions.add(version);
+  const accepted = await showThemedConfirmDialog({
+    title: updateText("promptTitle", "Update verfügbar"),
+    message: updateText("promptMessage", `BOCKIS ${version} ist verfügbar (installiert: ${result.currentVersion}). Jetzt herunterladen und installieren? BOCKIS wird dafür beendet und der Installer gestartet.`, { version, current: result.currentVersion }),
+    confirmLabel: updateText("install", "Jetzt installieren"),
+    cancelLabel: updateText("later", "Später"),
+    variant: "update"
+  });
+  if (accepted) await installAvailableUpdate();
 }
 
 // The power menu never implicitly modifies a preset. Save failures keep it open.
@@ -7687,7 +7754,7 @@ function openSettings(focusPanel = "") {
       <tr>
         <td data-i18n="settings.startup.version">Version & Updates</td>
         <td>Installierte Version und Prüfung auf neue GitHub-Releases</td>
-        <td><span id="set-app-version">${escapeHtml(state.appVersion || "unbekannt")}</span> <button type="button" id="set-check-updates">Jetzt prüfen</button> <span id="set-update-status" class="settings-inline-status" aria-live="polite"></span></td>
+        <td><span id="set-app-version">${escapeHtml(state.appVersion || "unbekannt")}</span> <button type="button" id="set-check-updates">Jetzt prüfen</button> <button type="button" id="set-install-update" data-i18n="update.install" ${state.updateResult?.installable ? "" : "hidden"}>Jetzt installieren</button> <span id="set-update-status" class="settings-inline-status" aria-live="polite"></span></td>
       </tr>
       <tr id="set-windows-sync-row">
         <td>Windows-Synchronisierung</td>
@@ -8507,17 +8574,16 @@ function openSettings(focusPanel = "") {
     if (status) status.textContent = "Prüfe …";
     try {
       const result = await window.edex.checkForUpdates();
-      if (status) {
-        status.textContent = result.ok
-          ? (result.updateAvailable ? `Neue Version ${result.latestVersion} verfügbar` : "Keine neue Version verfügbar")
-          : `Prüfung fehlgeschlagen: ${result.error}`;
-      }
+      state.updateResult = result;
+      syncUpdateControls();
+      if (status) status.textContent = updateResultText(result);
     } catch (error) {
       if (status) status.textContent = `Prüfung fehlgeschlagen: ${error.message || error}`;
     } finally {
       button.disabled = false;
     }
   });
+  modal.querySelector("#set-install-update")?.addEventListener("click", () => installAvailableUpdate());
   const saveStatus = modal.querySelector("#settings-save-status");
   const setSaveStatus = (message, dirty = false) => {
     if (!saveStatus) return;
@@ -9731,17 +9797,24 @@ window.addEventListener("keydown", (event) => {
 
   window.edex.onUpdateCheckResult?.((result) => {
     state.updateResult = result;
+    syncUpdateControls();
     const status = document.querySelector("#set-update-status");
-    if (status && result.ok) {
-      status.textContent = result.updateAvailable
-        ? `Neue Version ${result.latestVersion} verfügbar`
-        : "Keine neue Version verfügbar";
-    } else if (status && !result.ok) {
-      status.textContent = `Prüfung fehlgeschlagen: ${result.error}`;
-    }
+    if (status) status.textContent = updateResultText(result);
   });
   window.edex.onUpdateAvailable?.((result) => {
-    toast(`Neue Version ${result.latestVersion} verfügbar (aktuell ${result.currentVersion})`);
+    if (!result.installable) {
+      toast(updateResultText(result));
+    } else if (result.source === "manual") {
+      toast(`${updateResultText(result)} (aktuell ${result.currentVersion})`);
+    } else if (state.primary) {
+      promptUpdateInstall(result);
+    }
+  });
+  window.edex.onUpdateInstallProgress?.((progress) => {
+    showUpdateProgress(progress);
+    const status = document.querySelector("#set-update-status");
+    if (status && progress?.phase === "error") status.textContent = updateText("failed", `Update fehlgeschlagen: ${progress.error}`, { error: progress.error });
+    else if (status && progress?.phase === "download") status.textContent = updateText("downloading", `Update wird heruntergeladen … ${progress.percent} %`, { percent: progress.percent });
   });
 
   window.edex.onThemePreview?.((theme) => {

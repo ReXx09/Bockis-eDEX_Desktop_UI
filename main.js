@@ -123,6 +123,7 @@ function showResourceStatus() {
 const fileOps = require("./lib/file-ops");
 const { PathPolicy } = require("./lib/path-policy");
 const { compareVersions, fetchLatestRelease } = require("./lib/update-checker");
+const { downloadInstaller } = require("./lib/update-installer");
 const { remotePathExpression } = require("./lib/ssh-path");
 const clipboardFiles = require("./lib/clipboard-files");
 const win32Embed = require("./lib/win32-embed");
@@ -203,6 +204,9 @@ let fullDisplaySyncPending = false;
 let syncTimer = null;
 let updateTimer = null;
 let updateCheckInFlight = null;
+let lastUpdateResult = null;
+let updateInstallInFlight = null;
+let pendingUpdateInstaller = "";
 const { createShutdownGate } = require("./lib/shutdown-gate");
 let quitting = false;
 let startupTask = Promise.resolve();
@@ -844,8 +848,10 @@ async function checkForUpdates(source = "manual") {
         currentVersion,
         latestVersion: release.version,
         updateAvailable: comparison > 0,
+        installable: comparison > 0 && process.platform === "win32" && app.isPackaged && Boolean(release.installer),
         release
       };
+      lastUpdateResult = result;
       broadcast("update-check-result", result);
       if (result.updateAvailable) broadcast("update-available", result);
       return result;
@@ -858,6 +864,51 @@ async function checkForUpdates(source = "manual") {
     }
   })();
   return updateCheckInFlight;
+}
+
+// Installs only the release main itself verified; the renderer merely triggers it.
+async function installUpdate() {
+  if (quitting) throw new Error("BOCKIS wird beendet");
+  if (updateInstallInFlight) return updateInstallInFlight;
+  const result = lastUpdateResult;
+  if (!result?.installable || !result.release?.installer) throw new Error("Kein installierbares Update verfügbar");
+  updateInstallInFlight = (async () => {
+    let lastPercent = -1;
+    try {
+      const file = await downloadInstaller(result.release.installer, path.join(app.getPath("temp"), "bockis-update"), {
+        onProgress: ({ received, total }) => {
+          const percent = Math.floor((received / total) * 100);
+          if (percent === lastPercent) return;
+          lastPercent = percent;
+          broadcast("update-install-progress", { phase: "download", percent, version: result.latestVersion });
+        }
+      });
+      if (quitting) throw new Error("BOCKIS wird beendet");
+      pendingUpdateInstaller = file;
+      broadcast("update-install-progress", { phase: "installing", percent: 100, version: result.latestVersion });
+      setTimeout(() => app.quit(), 300);
+      return { ok: true, version: result.latestVersion };
+    } catch (error) {
+      broadcast("update-install-progress", { phase: "error", error: error.message, version: result.latestVersion });
+      throw error;
+    } finally {
+      updateInstallInFlight = null;
+    }
+  })();
+  return updateInstallInFlight;
+}
+
+function launchPendingUpdateInstaller() {
+  if (!pendingUpdateInstaller) return;
+  const file = pendingUpdateInstaller;
+  pendingUpdateInstaller = "";
+  try {
+    const child = spawn(file, [], { detached: true, stdio: "ignore", windowsHide: false });
+    child.on("error", (error) => console.error("update installer", error));
+    child.unref();
+  } catch (error) {
+    console.error("update installer", error);
+  }
 }
 
 function rezoomAllWindows() {
@@ -1110,6 +1161,7 @@ if (!gotLock) {
       } catch (err) {
         reportDesktopRecoveryError("Der Windows-Desktop konnte beim Beenden nicht vollständig wiederhergestellt werden.", err);
       }
+      launchPendingUpdateInstaller();
       appLog.close();
   }, () => app.quit());
   app.on("before-quit", event => {
@@ -2468,6 +2520,11 @@ ipcMain.handle("get-app-version", (event) => {
 ipcMain.handle("check-for-updates", (event) => {
   requireTrustedWindow(event);
   return checkForUpdates("manual");
+});
+
+ipcMain.handle("install-update", (event) => {
+  requireTrustedWindow(event);
+  return installUpdate();
 });
 
 // Desktop file decorations are metadata: never alter the user's Windows Desktop files.
