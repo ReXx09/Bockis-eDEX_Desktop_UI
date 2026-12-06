@@ -13,7 +13,7 @@ const {loadSettings,saveSettings} = require('../lib/settings-store');
 const {commitLoginSettings} = require('../lib/login-settings-transaction');
 const {compareVersions,versionParts} = require('../lib/update-checker');
 const root = path.resolve(__dirname,'..');
-function tmp(t) { const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bockis-49-')); t.after(()=>fs.rmSync(dir,{recursive:true,force:true})); return dir; }
+function tmp(t) { const dir=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'bockis-49-'))); t.after(()=>fs.rmSync(dir,{recursive:true,force:true})); return dir; }
 function sources(dir) {const source=path.join(dir,'source');fs.mkdirSync(source);return source;}
 
 test('F01 concurrent file imports preserve all contents and never overwrite an existing destination',async t=>{

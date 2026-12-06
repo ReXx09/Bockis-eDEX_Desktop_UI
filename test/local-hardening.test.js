@@ -6,7 +6,7 @@ const path = require('node:path');
 const { PathPolicy } = require('../lib/path-policy');
 const { createStore } = require('../lib/theme-studio-store');
 test('path policy rejects an outside alias into an approved directory', (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bockis-policy-'));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'bockis-policy-')));
   try {
     const allowed = path.join(root, 'allowed'); fs.mkdirSync(allowed);
     fs.writeFileSync(path.join(allowed, 'file'), 'x');
@@ -18,7 +18,7 @@ test('path policy rejects an outside alias into an approved directory', (t) => {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 test('damaged theme backup does not hide intact backups', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bockis-theme-backup-'));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'bockis-theme-backup-')));
   try {
     const builtin = path.join(root, 'builtin'); fs.mkdirSync(builtin);
     const store = createStore(root, builtin);

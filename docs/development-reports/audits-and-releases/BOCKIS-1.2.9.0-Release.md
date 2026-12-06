@@ -27,8 +27,12 @@ Die vierstellige Windows-Version und der Tag folgen dem bestehenden Release-Pref
 
 Der Installer ist nicht signiert, da kein Code-Signing-Zertifikat konfiguriert ist.
 
+## CI-Portabilität
+
+Der erste gehostete Windows-Lauf deckte zwei Annahmen in Tests auf: temporäre Verzeichnisse wurden nicht über ihren kanonischen Pfad angesprochen, und ein Quelltext-Test setzte LF-Zeilenenden voraus. Die Test-Fixtures lösen temporäre Verzeichnisse jetzt mit `realpathSync.native` auf; der Renderer-Test normalisiert CRLF. Laufzeitcode und Sicherheitsprüfungen bleiben unverändert.
+
 ## Veröffentlichung und Kompatibilität
 
-Der Installer wurde lokal gebaut und verifiziert, aber nicht auf GitHub veröffentlicht. Die GitHub-Actions-Pipeline erstellt erst nach einem Commit und dem Push des Tags `v1.2.9.0` einen Release-Entwurf; Veröffentlichung bleibt manuell.
+Der lokale Installer wurde gebaut und verifiziert. Der erste GitHub-Actions-Lauf für `v1.2.9.0` scheiterte an den zuvor genannten Test-Fixtures; dadurch wurde kein Release-Entwurf erstellt. Nach dem CI-Fix muss der Tag auf den korrigierten Commit zeigen und der Workflow erneut erfolgreich laufen. Die Veröffentlichung bleibt manuell.
 
 Vorhandene interne Builds `1.2.9.0` haben dieselbe Versionsnummer und erhalten deshalb keinen Update-Hinweis. Builds `1.2.10.0` bis `1.2.19.0` sind höher; vor einer manuellen Installation darüber die BOCKIS-Konfiguration sichern.

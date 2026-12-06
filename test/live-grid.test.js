@@ -135,7 +135,7 @@ test('invalid target preview is a complete rectangle and zone fit clamps near ed
 });
 test('live grid occupancy uses actual visible cards and excludes selected and phantom layout entries',()=>{
  const fs=require('node:fs'),vm=require('node:vm');
- const src=fs.readFileSync(require.resolve('../src/renderer.js'),'utf8');
+ const src=fs.readFileSync(require.resolve('../src/renderer.js'),'utf8').replace(/\r\n/g,'\n');
  const code=src.slice(src.indexOf('function liveGridOccupied('),src.indexOf('function liveGridMin('));
  const node=(id,visible=true,rect={left:20,top:40,width:100,height:50})=>({dataset:{panelId:id},classList:{contains:()=>false},hidden:false,getBoundingClientRect:()=>rect,getClientRects:()=>visible?[rect]:[],checkVisibility:()=>visible,querySelector:()=>null});
  const cards=[node('selected'),node('invisible',false),node('actual')];
@@ -155,7 +155,7 @@ test('manual panel size is bounded by the grid and minimum size, with a safe emp
 
 test('panel drag hint uses a readable custom tooltip clamped to the viewport',()=>{
  const fs=require('node:fs'),vm=require('node:vm');
- const src=fs.readFileSync(require.resolve('../src/renderer.js'),'utf8');
+ const src=fs.readFileSync(require.resolve('../src/renderer.js'),'utf8').replace(/\r\n/g,'\n');
  const start=src.indexOf('let panelDragHintTimer = 0;'),end=src.indexOf('\nfunction makeInteractive',start);
  assert.ok(start>=0&&end>start);
  let queued,removed=false,created;
@@ -174,7 +174,7 @@ test('panel drag hint uses a readable custom tooltip clamped to the viewport',()
 
 test('panel drag guidance is attached without restoring the native title tooltip',()=>{
  const fs=require('node:fs'),vm=require('node:vm');
- const src=fs.readFileSync(require.resolve('../src/renderer.js'),'utf8');
+ const src=fs.readFileSync(require.resolve('../src/renderer.js'),'utf8').replace(/\r\n/g,'\n');
  const start=src.indexOf('  if (opts.widgetType === "panel" && !handle.title) {');
  const end=src.indexOf('\n\n  handle.addEventListener("pointerdown"',start);
  assert.ok(start>=0&&end>start);

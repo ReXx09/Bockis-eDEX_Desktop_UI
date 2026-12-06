@@ -6,6 +6,12 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { executePlan, scanRoot, undoLast } = require("../lib/organizer");
 
+function temporaryDirectory(t, prefix) {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
 test("Organizer file operations load without Electron installed", () => {
   const script = `
     const Module = require("node:module");
@@ -25,8 +31,7 @@ test("Organizer file operations load without Electron installed", () => {
 });
 
 test("Keeps failed undo entries available after a partial restore", async (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-organizer-test-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = temporaryDirectory(t, "bockis-organizer-test-");
 
   const organized = path.join(root, "organized");
   await fs.promises.mkdir(organized);
@@ -58,8 +63,7 @@ test("Keeps failed undo entries available after a partial restore", async (t) =>
 });
 
 test("Undo recovers a file move when writing the completed journal entry fails", async (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-organizer-pending-test-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = temporaryDirectory(t, "bockis-organizer-pending-test-");
   const original = path.join(root, "notes.txt");
   const journalPath = path.join(root, "journal.json");
   await fs.promises.writeFile(original, "keep me");
@@ -87,8 +91,7 @@ test("Undo recovers a file move when writing the completed journal entry fails",
 });
 
 test("A failed organization preserves the previous undo journal", async (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-organizer-journal-test-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = temporaryDirectory(t, "bockis-organizer-journal-test-");
   const sourceRoot = path.join(root, "source");
   const journalPath = path.join(root, "journal.json");
   await fs.promises.mkdir(sourceRoot);

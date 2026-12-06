@@ -12,7 +12,7 @@ const {trustedDocument, isDocumentUrl} = require('../lib/ipc-trust');
 const {readFilePreview, MAX_BYTES} = require('../lib/file-preview');
 const {buildPlan, executePlan, scanRoot, undoLast} = require('../lib/organizer');
 const {fetchLatestRelease} = require('../lib/update-checker');
-function tmp(t) {const root=fs.mkdtempSync(path.join(os.tmpdir(),'bock494-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root;}
+function tmp(t) {const root=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'bock494-')));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root;}
 test('approved root must exist and remain the same directory', t=>{
  const dir=tmp(t),root=path.join(dir,'approved'),moved=path.join(dir,'old');
  const policy=new PathPolicy();assert.equal(policy.add(root),null);fs.mkdirSync(root);policy.add(root);
