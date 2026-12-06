@@ -26,6 +26,7 @@ This release consolidates internal development milestones 4.0–4.9.10 since the
 - Escape ASCII and typographic apostrophes in PowerShell paths, and write generated PowerShell scripts with a UTF-8 BOM for Windows PowerShell.
 - Windows 11 synchronization: write the theme color into `AccentPalette` slot 3, which Windows uses as the actual system accent color (previously it ended up as a lighter shade). After each change, broadcast `WM_SETTINGCHANGE` (`ImmersiveColorSet`) so the running taskbar, Start, and apps pick up the new values right away.
 - Settings live preview: the fitted view no longer shows a horizontal scrollbar. The preview's 1px border made it 2px wider than its container.
+- Presets: loading "BOCKIS Standard" or a user preset now takes effect immediately. The overlay's `will-navigate` guard also blocked the renderer's own `location.reload()`. The new settings were saved, but the old layout stayed on screen and was never replaced. Navigation is now allowed only to the app's own `src/index.html`, so a reload works and foreign documents stay blocked.
 - Prevent regular-file overwrite races in imports and rename; preserve undo history and recover interrupted organizer operations.
 - Protect calendar data with atomic writes, backups, unique IDs and corruption handling; validate loaded Settings and avoid unchanged writes/rebuilds.
 - Harden directory identity, organizer plans, IPC sender/document validation, bounded file previews and update requests. Correct Windows file-preview identity handling without disabling security checks.

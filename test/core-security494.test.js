@@ -8,7 +8,7 @@ const {pathToFileURL} = require('node:url');
 const {EventEmitter} = require('node:events');
 const https = require('node:https');
 const {PathPolicy} = require('../lib/path-policy');
-const {trustedDocument} = require('../lib/ipc-trust');
+const {trustedDocument, isDocumentUrl} = require('../lib/ipc-trust');
 const {readFilePreview, MAX_BYTES} = require('../lib/file-preview');
 const {buildPlan, executePlan, scanRoot, undoLast} = require('../lib/organizer');
 const {fetchLatestRelease} = require('../lib/update-checker');
@@ -31,6 +31,14 @@ test('IPC requires registered document URL and main frame, supports monitor quer
  assert.equal(trustedDocument(event,expected),true);
  for(const url of ['https://example.org','about:blank',pathToFileURL(path.resolve('src/theme-studio.html')).href,pathToFileURL(path.resolve('src/index.html.evil')).href]){frame.url=url;assert.equal(trustedDocument(event,expected),false);}
  frame.url=pathToFileURL(expected).href;assert.equal(trustedDocument({...event,senderFrame:{url:frame.url}},expected),false);assert.equal(trustedDocument({sender:{}},expected),false);
+});
+test('overlay navigation allows reload of its own document only (preset apply reloads)',()=>{
+ const expected=path.resolve('src/index.html');
+ assert.equal(isDocumentUrl(pathToFileURL(expected).href+'?displayId=1&index=0',expected),true);
+ for(const url of ['https://example.org',pathToFileURL(path.resolve('src/theme-studio.html')).href,pathToFileURL(path.join(os.tmpdir(),'index.html')).href,'not a url'])assert.equal(isDocumentUrl(url,expected),false);
+ const main=fs.readFileSync(path.join(__dirname,'..','main.js'),'utf8');
+ const handler=main.slice(main.indexOf('win.webContents.on("will-navigate"'),main.indexOf('win.loadFile(path.join(__dirname, "src", "index.html")'));
+ assert.match(handler,/if \(!isDocumentUrl\(url, path\.join\(__dirname, "src", "index\.html"\)\)\) event\.preventDefault\(\);/);
 });
 test('forged organizer name or path rejected before any filesystem mutation',async t=>{
  const root=tmp(t),file=path.join(root,'a.txt'),journal=path.join(root,'journal.json');fs.writeFileSync(file,'keep');

@@ -502,7 +502,7 @@ function getSenderWindow(event) {
   return BrowserWindow.fromWebContents(event.sender);
 }
 
-const { trustedDocument } = require("./lib/ipc-trust");
+const { trustedDocument, isDocumentUrl } = require("./lib/ipc-trust");
 function requireTrustedWindow(event) {
   const win = getSenderWindow(event);
   if (!win || win.isDestroyed() || !trustedDocument(event, path.join(__dirname, "src", "index.html")) || ![...windows.values()].includes(win)) {
@@ -646,8 +646,9 @@ function createWindowForDisplay(display, index) {
   windows.set(display.id, win);
   bindDesktopZOrder(win);
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  // location.reload() is renderer-initiated and fires will-navigate; preset apply depends on it.
   win.webContents.on("will-navigate", (event, url) => {
-    event.preventDefault();
+    if (!isDocumentUrl(url, path.join(__dirname, "src", "index.html"))) event.preventDefault();
   });
 
   win.loadFile(path.join(__dirname, "src", "index.html"), {
