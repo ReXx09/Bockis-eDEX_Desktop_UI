@@ -37,6 +37,6 @@ Der zweite Lauf deckte einen echten Windows-Fehler auf: `fs.cp` erhielt beim Ord
 
 ## Veröffentlichung und Kompatibilität
 
-Der vierte GitHub-Actions-Lauf für `v1.2.9.0` auf Commit `81fd937` lief erfolgreich durch und erstellte den Release-Entwurf einschließlich Installer-Asset. Der Workflow veröffentlicht absichtlich nicht automatisch. Bei einem weiteren erfolgreichen Tag-Build werden die Notes des vorhandenen Entwurfs aus `release-notes.md` aktualisiert, ohne Assets zu überschreiben; veröffentlichte Releases werden dabei nicht verändert.
+Der vierte GitHub-Actions-Lauf für `v1.2.9.0` auf Commit `81fd937` erstellte den Release-Entwurf. Der fünfte Lauf auf Commit `5445636` bestand ebenfalls; er aktualisierte den Entwurf mit dem vollständigen aktuellen Abschnitt aus `release-notes.md`, ohne die Assets zu überschreiben. Der Workflow veröffentlicht absichtlich nicht automatisch und verändert keine bereits veröffentlichten Releases.
 
 Vorhandene interne Builds `1.2.9.0` haben dieselbe Versionsnummer und erhalten deshalb keinen Update-Hinweis. Builds `1.2.10.0` bis `1.2.19.0` sind höher; vor einer manuellen Installation darüber die BOCKIS-Konfiguration sichern.
