@@ -209,6 +209,8 @@ let updateInstallInFlight = null;
 let pendingUpdateInstaller = "";
 const { createShutdownGate } = require("./lib/shutdown-gate");
 let quitting = false;
+// Set at startup when a version change still needs the user's configuration choice.
+let releaseChoicePending = false;
 let startupTask = Promise.resolve();
 const startupTimers = new Set();
 function scheduleStartupJob(fn, delay) {
@@ -990,16 +992,9 @@ if (!gotLock) {
       if (mode === "first") {
         settings = saveSettings(app.getPath("userData"), { releaseOnboarding: {version:APP_VERSION,tourPending:false} });
       } else if (mode === "update") {
-        // Do not run automatic startup presets before the user has chosen.
+        // The primary renderer asks after its boot screen; startup presets wait for that choice.
         releaseSelectionPending = true;
-        const choice = await releaseOnboarding.chooseRelease(dialog, settings, APP_VERSION);
-        if (quitting) return;
-        if (choice) {
-          const next = releaseOnboarding.releasePatch(settings, APP_VERSION, choice, screen.getPrimaryDisplay().id);
-          if (next.theme) next.theme = resolveThemeName(next.theme);
-          backupPresetState(app.getPath("userData"), `release-${APP_VERSION}`);
-          settings = saveSettings(app.getPath("userData"), next, {replaceDisplayLayouts: choice.kind === "standard" || (choice.kind === "user" && Boolean(settings.presets.find(p=>p.name===choice.name)?.displayLayouts))});
-        }
+        releaseChoicePending = true;
       }
     } catch (error) {
       releaseSelectionPending = true;
@@ -1905,6 +1900,44 @@ ipcMain.handle("open-monitor-settings", (event, id) => {
   target.webContents.send("open-monitor-settings");
   target.focus();
   return true;
+});
+
+ipcMain.handle("get-release-choice", (event) => {
+  requireTrustedWindow(event);
+  const displayId = getWindowDisplayId(getSenderWindow(event));
+  if (!releaseChoicePending || quitting || displayId !== screen.getPrimaryDisplay().id) return { pending: false };
+  return { pending: true, version: APP_VERSION, presets: (settings.presets || []).map(p => p.name) };
+});
+
+ipcMain.handle("apply-release-choice", (event, choice) => {
+  requireTrustedWindow(event);
+  const displayId = getWindowDisplayId(getSenderWindow(event));
+  if (displayId !== screen.getPrimaryDisplay().id) throw new Error("Update-Auswahl nur auf dem Hauptmonitor");
+  if (!releaseChoicePending) throw new Error("Keine Update-Auswahl offen");
+  if (quitting) throw new Error("BOCKIS wird beendet");
+  if (!choice || typeof choice !== "object" || Array.isArray(choice)) throw new Error("Invalid release selection");
+  const kind = choice.kind;
+  if (kind === "later") {
+    releaseChoicePending = false;
+    return { applied: false, presetApplied: false };
+  }
+  if (!["keep", "standard", "user"].includes(kind)) throw new Error("Invalid release selection");
+  const name = kind === "user" && typeof choice.name === "string" ? choice.name : "";
+  if (kind !== "keep" && pendingWidgetTransfers.size) throw new Error("Panel-Übertragung läuft noch");
+  const next = releaseOnboarding.releasePatch(settings, APP_VERSION, kind === "user" ? { kind, name } : { kind }, screen.getPrimaryDisplay().id);
+  if (next.theme) next.theme = resolveThemeName(next.theme);
+  backupPresetState(app.getPath("userData"), `release-${APP_VERSION}`);
+  settings = saveSettings(app.getPath("userData"), next, { replaceDisplayLayouts: kind === "standard" || (kind === "user" && Boolean(settings.presets.find(p => p.name === name)?.displayLayouts)) });
+  releaseChoicePending = false;
+  const presetApplied = kind !== "keep";
+  if (presetApplied) {
+    const themeName = resolveThemeName(settings.theme);
+    const payload = { settings, theme: loadTheme(themeName), themeName, displays: listDisplays(), presetApplied: true };
+    for (const notify of [() => broadcast("settings-updated", payload), scheduleWallpaper, rezoomAllWindows]) {
+      try { notify(); } catch (error) { appLog.error("release.onboarding.refresh", error.message || String(error)); }
+    }
+  }
+  return { applied: true, presetApplied, settings: monitorLayout.effective(settings, displayId) };
 });
 
 ipcMain.handle("save-settings", (event, patch) => {
@@ -3973,10 +4006,15 @@ ipcMain.handle("get-connect-preview", (event) => {
   requireTrustedWindow(event);
   return require("./lib/connect-preview").readConnectPreview(app.getPath("appData"));
 });
+// Routine polling during shutdown is expected; answer quietly instead of logging an IPC error.
+const shutdownSensorSnapshot = () => ({ state: "waiting", pawnIoInstalled: false, sampleAt: "", sensors: [], error: "BOCKIS wird beendet" });
 ipcMain.handle("get-hardware-sensor-data", (event) => {
   requireTrustedWindow(event);
-  if (quitting) throw new Error("BOCKIS wird beendet");
-  return hardwareMonitor.getSnapshot();
+  if (quitting) return shutdownSensorSnapshot();
+  return hardwareMonitor.getSnapshot().catch((error) => {
+    if (quitting) return shutdownSensorSnapshot();
+    throw error;
+  });
 });
 ipcMain.handle("get-top-processes", async (event) => {
   requireTrustedWindow(event);

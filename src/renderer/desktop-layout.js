@@ -256,8 +256,18 @@
     };
   }
 
+  let staleReloadRequested = false;
   function persistLayout() {
-    return window.edex.saveDisplayLayout(currentDisplayLayout());
+    return Promise.resolve(window.edex.saveDisplayLayout(currentDisplayLayout())).catch((error) => {
+      // Another monitor loaded a preset; this window must reload instead of writing an outdated layout.
+      if (!/älteren Preset-Sitzung/.test(String(error?.message || error))) throw error;
+      if (!staleReloadRequested) {
+        staleReloadRequested = true;
+        window.edex.logAction?.("layout.stale_reload", "Layout einer älteren Preset-Sitzung verworfen; Fenster wird neu geladen");
+        window.location.reload();
+      }
+      return false;
+    });
   }
 
   function showSnapGuides(guides) {

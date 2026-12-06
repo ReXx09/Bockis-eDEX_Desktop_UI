@@ -647,7 +647,8 @@
       { label: "Eigenschaften", action: () => {
         const modified = Number(item.mtime) > 0 ? new Date(item.mtime).toLocaleString() : "Nicht verfügbar";
         const size = item.isDirectory ? "Ordner" : (item.sizeLabel || "Nicht verfügbar");
-        window.alert(`Name: ${item.name || ""}\nPfad: ${item.path || ""}\nTyp: ${item.isDirectory ? "Ordner" : "Datei"}\nGröße: ${size}\nGeändert: ${modified}`);
+        const details = `Name: ${item.name || ""}\nPfad: ${item.path || ""}\nTyp: ${item.isDirectory ? "Ordner" : "Datei"}\nGröße: ${size}\nGeändert: ${modified}`;
+        (window.edexDialog || window).alert(details, { title: "Eigenschaften" });
       } },
       { sep: true },
       { label: "刪除", action: () => trashFileItem(item, ctx.onRefresh) },

@@ -205,7 +205,7 @@
       body.querySelectorAll("[data-delete-category]").forEach((button) => {
         button.onclick = async () => {
           const id = button.dataset.deleteCategory;
-          if (!window.confirm(translate("removeConfirm", "Kategorie entfernen? Zugeordnete Kacheln bleiben, werden aber nicht mehr gefiltert."))) return;
+          if (!await (window.edexDialog || window).confirm(translate("removeConfirm", "Kategorie entfernen? Zugeordnete Kacheln bleiben, werden aber nicht mehr gefiltert."))) return;
           const categories = config.categories.filter((entry) => entry.id !== id);
           const items = {};
           for (const [path, item] of Object.entries(config.items)) {
@@ -226,11 +226,11 @@
         } catch (error) { dialogError(modal, error); }
       };
       el("bockis-export", modal).onclick = async () => {
-        try { const result = await window.edex.desktopCustomExport(); if (result) window.alert(`${translate("exported", "Sicherung erstellt")}: ${result.file}`); }
+        try { const result = await window.edex.desktopCustomExport(); if (result) { const message = `${translate("exported", "Sicherung erstellt")}: ${result.file}`; await (window.edexDialog || window).alert(message); } }
         catch (error) { dialogError(modal, error); }
       };
       el("bockis-import", modal).onclick = async () => {
-        if (!window.confirm(translate("importConfirm", "Gespeicherte Kategorien, Kacheln und Favoriten durch die Sicherung ersetzen?"))) return;
+        if (!await (window.edexDialog || window).confirm(translate("importConfirm", "Gespeicherte Kategorien, Kacheln und Favoriten durch die Sicherung ersetzen?"))) return;
         try {
           const res = await window.edex.desktopCustomImport(true);
           if (!res) return;

@@ -87,3 +87,13 @@ test("Page translations are reversible after a language switch", () => {
   i18n.setLocale("de"); i18n.translatePage(root);
   assert.equal(node.nodeValue, original);
 });
+
+test("locale catalogs contain no characters lost to a non-UTF-8 pipeline", () => {
+  for (const language of ["en", "de", "zh-Hant"]) {
+    const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "src", "locales", `${language}.json`), "utf8"));
+    const damaged = Object.entries(catalog)
+      .filter(([, value]) => /\?\?|\uFFFD|\?[A-Za-z\u00C0-\u024F]|[A-Za-z]\?[A-Za-z0-9]/u.test(value))
+      .map(([key]) => key);
+    assert.deepEqual(damaged, [], `${language}: ${damaged.join(", ")}`);
+  }
+});

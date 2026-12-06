@@ -655,17 +655,17 @@ test("Studio activation updates the open settings selection without losing unrel
   assert.equal(select.value, "blade-rexx");
 });
 
-test("Closing or saving settings cannot silently discard a studio draft", () => {
+test("Closing or saving settings cannot silently discard a studio draft", async () => {
   const renderer = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
   const studioSource = fs.readFileSync(path.join(__dirname, "..", "src", "theme-studio.js"), "utf8");
-  const start = renderer.indexOf("function confirmStudioDraftClose(");
-  const end = renderer.indexOf("\nfunction requestPresetName(", start);
+  const start = renderer.indexOf("async function confirmStudioDraftClose(");
+  const end = renderer.indexOf("\nasync function requestPresetName(", start);
   assert.ok(start !== -1 && end > start);
   let allowed = false;
   let removed = false;
   let reset = false;
   const studio = {
-    __bockisConfirmDiscardDraft: () => allowed,
+    __bockisConfirmDiscardDraft: async () => allowed,
     __bockisStopDesktopPreview: () => { reset = true; return Promise.resolve(); }
   };
   const modal = {
@@ -678,16 +678,16 @@ test("Closing or saving settings cannot silently discard a studio draft", () => 
     clearSnapGuides: () => {}
   };
   vm.runInNewContext(renderer.slice(start, end), context);
-  assert.equal(context.closeSettings(), false);
+  assert.equal(await context.closeSettings(), false);
   assert.equal(removed, false);
   assert.equal(reset, false);
   allowed = true;
-  assert.equal(context.closeSettings(), true);
+  assert.equal(await context.closeSettings(), true);
   assert.equal(removed, true);
   assert.equal(reset, true);
   assert.match(studioSource, /root\.__bockisConfirmDiscardDraft = confirmDiscardDraft/);
   assert.match(renderer, /#set-save"\)\.onclick = async \(\) => \{[\s\S]*?if \(pendingTheme\(\)\) \{[\s\S]*?data-act="save"[\s\S]*?return;/);
-  assert.match(renderer, /#set-cancel"\)\.onclick = \(\) => \{\s*if \(!confirmStudioDraftClose\(modal\)\) return;/);
+  assert.match(renderer, /#set-cancel"\)\.onclick = async \(\) => \{[\s\S]*?await confirmStudioDraftClose\(modal\)[\s\S]*?closeSettings\(true\);/);
 });
 
 test("Activating an edited theme requires saving the current draft first", async () => {

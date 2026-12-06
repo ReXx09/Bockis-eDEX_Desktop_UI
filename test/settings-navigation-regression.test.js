@@ -538,12 +538,12 @@ test('general draft status tracks actual changes and returning to original value
   assert.equal(status.dataset.state,'dirty');grid.value='32';grid.dispatchEvent({type:'input'});assert.equal(status.dataset.state,'saved');
   f.modal.__syncGeneralTheme('blade',true);assert.equal(status.dataset.state,'saved');
 });
-test('closing rejects unsaved changes and never rolls back newer runtime metrics', () => {
+test('closing rejects unsaved changes and never rolls back newer runtime metrics', async () => {
   const f=openSettingsFixture(()=>{});f.context.openSettings();
   const grid=f.controls.get('#set-grid');grid.value='48';grid.dispatchEvent({type:'input'});
   f.context.state.settings.layoutMode='4k';f.context.state.displayUiScale=1.25;
-  f.context.window.confirm=()=>false;f.controls.get('#set-cancel').onclick();assert.deepEqual(f.closed,[]);
-  f.context.window.confirm=()=>true;f.controls.get('#set-cancel').onclick();assert.deepEqual(f.closed,[true]);
+  f.context.window.confirm=()=>false;await f.controls.get('#set-cancel').onclick();assert.deepEqual(f.closed,[]);
+  f.context.window.confirm=()=>true;await f.controls.get('#set-cancel').onclick();assert.deepEqual(f.closed,[true]);
   assert.equal(f.context.state.settings.layoutMode,'4k');assert.equal(f.context.state.displayUiScale,1.25);
 });
 test('a stale open general form cannot overwrite newer monitor settings', async () => {
@@ -637,4 +637,10 @@ test('pre-commit layout preparation failure restores runtime and leaves the draf
 test('post-commit renderer failure is reported as an apply warning, not a failed save',async()=>{
  let writes=0;const f=openSettingsFixture(async patch=>{writes++;return {settings:patch,themeName:patch.theme,theme:{},displays:[]};});f.context.openSettings();f.controls.get('#set-rain-font').value='18';f.context.applyTheme=()=>{throw Error('renderer apply failed');};
  await f.controls.get('#set-save').onclick();assert.equal(writes,1);assert.deepEqual(f.closed,[true]);assert.match(f.messages.at(-1),/gespeichert.*Anzeigeaktualisierung fehlgeschlagen.*renderer apply failed/);
+});
+test('renderer dialogs use the HUD dialog instead of native browser boxes',()=>{
+ const dir=path.join(root,'src');const offenders=[];
+ const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory()){if(e.name!=='locales')walk(p);}else if(p.endsWith('.js')){fs.readFileSync(p,'utf8').split('\n').forEach((line,i)=>{if(/(^|[^\w.)])(window\.|root\.)?(confirm|alert|prompt)\(/.test(line))offenders.push(`${path.relative(root,p)}:${i+1}`);});}}};
+ walk(dir);assert.deepEqual(offenders,[]);
+ assert.match(renderer,/window\.edexDialog = \{[\s\S]*?confirm:[\s\S]*?alert:[\s\S]*?cancelLabel: null/);
 });

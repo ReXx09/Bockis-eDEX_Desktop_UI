@@ -1866,8 +1866,12 @@ function showThemedConfirmDialog({
   message = "",
   confirmLabel = "OK",
   cancelLabel = window.edexI18n?.t?.("powerMenu.cancel") || "Abbrechen",
-  variant = "warning"
+  variant = "warning",
+  input = null
 } = {}) {
+  // cancelLabel === null renders a single-button notice instead of a confirmation.
+  const notice = cancelLabel === null;
+  const kicker = notice ? "INFO" : (input ? "INPUT" : "CONFIRM");
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = `edex-themed-dialog edex-confirm-dialog variant-${escapeHtml(variant)}`;
@@ -1876,29 +1880,150 @@ function showThemedConfirmDialog({
       <form method="dialog" class="edex-dialog-frame">
         <header class="edex-dialog-header">
           <div>
-            <div class="edex-dialog-kicker">BOCKIS // CONFIRM</div>
+            <div class="edex-dialog-kicker">BOCKIS // ${kicker}</div>
             <h2>${escapeHtml(title)}</h2>
           </div>
           <span class="edex-dialog-badge">${escapeHtml(String(variant).toUpperCase())}</span>
         </header>
         <div class="edex-dialog-body">
-          <p class="edex-dialog-message">${escapeHtml(message)}</p>
+          ${message ? `<p class="edex-dialog-message">${escapeHtml(message)}</p>` : ""}
+          ${input ? `<input class="edex-dialog-input" name="value" type="text" maxlength="${Number(input.maxLength) || 80}" value="${escapeHtml(input.value || "")}" aria-label="${escapeHtml(input.label || title)}" autofocus>` : ""}
         </div>
         <footer class="edex-dialog-actions">
-          <button value="cancel" type="submit" autofocus class="edex-dialog-secondary">${escapeHtml(cancelLabel)}</button>
-          <button value="confirm" type="submit" class="edex-dialog-primary">${escapeHtml(confirmLabel)}</button>
+          ${notice ? "" : `<button value="cancel" type="submit" ${input ? "" : "autofocus "}class="edex-dialog-secondary">${escapeHtml(cancelLabel)}</button>`}
+          <button value="confirm" type="submit" ${notice ? "autofocus " : ""}class="edex-dialog-primary">${escapeHtml(confirmLabel)}</button>
         </footer>
       </form>`;
+    const field = dialog.querySelector(".edex-dialog-input");
     dialog.addEventListener("close", () => {
       const accepted = dialog.returnValue === "confirm";
       dialog.remove();
       document.dispatchEvent(new Event("edex:dialog-change"));
-      resolve(accepted);
+      resolve(field ? (accepted ? field.value.trim() : null) : accepted);
     }, { once: true });
+    dialog.addEventListener("keydown", (event) => {
+      // Implicit form submission would hit the first button (cancel), so Enter in the field confirms explicitly.
+      if (event.key === "Enter" && field && event.target === field) {
+        event.preventDefault();
+        dialog.close("confirm");
+        return;
+      }
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      dialog.close("cancel");
+    });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    field?.select();
+    document.dispatchEvent(new Event("edex:dialog-change"));
+  });
+}
+
+// HUD replacements for window.confirm/alert, shared with the other renderer modules.
+window.edexDialog = {
+  confirm: (message, options = {}) => showThemedConfirmDialog({
+    title: options.title || window.edexI18n?.t?.("dialog.confirmTitle") || "Bestätigen",
+    message,
+    confirmLabel: options.confirmLabel || window.edexI18n?.t?.("dialog.ok") || "OK",
+    ...(options.cancelLabel ? { cancelLabel: options.cancelLabel } : {}),
+    variant: options.variant || "warning"
+  }),
+  alert: (message, options = {}) => showThemedConfirmDialog({
+    title: options.title || window.edexI18n?.t?.("dialog.infoTitle") || "Information",
+    message,
+    confirmLabel: options.confirmLabel || window.edexI18n?.t?.("dialog.ok") || "OK",
+    cancelLabel: null,
+    variant: options.variant || "info"
+  }).then(() => undefined),
+  // Resolves the trimmed text, or null when cancelled.
+  prompt: (message, defaultValue = "", options = {}) => showThemedConfirmDialog({
+    title: options.title || window.edexI18n?.t?.("dialog.inputTitle") || "Eingabe",
+    message,
+    confirmLabel: options.confirmLabel || window.edexI18n?.t?.("dialog.ok") || "OK",
+    ...(options.cancelLabel ? { cancelLabel: options.cancelLabel } : {}),
+    variant: options.variant || "info",
+    input: { value: defaultValue, maxLength: options.maxLength || 80, label: options.label }
+  })
+};
+
+// Version-change choice, shown on the primary monitor after the boot screen.
+function showReleaseChoiceDialog({ version = "", presets = [] } = {}) {
+  const t = (key, fallback, values) => {
+    const value = window.edexI18n?.t?.(`firstRun.${key}`, values);
+    return value && value !== `firstRun.${key}` ? value : fallback;
+  };
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "edex-themed-dialog edex-confirm-dialog edex-release-dialog variant-info";
+    dialog.setAttribute("aria-label", t("updateTitle", "BOCKIS – Update-Einrichtung"));
+    dialog.innerHTML = `
+      <form method="dialog" class="edex-dialog-frame">
+        <header class="edex-dialog-header">
+          <div>
+            <div class="edex-dialog-kicker">BOCKIS // UPDATE</div>
+            <h2>${escapeHtml(t("updateMessage", `Willkommen bei BOCKIS ${version}`, { version }))}</h2>
+          </div>
+          <span class="edex-dialog-badge">${escapeHtml(version)}</span>
+        </header>
+        <div class="edex-dialog-body">
+          <p class="edex-dialog-message">${escapeHtml(t("updateDetail", "Wähle die Arbeitskonfiguration für diese Version. Deine gespeicherten Benutzer-Presets bleiben erhalten."))}</p>
+          <div class="edex-release-options">
+            <button value="keep" type="submit" autofocus class="edex-dialog-primary">${escapeHtml(t("updateKeep", "Aktuelle Arbeitskonfiguration behalten (empfohlen)"))}</button>
+            <button value="standard" type="submit" class="edex-dialog-secondary">${escapeHtml(t("updateStandard", "BOCKIS Standard (schreibgeschützt) laden"))}</button>
+            ${presets.length ? `
+            <div class="edex-release-user">
+              <select class="edex-dialog-input" aria-label="${escapeHtml(t("updateUser", "Eigenes Preset auswählen"))}">
+                ${presets.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")}
+              </select>
+              <button value="user" type="submit" class="edex-dialog-secondary">${escapeHtml(t("updateUser", "Eigenes Preset auswählen"))}</button>
+              <small>${escapeHtml(t("updateUserDetail", "Die aktuelle Arbeitskonfiguration wird ersetzt und vorher gesichert."))}</small>
+            </div>` : ""}
+          </div>
+        </div>
+        <footer class="edex-dialog-actions">
+          <button value="later" type="submit" class="edex-dialog-secondary">${escapeHtml(t("updateLater", "Später entscheiden"))}</button>
+        </footer>
+      </form>`;
+    const select = dialog.querySelector("select");
+    dialog.addEventListener("close", () => {
+      const kind = ["keep", "standard", "user"].includes(dialog.returnValue) ? dialog.returnValue : "later";
+      dialog.remove();
+      document.dispatchEvent(new Event("edex:dialog-change"));
+      resolve(kind === "user" ? { kind, name: select?.value || "" } : { kind });
+    }, { once: true });
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      dialog.close("later");
+    });
     document.body.appendChild(dialog);
     dialog.showModal();
     document.dispatchEvent(new Event("edex:dialog-change"));
   });
+}
+
+// Returns true when the window reloads to show a newly applied configuration.
+async function runReleaseChoice(release) {
+  while (true) {
+    const choice = await showReleaseChoiceDialog(release);
+    if (choice.kind === "standard") {
+      const confirmed = await window.edexDialog.confirm(
+        window.edexI18n?.t?.("settings.presets.standardConfirm") || "Die aktuelle Desktop-Arbeitskonfiguration aller Monitore wird durch das Standard-Layout ersetzt und vorher gesichert.",
+        { title: window.edexI18n?.t?.("firstRun.updateStandard") || "BOCKIS Standard laden", confirmLabel: window.edexI18n?.t?.("settings.presets.load") || "Preset laden" }
+      );
+      if (!confirmed) continue;
+    }
+    try {
+      const result = await window.edex.applyReleaseChoice(choice);
+      if (result?.presetApplied) { location.reload(); return true; }
+      if (result?.settings) state.settings = result.settings;
+    } catch (error) {
+      toast(error.message || String(error));
+    }
+    return false;
+  }
 }
 
 const updateText = (key, fallback, values = {}) => window.edexI18n?.t?.(`update.${key}`, values) || fallback;
@@ -7616,15 +7741,24 @@ async function doScan() {
   arrangeDesktop();
 }
 
-function confirmStudioDraftClose(modal) {
-  return !modal.querySelector(".theme-studio-in-settings")?.__bockisIsBusy?.()
-    && modal.querySelector(".theme-studio-in-settings")?.__bockisConfirmDiscardDraft?.() !== false
-    && modal.__performanceManager?.confirmDiscard?.() !== false;
+async function confirmStudioDraftClose(modal) {
+  const studio = modal.querySelector(".theme-studio-in-settings");
+  if (studio?.__bockisIsBusy?.()) return false;
+  if (await studio?.__bockisConfirmDiscardDraft?.() === false) return false;
+  return await modal.__performanceManager?.confirmDiscard?.() !== false;
 }
 
-function closeSettings(draftConfirmed = false) {
+async function closeSettings(draftConfirmed = false) {
   const modal = document.getElementById("settingsEditor")?.closest(".modal_popup");
-  if (modal && !draftConfirmed && (modal.__settingsSaving || modal.__confirmGeneralDraftClose?.() === false || !confirmStudioDraftClose(modal))) return false;
+  if (modal && !draftConfirmed) {
+    if (modal.__settingsSaving || modal.__closeConfirmPending) return false;
+    modal.__closeConfirmPending = true;
+    let confirmed = false;
+    try {
+      confirmed = await modal.__confirmGeneralDraftClose?.() !== false && await confirmStudioDraftClose(modal);
+    } finally { modal.__closeConfirmPending = false; }
+    if (!confirmed || modal.__settingsSaving || modal.isConnected === false) return false;
+  }
   if (modal?.querySelector(".theme-studio-in-settings")) {
     const studio = modal.querySelector(".theme-studio-in-settings");
     studio?.__bockisDisposeLocale?.();
@@ -7641,29 +7775,13 @@ function closeSettings(draftConfirmed = false) {
   return true;
 }
 
-function requestPresetName(parent) {
-  return new Promise((resolve) => {
-    const dialog = document.createElement("dialog");
-    dialog.innerHTML = `
-      <form method="dialog">
-        <h2>Preset speichern</h2>
-        <input name="name" type="text" maxlength="80" value="Mein Preset" autofocus />
-        <div class="settings-footer">
-          <button value="cancel" type="submit">Abbrechen</button>
-          <button value="save" type="submit">Speichern</button>
-        </div>
-      </form>`;
-    parent.appendChild(dialog);
-    const input = dialog.querySelector("input");
-    const finish = () => {
-      const value = dialog.returnValue === "save" ? input.value.trim() : "";
-      dialog.remove();
-      resolve(value || null);
-    };
-    dialog.addEventListener("close", finish, { once: true });
-    dialog.showModal();
-    input.select();
+async function requestPresetName() {
+  const value = await window.edexDialog.prompt("", "Mein Preset", {
+    title: "Preset speichern",
+    label: "Preset-Name",
+    confirmLabel: "Speichern"
   });
+  return value || null;
 }
 
 async function saveDesktopLayout() {
@@ -8617,19 +8735,19 @@ function openSettings(focusPanel = "") {
           showTourMessage(error.message || String(error), true);
         }
       }));
-      tourManager.querySelectorAll("[data-tour-panel]").forEach((button) => button.addEventListener("click", () => {
+      tourManager.querySelectorAll("[data-tour-panel]").forEach((button) => button.addEventListener("click", async () => {
         const id = button.dataset.tourPanel;
         if (!document.getElementById(`card_${id}`)?.isConnected) {
           showTourMessage(tourText("settings.tours.panelUnavailable"), true);
           return;
         }
-        if (!closeSettings()) return;
+        if (!await closeSettings()) return;
         if (!startPanelTour(id, {includeCommon: true})) toast(tourText("settings.tours.unavailable"));
       }));
-      tourManager.querySelectorAll("[data-tour-action]").forEach((button) => button.addEventListener("click", () => {
+      tourManager.querySelectorAll("[data-tour-action]").forEach((button) => button.addEventListener("click", async () => {
         const action = button.dataset.tourAction;
         if (action === "desktop") {
-          if (!closeSettings()) return;
+          if (!await closeSettings()) return;
           window.edexFirstRun?.showTour?.({
             openSettings: (destination) => openSettings(destination),
             onClose: () => savePanelTourState({
@@ -8645,7 +8763,8 @@ function openSettings(focusPanel = "") {
         }
       }));
       tourManager.querySelector("[data-tour-reset]")?.addEventListener("click", async () => {
-        if (!window.confirm(tourText("settings.tours.confirmReset"))) return;
+        const message = tourText("settings.tours.confirmReset");
+        if (!await ((window.edexDialog || window).confirm(message))) return;
         try {
           await savePanelTourState({seen: {}, disabled: {}, commonSeen: false, desktopSeen: false});
           renderTourManager();
@@ -8736,8 +8855,8 @@ function openSettings(focusPanel = "") {
   reopen.type = "button";
   reopen.className = "first-run-reopen";
   reopen.textContent = window.edexI18n?.t?.("firstRun.restart") || "Restart setup";
-  reopen.addEventListener("click", () => {
-    if (!closeSettings()) return;
+  reopen.addEventListener("click", async () => {
+    if (!await closeSettings()) return;
     window.edexFirstRun?.open({
       state, previewTheme: applyTheme, force: true,
       launchTour: () => window.edexFirstRun?.showTour?.({
@@ -8755,8 +8874,8 @@ function openSettings(focusPanel = "") {
   replayTour.type = "button";
   replayTour.className = "first-run-reopen";
   replayTour.textContent = window.edexI18n?.t?.("firstRun.startTour") || "Start desktop tour";
-  replayTour.addEventListener("click", () => {
-    if (!closeSettings()) return;
+  replayTour.addEventListener("click", async () => {
+    if (!await closeSettings()) return;
     window.edexFirstRun?.showTour?.({
       openSettings: (destination) => openSettings(destination),
       onClose: () => savePanelTourState({
@@ -8829,11 +8948,12 @@ function openSettings(focusPanel = "") {
   const fieldPages=new Map([...generalControls].map(([id,control])=>[id,["edge-zone-enabled","zone-left","zone-right","zone-top","zone-bottom"].includes(id)?"edge-zone":control.closest?.("[data-settings-panel]")?.dataset.settingsPanel]).filter(([,page])=>page));
   const fieldsFor=page=>smartApi?.resetFields?.(page,fieldPages)||[];
   modal.__smartDraft=()=>({counts:smartApi?.changedPages?.(fieldPages,fieldChanged)||new Map(),theme:pendingTheme(),performance:pendingPerformance(),resetCount:page=>fieldsFor(page).filter(fieldChanged).length});
-  modal.__resetSettingsPage=page=>{
+  modal.__resetSettingsPage=async page=>{
     if(modal.__settingsSaving)return;
     const ids=fieldsFor(page).filter(fieldChanged);if(!ids.length)return;
     const zones=['layout','scale-zone','edge-zone'].includes(page);
-    if(!window.confirm(uxText(zones?'smartResetZones':'smartReset',zones?'Offene Änderungen an Layout-Modus und beiden Zonen zurücksetzen?':'Offene Änderungen dieses Bereichs zurücksetzen?')))return;
+    const resetMessage=uxText(zones?'smartResetZones':'smartReset',zones?'Offene Änderungen an Layout-Modus und beiden Zonen zurücksetzen?':'Offene Änderungen dieses Bereichs zurücksetzen?');
+    if(!await ((window.edexDialog || window).confirm(resetMessage))||modal.__settingsSaving)return;
     // Set every field before invoking dependent UI handlers. No persistence or system actions.
     for(const id of ids){const control=generalControls.get(id),value=baseline.get(id);if(typeof value==='boolean')control.checked=value;else control.value=value;}
     for(const id of ids)generalControls.get(id).dispatchEvent(new Event('input',{bubbles:true}));
@@ -8859,8 +8979,11 @@ function openSettings(focusPanel = "") {
     setSaveStatus(pending.length ? pending.join(" · ") : message, pending.length > 0);
     smartStatus();
   };
-  modal.__confirmGeneralDraftClose = () => !generalDirty() || window.confirm(
-    window.edexI18n?.t?.("settings.generalDiscard") || "Ungespeicherte allgemeine Einstellungen verwerfen?");
+  modal.__confirmGeneralDraftClose = async () => {
+    if (!generalDirty()) return true;
+    const message = window.edexI18n?.t?.("settings.generalDiscard") || "Ungespeicherte allgemeine Einstellungen verwerfen?";
+    return Boolean(await ((window.edexDialog || window).confirm(message)));
+  };
   // A committed Theme Studio selection or async OS status is not a new edit.
   modal.__syncGeneralTheme = (name, force = false) => {
     const control = generalControls.get("theme");
@@ -8897,7 +9020,7 @@ function openSettings(focusPanel = "") {
       modal.__layoutPreview?.refresh();
     };
     const backgroundPicker=pickerApi.attach({select:modal.querySelector('#set-wall'),modal,translate:translateDesign,onHover:hoverFor('set-wall'),render:(node,value)=>pickerApi.wallpaperSample(node,value,pickerTheme?.colors||{},Number(modal.querySelector('#set-grid')?.value)||32)});
-    const dockPicker=pickerApi.attach({select:modal.querySelector('#set-dock-frame'),modal,translate:translateDesign,onHover:hoverFor('set-dock-frame'),render:pickerApi.dockSample});
+    const dockPicker=pickerApi.attach({select:modal.querySelector('#set-dock-frame'),modal,translate:translateDesign,onHover:hoverFor('set-dock-frame'),render:pickerApi.dockSample,labelInSample:true});
     modal.__clearDesignHover=()=>{backgroundPicker?.clear();dockPicker?.clear();modal.querySelector(".theme-studio-in-settings")?.__bockisClearDesignHover?.();delete modal.__designHover;};
     modal.__disposeDesignPickers=()=>{pickerThemeTicket++;backgroundPicker?.dispose();dockPicker?.dispose();};
     modal.querySelector('#set-grid')?.addEventListener('change',()=>backgroundPicker?.refresh());
@@ -8938,7 +9061,7 @@ function openSettings(focusPanel = "") {
   modal.querySelector("#set-monitor-open")?.addEventListener("click", async () => {
     const id = Number(modal.querySelector("#set-monitor-target")?.value);
     if (!Number.isSafeInteger(id) || id === Number(state.displayId)) return;
-    if (modal.__settingsSaving || !modal.__confirmGeneralDraftClose() || !confirmStudioDraftClose(modal)) return;
+    if (modal.__settingsSaving || !await modal.__confirmGeneralDraftClose() || !await confirmStudioDraftClose(modal)) return;
     try {
       await window.edex.openMonitorSettings(id);
       closeSettings(true);
@@ -9082,7 +9205,7 @@ function openSettings(focusPanel = "") {
     } finally { presetBusy = false; }
   };
   modal.querySelector("#set-preset-save")?.addEventListener("click", async () => {
-    if (!confirmStudioDraftClose(modal)) return;
+    if (!await confirmStudioDraftClose(modal)) return;
     const name = await requestPresetName(modal);
     if (!name) return;
     if ((state.settings.presets || []).some(p => p.name === name)) {
@@ -9092,7 +9215,7 @@ function openSettings(focusPanel = "") {
   });
   modal.querySelector("#set-preset-update")?.addEventListener("click", async () => {
     const name = presetSelect?.value;
-    if (!name || !confirmStudioDraftClose(modal)) return;
+    if (!name || !await confirmStudioDraftClose(modal)) return;
     const accepted = await showThemedConfirmDialog({
       title: presetText("title", "Preset verwalten"),
       message: presetText("confirmUpdate", `Preset „${name}“ wirklich überschreiben?`, { name }),
@@ -9105,7 +9228,7 @@ function openSettings(focusPanel = "") {
   });
   modal.querySelector("#set-preset-load")?.addEventListener("click", async () => {
     const name = presetSelect?.value;
-    if (!name || !modal.__confirmGeneralDraftClose() || !confirmStudioDraftClose(modal)) return;
+    if (!name || !await modal.__confirmGeneralDraftClose() || !await confirmStudioDraftClose(modal)) return;
     const accepted = await showThemedConfirmDialog({
       title: presetText("title", "Preset laden"),
       message: presetText("confirmLoad", `Preset „${name}“ laden? Die aktuelle Arbeitskonfiguration wird ersetzt.`, { name }),
@@ -9117,7 +9240,7 @@ function openSettings(focusPanel = "") {
     await runPresetAction("apply", name);
   });
   modal.querySelector("#set-preset-standard")?.addEventListener("click", async () => {
-    if (presetBusy || !modal.__confirmGeneralDraftClose() || !confirmStudioDraftClose(modal)) return;
+    if (presetBusy || !await modal.__confirmGeneralDraftClose() || !await confirmStudioDraftClose(modal)) return;
     if (!await showThemedConfirmDialog({title:presetText("standard", "BOCKIS Standard laden (schreibgeschützt)"),
       message:presetText("standardConfirm", "Die aktuelle Desktop-Arbeitskonfiguration aller Monitore wird durch das Standard-Layout ersetzt. Benutzer-Presets bleiben erhalten."),
       confirmLabel:presetText("load", "Preset laden"),cancelLabel:presetText("cancel","Abbrechen"),variant:"warning"})) return;
@@ -9189,24 +9312,29 @@ function openSettings(focusPanel = "") {
       modal.__layoutPreview?.refresh();
     }
   });
-  modal.querySelector("#set-cancel").onclick = () => {
-    if (!confirmStudioDraftClose(modal)) return;
-    if (modal.__settingsSaving || !modal.__confirmGeneralDraftClose()) return;
+  modal.querySelector("#set-cancel").onclick = async () => {
+    if (modal.__settingsSaving || modal.__closeConfirmPending) return;
+    modal.__closeConfirmPending = true;
+    try {
+      if (!await modal.__confirmGeneralDraftClose() || !await confirmStudioDraftClose(modal) || modal.__settingsSaving) return;
+    } finally { modal.__closeConfirmPending = false; }
     // The form has been draft-only since 3.0. Never restore stale runtime metrics.
     closeSettings(true);
   };
-  modal.querySelector("#set-quit").onclick = () => {
-    if (!modal.__settingsSaving && modal.__confirmGeneralDraftClose() && confirmStudioDraftClose(modal)) openPowerMenu();
+  modal.querySelector("#set-quit").onclick = async () => {
+    if (modal.__settingsSaving || !await modal.__confirmGeneralDraftClose() || !await confirmStudioDraftClose(modal)) return;
+    if (!modal.__settingsSaving) openPowerMenu();
   };
   async function saveGeneralSettings(performanceCommit) {
     const allDisplays = Boolean(modal.querySelector("#set-layout-all-displays")?.checked);
     const edgeNext = Boolean(modal.querySelector("#set-window-zone-enabled")?.checked && modal.querySelector("#set-edge-zone-enabled")?.checked);
     const edgePanels = Object.entries(state.layout).filter(([,box])=>box?.zone === "edge").map(([id])=>panelDisplayTitle(id));
-    if (allDisplays && !window.confirm(window.edexI18n?.t?.("settings.layoutAllConfirm") || "Layout-Einstellungen auf alle verbundenen Monitore anwenden?")) { setSaveStatus("Ungespeicherte Änderungen", true); return; }
-    if (!edgeNext && (edgePanels.length || allDisplays) && !window.confirm((window.edexI18n?.t?.("settings.edgeMigrationConfirm") || "Die Randzone entfällt. Betroffene Panels werden ins Grid übernommen; ihre bisherigen Koordinaten bleiben gespeichert. Fortfahren?") + (edgePanels.length ? "\n\n" + edgePanels.join(", ") : ""))) { setSaveStatus("Ungespeicherte Änderungen", true); return; }
+    const askSave = (message) => (window.edexDialog || window).confirm(message);
+    if (allDisplays && !await askSave(window.edexI18n?.t?.("settings.layoutAllConfirm") || "Layout-Einstellungen auf alle verbundenen Monitore anwenden?")) { setSaveStatus("Ungespeicherte Änderungen", true); return; }
+    if (!edgeNext && (edgePanels.length || allDisplays) && !await askSave((window.edexI18n?.t?.("settings.edgeMigrationConfirm") || "Die Randzone entfällt. Betroffene Panels werden ins Grid übernommen; ihre bisherigen Koordinaten bleiben gespeichert. Fortfahren?") + (edgePanels.length ? "\n\n" + edgePanels.join(", ") : ""))) { setSaveStatus("Ungespeicherte Änderungen", true); return; }
     const restoreEdges = edgeNext && !window.edexMonitorLayout.edgeAvailable(state.settings)
       && Object.values(state.layout).some(box=>box?.previousEdgePosition)
-      && window.confirm(window.edexI18n?.t?.("settings.edgeRestoreConfirm") || "Gesicherte Randzonenpositionen dieses Monitors wiederherstellen?");
+      && Boolean(await askSave(window.edexI18n?.t?.("settings.edgeRestoreConfirm") || "Gesicherte Randzonenpositionen dieses Monitors wiederherstellen?"));
     const previousLayoutMode = layoutMode();
     const previous = { settings: state.settings, layout: JSON.parse(JSON.stringify(state.layout)), desktopStage: state.desktopStage && JSON.parse(JSON.stringify(state.desktopStage)), pathCards: state.pathCards && JSON.parse(JSON.stringify(state.pathCards)), displayDockEnabled: state.displayDockEnabled, displayDockSettings: { ...state.displayDockSettings }, displayUiScale: state.displayUiScale, iconView: state.iconView, preservePresetGeometry: state.preservePresetGeometry, presetTaskDockFixed: state.presetTaskDockFixed };
     const iconViewValue = modal.querySelector("#set-icon-view").value === "list" ? "list" : "grid";
@@ -9698,7 +9826,8 @@ async function runOrganize() {
       return;
     }
     const confirmText = `將在系統桌面建立分類／副檔名資料夾並遷移 ${state.plan.count} 個項目。確定？`;
-    if (!window.confirm(window.edexI18n?.translateDynamic?.(confirmText) || confirmText)) {
+    const organizeMessage = window.edexI18n?.translateDynamic?.(confirmText) || confirmText;
+    if (!await ((window.edexDialog || window).confirm(organizeMessage))) {
       return;
     }
     const result = await window.edex.organize(scan, { includeFolders: state.includeFolders });
@@ -10131,6 +10260,10 @@ window.addEventListener("keydown", (event) => {
   await loadDesktopListing();
   await arrangeDesktop();
   await doScan();
+  if (state.primary) {
+    const release = await Promise.resolve(window.edex.getReleaseChoice?.()).catch(() => null);
+    if (release?.pending && await runReleaseChoice(release)) return;
+  }
   if (state.primary && state.settings.releaseOnboarding?.tourPending && state.settings.releaseOnboarding.version === state.appVersion && state.settings.firstRun?.completed !== false) {
     window.edexFirstRun?.showTour?.({
       updateVersion: state.appVersion,

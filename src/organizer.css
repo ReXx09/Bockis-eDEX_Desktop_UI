@@ -4562,6 +4562,64 @@ dialog.edex-themed-dialog button:disabled {
 .edex-dialog-message {
     margin: 0;
     line-height: 1.45;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+dialog.edex-themed-dialog .edex-dialog-input {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin: .75rem 0 0;
+    padding: .55rem .7rem;
+    border: 1px solid rgba(var(--color_r), var(--color_g), var(--color_b), .55);
+    border-radius: 0;
+    background: rgba(0, 0, 0, .45);
+    color: rgb(var(--color_r), var(--color_g), var(--color_b));
+    font: inherit;
+}
+
+dialog.edex-themed-dialog .edex-dialog-input:focus {
+    outline: 2px solid rgba(var(--color_r), var(--color_g), var(--color_b), .8);
+    outline-offset: 1px;
+}
+
+dialog.edex-release-dialog {
+    width: min(560px, calc(100vw - 32px));
+}
+
+.edex-release-options {
+    display: grid;
+    gap: .55rem;
+    margin-top: 1rem;
+}
+
+dialog.edex-release-dialog .edex-release-options button {
+    width: 100%;
+    min-height: 2.4rem;
+    white-space: normal;
+    text-align: left;
+}
+
+.edex-release-user {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .55rem;
+    align-items: center;
+}
+
+dialog.edex-release-dialog .edex-release-user .edex-dialog-input {
+    margin: 0;
+}
+
+dialog.edex-release-dialog .edex-release-user button {
+    width: auto;
+}
+
+.edex-release-user small {
+    grid-column: 1 / -1;
+    opacity: .75;
+    line-height: 1.4;
 }
 
 .edex-dialog-actions {
@@ -5127,7 +5185,20 @@ dialog.edex-themed-dialog.settings-preset-compare-dialog {width:min(1120px,94vw)
 .settings-design-dock {width:84%;height:44%;border:1px solid currentColor;display:flex;align-items:center;justify-content:center;gap:7%;transition:transform 150ms ease;color:rgb(var(--color_r),var(--color_g),var(--color_b));background:rgba(var(--color_r),var(--color_g),var(--color_b),.07);}
 .settings-design-dock[data-frame=rounded] {border-radius:.65rem;}
 .settings-design-dock[data-frame=trapezoid] {clip-path:polygon(10% 0,90% 0,100% 100%,0 100%);background:linear-gradient(to bottom,currentColor 1px,transparent 1px,transparent calc(100% - 1px),currentColor calc(100% - 1px)),linear-gradient(72deg,transparent 8%,currentColor 9%,transparent 10%),linear-gradient(-72deg,transparent 8%,currentColor 9%,transparent 10%);}
+.settings-design-dock-dots {display:flex;align-items:center;justify-content:center;gap:inherit;width:100%;}
 .settings-design-dock i {width:8%;aspect-ratio:1;background:currentColor;opacity:.7;}
+/* Dock frame tiles: the label sits inside a large frame preview. */
+.settings-modal .settings-design-tile.settings-design-tile-inner-label {height:auto!important;min-height:5.2rem!important;padding:.35rem!important;align-items:stretch;justify-content:center;}
+.settings-design-tile-inner-label>.settings-design-sample {aspect-ratio:auto;min-height:4.4rem;height:auto;padding:.45rem .35rem;}
+.settings-design-tile-inner-label .settings-design-dock {width:94%;height:auto;min-height:3.3rem;flex-direction:column;gap:.35rem;padding:.4rem .9rem;box-sizing:border-box;border-width:2px;background-color:rgba(var(--color_r),var(--color_g),var(--color_b),.1);box-shadow:0 0 8px rgba(var(--color_r),var(--color_g),var(--color_b),.25),inset 0 0 6px rgba(var(--color_r),var(--color_g),var(--color_b),.15);}
+.settings-design-tile-inner-label .settings-design-dock[data-frame=rounded] {border-radius:1.4rem;}
+.settings-design-tile-inner-label .settings-design-dock[data-frame=trapezoid] {position:relative;isolation:isolate;clip-path:none;border:0;padding:.45rem 1.5rem;background:none;box-shadow:none;filter:drop-shadow(0 0 4px rgba(var(--color_r),var(--color_g),var(--color_b),.35));}
+.settings-design-tile-inner-label .settings-design-dock[data-frame=trapezoid]::before,.settings-design-tile-inner-label .settings-design-dock[data-frame=trapezoid]::after {content:'';position:absolute;z-index:-1;clip-path:polygon(9% 0,91% 0,100% 100%,0 100%);}
+.settings-design-tile-inner-label .settings-design-dock[data-frame=trapezoid]::before {inset:0;background:currentColor;}
+.settings-design-tile-inner-label .settings-design-dock[data-frame=trapezoid]::after {inset:2px 3px;background:linear-gradient(rgba(var(--color_r),var(--color_g),var(--color_b),.1),rgba(var(--color_r),var(--color_g),var(--color_b),.1)),var(--color_light_black,#080e12);}
+.settings-design-tile-inner-label .settings-design-dock-dots {gap:5%;}
+.settings-design-tile-inner-label .settings-design-dock i {width:7%;max-width:9px;}
+.settings-design-dock-label {display:block;color:var(--settings-ink,currentColor);font-size:max(11px,.85rem);font-weight:600;line-height:1.15;text-shadow:0 0 4px rgba(0,0,0,.8);}
 .settings-design-tile:hover .settings-design-dock,.settings-design-tile:focus-visible .settings-design-dock {transform:scale(1.1);}
 @media(prefers-reduced-motion:reduce){.settings-design-sample img,.settings-design-dock {transition:none!important;transform:none!important;}}
 

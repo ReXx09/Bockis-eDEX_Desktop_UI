@@ -474,3 +474,15 @@ test('restored preset skips startup collision repacking and serializes geometry 
   assert.equal(saved.uiScale,0.85);assert.equal(saved.layoutRevision,3);assert.equal(saved.preservePresetGeometry,true);assert.equal(saved.presetTaskDockFixed,true);assert.equal(JSON.stringify(saved.layout),original);
   assert.equal(saved.presetViewport.grid,20);
 });
+
+test('stale preset-session layout save reloads the window once instead of rejecting repeatedly',async()=>{
+  let reloads=0,logs=0,mode='stale';
+  const state={displayUiScale:1,bootstrap:{settings:{presetLayoutRevision:1}},layout:{},pathCards:[],settings:{}};
+  const window={edexRendererState:state,innerWidth:1000,innerHeight:800,location:{reload:()=>reloads++},edex:{logAction:()=>logs++,saveDisplayLayout:async()=>{if(mode==='stale')throw new Error('Layout geh\u00f6rt zu einer \u00e4lteren Preset-Sitzung');throw new Error('disk full')}}};
+  const context={state,window,document:{getElementById:()=>null},gridSize:()=>20,dockEnabled:()=>true};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/renderer/desktop-layout.js'),'utf8'),context);
+  const api=window.edexDesktopLayout;
+  assert.equal(await api.persistLayout(),false);assert.equal(await api.persistLayout(),false);
+  assert.equal(reloads,1);assert.equal(logs,1);
+  mode='other';await assert.rejects(api.persistLayout(),/disk full/);
+});

@@ -87,7 +87,7 @@
     function visibility(){if(document.visibilityState==='hidden')clear();else if(active&&auto.checked)refreshMetrics();}
     document.addEventListener('visibilitychange',visibility);
     function show(value){if(disposed||active===value)return;active=value;clear();if(active){renderDraft();refreshMetrics();}}
-    function confirmDiscard(){if(saving){saveStatus.textContent=t('saving','Profil wird gespeichert …');return false;}if(!changed())return true;return root.confirm(t('confirmDiscard','Ungespeichertes Leistungsprofil verwerfen und fortfahren?'));}
+    function confirmDiscard(){if(saving){saveStatus.textContent=t('saving','Profil wird gespeichert …');return false;}if(!changed())return true;const message=t('confirmDiscard','Ungespeichertes Leistungsprofil verwerfen und fortfahren?');return Promise.resolve((root.edexDialog||root).confirm(message));}
     function dispose(){disposed=true;active=false;clear();document.removeEventListener('visibilitychange',visibility);}
     renderDraft();return {show,dispose,confirmDiscard,commit,pendingCommit,acceptCommitted,lastError:()=>lastError,isDirty:changed,isSaving:()=>saving};
   }

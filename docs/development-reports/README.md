@@ -12,4 +12,19 @@ Hier liegen technische Entwicklungs-, Audit-, Reparatur- und Testergebnisbericht
 | [Testergebnisse](./test-results/) | Aufgezeichnete Testergebnisprotokolle |
 | [Theme Studio und Windows](./theme-studio-and-windows/) | Theme Studio, Windows-Integration und visuelle Anpassungen |
 
+## Pflege
+
+Jedes Entwicklungsthema hat einen eigenen Report im passenden Bereich. Kommt zu einem bestehenden Thema eine Änderung hinzu, wird dessen Report fortgeschrieben: neue Zeile im Abschnitt „Änderungsverlauf“, Ursache, Lösung, Dateien und Tests ergänzen. Für ein neues Thema entsteht ein neuer Report. Das [CHANGELOG](../../CHANGELOG.md) bleibt die kurze Zusammenfassung für Benutzer.
+
+## Aktuelle Themenreports (1.2.8.2)
+
+| Thema | Report |
+| --- | --- |
+| Windows-11-Synchronisation | [WINDOWS-11-SYNC-AKZENTFARBE](./theme-studio-and-windows/WINDOWS-11-SYNC-AKZENTFARBE.md) |
+| Panels im Live Grid platzieren | [LIVE-GRID-PANEL-PLATZIERUNG](./hardware-and-connect/LIVE-GRID-PANEL-PLATZIERUNG.md) |
+| Presets laden und veraltete Preset-Sitzungen | [PRESET-LADEN-RELOAD-FIX](./desktop-and-system/PRESET-LADEN-RELOAD-FIX.md) |
+| Update-Installation und Update-Auswahl | [BOCKIS-1.2.8.2-Update-Installation-und-Auswahl](./audits-and-releases/BOCKIS-1.2.8.2-Update-Installation-und-Auswahl.md) |
+| Panel-Setup, Live-Vorschau und Dock-Rahmen | [PANEL-SETUP-LIVE-VORSCHAU](./settings/PANEL-SETUP-LIVE-VORSCHAU.md) |
+| HUD-Dialoge und Sprachkataloge | [HUD-DIALOGE-KONSISTENZ](./settings/HUD-DIALOGE-KONSISTENZ.md) |
+
 Benutzeranleitungen und aktuelle Projektdokumentation bleiben außerhalb dieses Archivs, insbesondere in der [Projektübersicht](../../README.md) und den [Touch-Portal-Unterlagen](../../touch-portal/README.md).

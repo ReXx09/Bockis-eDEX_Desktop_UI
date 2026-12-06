@@ -60,19 +60,32 @@ test('user preset applies the original snapshot without modifying it or marking 
   assert.equal(after.displayLayouts[1].layout.clock.x,100);assert.equal(after.displayLayouts[2].layout.clock.x,77);assert.deepEqual(after.presets,before.presets);assert.equal(after.activePresetName,'My preset');assert.equal(after.releaseOnboarding.version,version);
   assert.throws(()=>release.releasePatch(after,version,{kind:'standard'},1),/No pending/);
 });
-test('dialog defaults to keep; cancellation and standard confirmation are explicit',async t=>{
-  const s=loadSettings(fixture(t));const calls=[];let replies=[0];
-  const dialog={showMessageBox:async o=>{calls.push(o);return {response:replies.shift()};}};
-  assert.deepEqual(await release.chooseRelease(dialog,s,version),{kind:'keep'});assert.equal(calls[0].defaultId,0);
-  replies=[3];assert.equal(await release.chooseRelease(dialog,s,version),null);
-  replies=[1,1];assert.equal(await release.chooseRelease(dialog,s,version),null);assert.equal(calls.at(-1).cancelId,1);
-  replies=[1,0];assert.deepEqual(await release.chooseRelease(dialog,s,version),{kind:'standard'});
+const releaseIpc=(t,dir,{displayId=1,pending=true}={})=>{
+  const handlers={},broadcasts=[];
+  const ctx={APP_VERSION:version,releaseOnboarding:release,settings:loadSettings(dir),releaseChoicePending:pending,quitting:false,monitorLayout,backupPresetState,pendingWidgetTransfers:new Map(),requireTrustedWindow(){},getSenderWindow:()=>({}),getWindowDisplayId:()=>displayId,screen:{getPrimaryDisplay:()=>({id:1})},ipcMain:{handle:(name,fn)=>handlers[name]=fn},app:{getPath:()=>dir},resolveThemeName:n=>n,loadTheme:()=>({}),listDisplays:()=>[{id:1},{id:2}],saveSettings,broadcast:(channel,payload)=>broadcasts.push([channel,payload]),scheduleWallpaper(){},rezoomAllWindows(){},appLog:{info(){},error(){}}};
+  vm.runInNewContext(main.slice(main.indexOf('ipcMain.handle("get-release-choice"'),main.indexOf('ipcMain.handle("save-settings", (event, patch) => {')),ctx);
+  return {ctx,broadcasts,get:()=>handlers['get-release-choice']({}),apply:c=>handlers['apply-release-choice']({},c)};
+};
+test('release choice is offered in the primary renderer and applied once by the main process',t=>{
+  const dir=fixture(t);
+  const secondary=releaseIpc(t,dir,{displayId:2});
+  assert.equal(secondary.get().pending,false);assert.throws(()=>secondary.apply({kind:'keep'}),/Hauptmonitor/);
+  const ipc=releaseIpc(t,dir);
+  assert.deepEqual(JSON.parse(JSON.stringify(ipc.get())),{pending:true,version,presets:['My preset']});
+  assert.throws(()=>ipc.apply({kind:'reset-everything'}),/Invalid release selection/);assert.equal(ipc.ctx.releaseChoicePending,true);
+  const before=loadSettings(dir),result=ipc.apply({kind:'keep'});
+  assert.equal(result.applied,true);assert.equal(result.presetApplied,false);assert.equal(ipc.broadcasts.length,0);
+  const after=loadSettings(dir);assert.deepEqual(after.displayLayouts,before.displayLayouts);assert.equal(after.releaseOnboarding.tourPending,true);assert.equal(release.releaseMode(after,version),'none');
+  assert.throws(()=>ipc.apply({kind:'keep'}),/Keine Update-Auswahl/);assert.equal(ipc.get().pending,false);
 });
-test('long user preset lists are navigable and preset names cannot be mistaken for commands',async()=>{
-  const s={locale:'de',presets:Array.from({length:12},(_,i)=>({name:i===7?'Später entscheiden':`P${i}`}))};let replies=[2,5,2];
-  const dialog={showMessageBox:async o=>({response:replies.shift()})};
-  assert.deepEqual(await release.chooseRelease(dialog,s,version),{kind:'user',name:'Später entscheiden'});
-  replies=[2,6];assert.equal(await release.chooseRelease(dialog,s,version),null);
+test('later postpones the release choice; standard and user presets reload every monitor',t=>{
+  const later=fixture(t),ipcLater=releaseIpc(t,later);
+  assert.equal(ipcLater.apply({kind:'later'}).applied,false);assert.equal(release.releaseMode(loadSettings(later),version),'update');assert.equal(ipcLater.get().pending,false);
+  const standard=fixture(t),ipcStandard=releaseIpc(t,standard);
+  assert.equal(ipcStandard.apply({kind:'standard'}).presetApplied,true);assert.equal(ipcStandard.broadcasts[0][1].presetApplied,true);assert.equal(loadSettings(standard).theme,'tron');
+  const user=fixture(t),ipcUser=releaseIpc(t,user);
+  assert.throws(()=>ipcUser.apply({kind:'user',name:'missing'}),/nicht gefunden/);assert.equal(ipcUser.ctx.releaseChoicePending,true);
+  assert.equal(ipcUser.apply({kind:'user',name:'My preset'}).presetApplied,true);assert.equal(loadSettings(user).activePresetName,'My preset');
 });
 test('failed settings replacement cannot consume the release selection or overwrite existing data',t=>{
   const dir=fixture(t),file=path.join(dir,'organizer-settings.json'),before=fs.readFileSync(file,'utf8'),s=loadSettings(dir);const original=fs.renameSync;
@@ -93,8 +106,11 @@ test('main IPC only acknowledges current primary-monitor update tour; ordinary s
   const result=handler({},{presetAction:{type:'apply-standard'}});assert.equal(result.presetApplied,true);assert.equal(loadSettings(dir).theme,'tron');assert.deepEqual(loadSettings(dir).presets,s.presets);
   assert.throws(()=>handler({},{presetAction:{type:'delete',name:'BOCKIS Standard'}}),/nicht gefunden/);
 });
-test('update startup runs before startup preset and the update tour uses the existing tourguide only on the primary',()=>{
-  assert.ok(main.indexOf('releaseOnboarding.chooseRelease(dialog') < main.indexOf('if (settings.startupPresetMode === "preset"'));
+test('update startup defers the choice to the renderer and the update tour uses the existing tourguide only on the primary',()=>{
+  assert.ok(main.indexOf('releaseChoicePending = true;') < main.indexOf('if (settings.startupPresetMode === "preset"'));
+  assert.doesNotMatch(main,/showMessageBox\([^)]*updateTitle/);
+  assert.ok(renderer.indexOf('await doScan();') < renderer.indexOf('window.edex.getReleaseChoice'));
+  assert.ok(renderer.indexOf('window.edex.getReleaseChoice') < renderer.indexOf('state.primary && state.settings.releaseOnboarding?.tourPending'));
   assert.match(main,/if \(!releaseSelectionPending\)/);
   assert.match(renderer,/state.primary && state.settings.releaseOnboarding\?\.tourPending/);
   assert.match(renderer,/updateTourCompleted:state.appVersion/);

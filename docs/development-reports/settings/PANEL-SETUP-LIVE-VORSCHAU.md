@@ -1,0 +1,73 @@
+# BOCKIS 1.2.8.2 – Panel-Setup mit Live-Vorschau, Dock-Rahmen-Kacheln und Vorschaubreite
+
+Stand: 6. Dezember 2026 · Bereich: Einstellungen / Panel-Setup
+
+## Änderungsverlauf
+
+| Datum | Änderung |
+| --- | --- |
+| 06.12.2026 | Live-Vorschau in den Einstellungen ohne horizontale Scrollleiste |
+| 06.12.2026 | Panel-Setup im Aufbau der Einstellungen mit Live-Vorschau; Uhr: „Als Panel anzeigen“ |
+| 06.12.2026 | Dock-Rahmen-Kacheln mit Beschriftung innerhalb der Rahmenvorschau |
+
+## 1. Live-Vorschau ohne horizontale Scrollleiste
+
+- **Problem:** Die eingepasste Vorschau zeigte immer eine horizontale Scrollleiste.
+- **Ursache:** Der 1-px-Rahmen der Vorschau machte sie 2 px breiter als ihren Container.
+- **Lösung:** Angepasste Größenberechnung in `src/organizer.css`.
+
+## 2. Panel-Setup im Stil der Einstellungen
+
+### Problem
+
+Das Panel-Setup sah anders aus als die Einstellungen. Bei der Uhr fehlte „Als Panel anzeigen“; die Option gab es nur in den Einstellungen.
+
+### Lösung
+
+- Gleicher Aufbau wie die Einstellungen:
+  - Seitenleiste mit Allgemein, Darstellung, Panel-Optionen sowie Hilfe & Tour
+  - scrollbarer Detailbereich
+  - bernsteinfarbene Live-Vorschau
+- Die Vorschau zeigt Name, Symbol, Hintergrund und Schriftgröße des Entwurfs. Bei der Uhr läuft die echte Uhrzeit mit, im gewählten Modus (digital/analog), Format, Farbe und Rahmen. Bei anderen Panels erscheint eine Zusammenfassung der Optionen.
+- Uhr: neue Option „Als Panel anzeigen“ (`#panel-clock-panel`, speichert `clockPanelFrame`).
+- Erst „Speichern“ übernimmt die Änderungen.
+- Alle IDs, Klassen und Events, die die Panel-Tour braucht, bleiben erhalten.
+- Neue Hilfsfunktionen in `src/renderer.js`:
+  - `clockTextParts` formatiert Uhrzeit und Datum gemeinsam für Uhr und Vorschau.
+  - `attachPanelSetupWorkspace` steuert Navigation und Vorschau.
+- `src/panel-tour/panel-tour.js`: Setup-Schritte scrollen das Ziel in den sichtbaren Bereich.
+- 11 neue Texte `panelSetup.*` in drei Sprachen.
+
+## 3. Dock-Rahmen-Kacheln
+
+- **Problem:** Die Rahmenvorschau in den Auswahlkacheln war kaum zu erkennen. Die globale Knopfhöhe der Dialoge drückte sie zu einem schmalen Streifen über der Beschriftung zusammen.
+- **Lösung:** `settings-design-picker.js` hat die Option `labelInSample`. Für Dock-Rahmen steht die Beschriftung jetzt innerhalb einer großen Rahmenvorschau.
+
+## Betroffene Dateien
+
+- `src/renderer.js`
+- `src/organizer.css`
+- `src/renderer/settings-design-picker.js`
+- `src/panel-tour/panel-tour.js`
+- `src/locales/{de,en,zh-Hant}.{json,js}`
+- `test/panel-tour.test.js`
+
+## Tests
+
+- `test/panel-tour.test.js`: „clock panel setup saves the show-as-panel frame option“; alle Panel-Tour-Tests bestehen.
+- Browserprüfung (Edge, Playwright) mit echtem CSS:
+  - Navigation, LED- und Analoguhr, Rahmen ein/aus, Name, Hintergrund und Schriftgröße
+  - keine horizontale Scrollleiste bei 1600 × 950 und 900 × 700
+  - keine JS-Fehler
+- `npm test` (Gesamtstand 06.12.2026): 651 Tests, 650 bestanden, 1 übersprungen.
+
+## Windows-Praxistest
+
+1. Uhr-Panel › Setup öffnen. Die Seitenleiste springt zu den Abschnitten, und die Vorschau ändert sich live mit Modus, Format, Farbe und „Als Panel anzeigen“.
+2. Abbrechen. Das Panel bleibt unverändert. Danach speichern; die Uhr übernimmt die Werte.
+3. Einstellungen › Dock-Rahmen öffnen. Jede Kachel zeigt einen großen Rahmen mit der Beschriftung im Inneren.
+4. Die Panel-Tour für die Uhr starten und prüfen, ob alle Schritte die richtigen Felder markieren.
+
+## Grenzen
+
+- Die Darstellung ist im Browser-Harness geprüft, nicht in der echten Electron-App.

@@ -707,10 +707,10 @@
       const name = get('[data-id="name"]').value.trim();
       return JSON.stringify(theme) !== JSON.stringify(originalTheme) || name !== selected;
     }
-    function confirmDiscardDraft() {
-      return !isDraftDirty() || window.confirm(
+    async function confirmDiscardDraft() {
+      return !isDraftDirty() || Boolean(await (window.edexDialog || window).confirm(
         window.edexI18n?.t?.("studio.confirmDiscard") || "Ungespeicherte Theme-Änderungen verwerfen und fortfahren?"
-      );
+      ));
     }
     root.__bockisConfirmDiscardDraft = confirmDiscardDraft;
     function updateDraftStatus() {
@@ -860,7 +860,7 @@
         test.addEventListener("click", busy(async () => {
           const accent = windowsStylePreview?.model.draft().accent || toHex(theme.colors);
           const colorNote = id === "accentColor" ? `\n${window.edexI18n?.t?.("studio.windows.testColor") || "Testfarbe"}: ${accent.toUpperCase()}` : "";
-          if (!window.confirm(`${windowsText("testConfirm", { feature: label })}${colorNote}`)) return;
+          if (!await (window.edexDialog || window).confirm(`${windowsText("testConfirm", { feature: label })}${colorNote}`)) return;
           const result = await api().applyWindowsTheme({
             action: "test",
             feature: id,
@@ -1648,7 +1648,7 @@
               return;
             }
             if (rowAction === "delete") {
-              if (!window.confirm(`Eigenes Theme „${entry.name}“ löschen? Es wird vorher gesichert.`)) return;
+              if (!await (window.edexDialog || window).confirm(`Eigenes Theme „${entry.name}“ löschen? Es wird vorher gesichert.`)) return;
               await api().themeStudioDelete(entry.name);
               const result = await refreshList();
               await load(result.active === "tron" ? "tron" : result.active);
@@ -1718,7 +1718,7 @@
     }
     async function loadSelection(name, force = false) {
       if (!force && name === selected) return;
-      if (!confirmDiscardDraft()) {
+      if (!(await confirmDiscardDraft())) {
         themeDropdown.value = selected;
         return;
       }
@@ -1735,6 +1735,13 @@
       };
     }
     function requestThemeName(defaultName) {
+      if (window.edexDialog?.prompt) {
+        return window.edexDialog.prompt("Original-Themes sind schreibgeschützt. Bitte einen Namen vergeben.", defaultName, {
+          title: "Eigenes Theme speichern",
+          label: "Theme-Name",
+          confirmLabel: "Speichern"
+        }).then((value) => value || "");
+      }
       return new Promise((resolve) => {
         const dialog = document.createElement("dialog");
         dialog.innerHTML = `
@@ -1930,7 +1937,7 @@
           const names = selected.map((id) => windowsStyleIntegration?.mods?.find((mod) => mod.id === id)?.name || id);
           const question = window.edexI18n?.t?.("studio.windhawk.manager.confirm", { mods: names.join(", ") })
             || `Diese Mods installieren / für deinen Benutzer aktivieren?\n${names.join("\n")}\nNur die ausgewählten Mods werden geändert.`;
-          if (!window.confirm(question)) return;
+          if (!await (window.edexDialog || window).confirm(question)) return;
           const result = await api().themeStudioWindhawkProvision(selected, true);
           await refreshWindowsStyleStatus();
           if (!result.ok) return status(`Nicht alle Windhawk-Mods konnten eingerichtet werden: ${result.failures.map((item) => `${item.id}: ${item.error}`).join("; ")}`, true);
@@ -1957,7 +1964,7 @@
         }
         if (action === "style3-gate-action") return advanceStyleGate();
         if (action === "windhawk-beta-enable") {
-          if (!window.confirm(window.edexI18n?.t?.("studio.windhawk.beta.confirm"))) return;
+          if (!await (window.edexDialog || window).confirm(window.edexI18n?.t?.("studio.windhawk.beta.confirm"))) return;
           return setWindowsStyle(true);
         }
         if (action === "windhawk-beta-disable") return setWindowsStyle(false);
@@ -2017,7 +2024,7 @@
           return status("Windows-Akzentfarbe und Hell-/Dunkelmodus in den Theme-Entwurf übernommen.");
         }
         if (action === "import-windows-theme") {
-          if (!confirmDiscardDraft()) return;
+          if (!(await confirmDiscardDraft())) return;
           const result = await api().themeStudioImportWindowsTheme();
           if (result.canceled) return;
           await resetDesktopPreview();
@@ -2044,7 +2051,7 @@
           return;
         }
         if (action === "import-package") {
-          if (!confirmDiscardDraft()) return;
+          if (!(await confirmDiscardDraft())) return;
           const imported = await api().themeStudioImport();
           if (imported.canceled) return;
           await resetDesktopPreview();
@@ -2082,7 +2089,7 @@
         if (action === "restore-backup") {
           const id = get('[data-id="profile-backups"]').value;
           if (!id) throw new Error("Kein Backup ausgewählt.");
-          if (!window.confirm("Theme und gespeicherte Desktop-/Windows-Optionen aus diesem Backup wiederherstellen?")) return;
+          if (!await (window.edexDialog || window).confirm("Theme und gespeicherte Desktop-/Windows-Optionen aus diesem Backup wiederherstellen?")) return;
           const result = await api().themeStudioRestoreBackup(id);
           await refreshList(result.name);
           await load(result.name);
@@ -2100,7 +2107,7 @@
           (!result.windowsApplied && bootstrap.platform === "win32") || Boolean(warning));
         }
         if (action === "windows-emergency-restore") {
-          if (!window.confirm("Alle vom Theme Studio verwalteten Windows-Registry-Werte aus dem Backup wiederherstellen und die Windows-Anpassungen deaktivieren?")) return;
+          if (!await (window.edexDialog || window).confirm("Alle vom Theme Studio verwalteten Windows-Registry-Werte aus dem Backup wiederherstellen und die Windows-Anpassungen deaktivieren?")) return;
           const result = await api().themeStudioWindowsEmergencyRestore();
           if (result.restored) {
             renderWindowsFeatures(result.features);
@@ -2113,7 +2120,7 @@
           throw new Error(result.error || "Windows-Notfallwiederherstellung fehlgeschlagen.");
         }
       if (action === "new") {
-        if (!confirmDiscardDraft()) return;
+        if (!(await confirmDiscardDraft())) return;
         await resetDesktopPreview();
         theme = defaultTheme();
         selected = "";
@@ -2143,7 +2150,7 @@
         if (name !== selected && [...themeDropdown.options].some((option) => option.value === name)) {
           const prompt = window.edexI18n?.t?.("studio.confirmOverwrite", { name })
             || `Das Theme „${name}“ existiert bereits. Soll der aktuelle Entwurf unter diesem Namen gespeichert werden? Eigene Themes werden vorher gesichert; Original-Themes bleiben schreibgeschützt.`;
-          if (!window.confirm(prompt)) return;
+          if (!await (window.edexDialog || window).confirm(prompt)) return;
         }
         const saved = await api().themeStudioSave(name, theme);
         theme = saved.theme;
@@ -2186,7 +2193,7 @@
       if (action === "delete") {
         const name = get('[data-id="themes"]').value;
         if (!name) throw new Error("Bitte Theme auswählen.");
-        if (!window.confirm(`Eigenes Theme „${name}“ löschen? Es wird vorher gesichert.`)) return;
+        if (!await (window.edexDialog || window).confirm(`Eigenes Theme „${name}“ löschen? Es wird vorher gesichert.`)) return;
         await api().themeStudioDelete(name);
         const result = await refreshList();
         await load(result.active === "tron" ? "tron" : result.active);
@@ -2194,7 +2201,7 @@
         return status("Theme gelöscht; Sicherung erstellt.");
       }
       if (action === "use-desktop-theme") {
-        if (!currentRuntimeTheme || !confirmDiscardDraft()) return;
+        if (!currentRuntimeTheme || !(await confirmDiscardDraft())) return;
         await resetDesktopPreview();
         theme = JSON.parse(JSON.stringify(currentRuntimeTheme));
         selected = activeDesktopThemeName;

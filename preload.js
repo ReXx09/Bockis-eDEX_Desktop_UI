@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld("edex", {
   openMonitorSettings: (id) => ipcRenderer.invoke("open-monitor-settings", id),
   onOpenMonitorSettings: (fn) => ipcRenderer.on("open-monitor-settings", (_event, page) => fn(page)),
   saveSettings: (patch) => ipcRenderer.invoke("save-settings", patch),
+  getReleaseChoice: () => ipcRenderer.invoke("get-release-choice"),
+  applyReleaseChoice: (choice) => ipcRenderer.invoke("apply-release-choice", choice),
   saveDisplayLayout: (layout) => ipcRenderer.invoke("save-display-layout", layout),
   raiseOverlay: () => ipcRenderer.invoke("raise-overlay"),
   transferWidget: (targetDisplayId, widget, options = {}) =>
