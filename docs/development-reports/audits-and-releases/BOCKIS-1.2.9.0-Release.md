@@ -13,6 +13,7 @@ Die vierstellige Windows-Version und der Tag folgen dem bestehenden Release-Pref
 
 - Die Anwendungsversion erscheint dynamisch im Bootscreen und im Abschlussbild.
 - Touch Portal Connect v16 unterstützt die Auswahl aktiver BOCKIS-Paneltypen und 21 zusätzliche Live-Gauge-PNG-States.
+- Der Windows-Ordnerimport kopiert Inhalte in das reservierte Zielverzeichnis und vermeidet den `EEXIST`-Fehler bei parallelen Imports.
 - Der Installer-Befehl setzt `--publish never` direkt im npm-Script. Das verhindert, dass npm den Build-Schalter als eigenes Argument verarbeitet; Workflow und Build-Dokumentation verwenden nun denselben funktionierenden Aufruf.
 
 ## Prüfung und Build
@@ -22,14 +23,16 @@ Die vierstellige Windows-Version und der Tag folgen dem bestehenden Release-Pref
 - `npm run dist`: Windows-x64-Installer samt Vor- und Nachbereitung erfolgreich erstellt.
 - `npm run release:verify`: erfolgreich; PE-Datei und `latest.yml` stimmen überein.
 - `npm run release:checksums`: erfolgreich.
-- Installer: `dist/Bockis-eDEX-Desktop-UI-Setup-1.2.9.0.exe`, 198.205.440 Bytes.
-- SHA-256: `cf43ad9a9824e5fe0d7bbcc188670794e9adbb8f8ab29558c3b89b0b9b40e2f5`.
+- Installer: `dist/Bockis-eDEX-Desktop-UI-Setup-1.2.9.0.exe`, 198.206.976 Bytes.
+- SHA-256: `c298bbba3ad867fefe7ef845c20826abff0b6051e71b759030f8deaef77ded48`.
 
 Der Installer ist nicht signiert, da kein Code-Signing-Zertifikat konfiguriert ist.
 
 ## CI-Portabilität
 
-Der erste gehostete Windows-Lauf deckte zwei Annahmen in Tests auf: temporäre Verzeichnisse wurden nicht über ihren kanonischen Pfad angesprochen, und ein Quelltext-Test setzte LF-Zeilenenden voraus. Die Test-Fixtures lösen temporäre Verzeichnisse jetzt mit `realpathSync.native` auf; der Renderer-Test normalisiert CRLF. Laufzeitcode und Sicherheitsprüfungen bleiben unverändert.
+Der erste gehostete Windows-Lauf deckte zwei Annahmen in Tests auf: temporäre Verzeichnisse wurden nicht über ihren kanonischen Pfad angesprochen, und ein Quelltext-Test setzte LF-Zeilenenden voraus. Die Test-Fixtures lösen temporäre Verzeichnisse jetzt mit `realpathSync.native` auf; der Renderer-Test normalisiert CRLF.
+
+Der zweite Lauf deckte einen echten Windows-Fehler auf: `fs.cp` erhielt beim Ordnerimport ein Zielverzeichnis, das zuvor zur Kollisionsvermeidung exklusiv angelegt wurde, und antwortete mit `EEXIST`. `lib/organizer.js` kopiert jetzt die Einträge in dieses reservierte Verzeichnis und entfernt einen unvollständigen Import bei einem Fehler. Der gezielte Test einschließlich verschachtelter Ordner und die lokale Gesamtsuite bestehen.
 
 ## Veröffentlichung und Kompatibilität
 

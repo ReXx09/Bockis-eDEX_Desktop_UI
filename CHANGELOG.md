@@ -9,6 +9,10 @@ The application version is 1.2.9.0 (npm SemVer `1.2.9`); the Settings version re
 - Show the application version dynamically in the boot screen and final startup screen.
 - Touch Portal Connect v16: select active BOCKIS panel types and use 21 live-gauge PNG states for system metrics; existing text states remain available.
 
+### Fixed
+
+- Avoid a Windows `EEXIST` error when importing folders into an existing destination; directory contents are copied into the exclusively reserved destination.
+
 ### Compatibility
 
 - Internal builds at `1.2.9.0` compare equal to this release and will not receive an update notification. Builds `1.2.10.0` through `1.2.19.0` compare newer. Back up configuration before manually installing over an equal or higher development build.

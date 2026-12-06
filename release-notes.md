@@ -4,6 +4,7 @@
 
 - Die installierte App-Version wird automatisch im Bootscreen und im abschließenden Startbild angezeigt.
 - Touch Portal Connect v16 erlaubt die Auswahl aktiver BOCKIS-Paneltypen und stellt 21 Live-Gauge-PNG-States für Systemmesswerte bereit. Die bisherigen Text-States bleiben erhalten.
+- Ordnerimporte brechen unter Windows nicht mehr mit `EEXIST` ab, wenn der Zielordner bereits für den Import reserviert wurde.
 
 ## Versions- und Update-Hinweis
 

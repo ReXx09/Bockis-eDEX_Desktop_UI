@@ -27,12 +27,13 @@ test('F01 concurrent file imports preserve all contents and never overwrite an e
 });
 test('F01 concurrent directory imports reserve separate roots and preserve an existing folder',async t=>{
  const dir=tmp(t), dest=path.join(dir,'dest');fs.mkdirSync(dest);
- const dirs=['a','b'].map(n=>{const f=path.join(dir,n,'folder');fs.mkdirSync(f,{recursive:true});fs.writeFileSync(path.join(f,'entry.txt'),n);return f;});
+ const dirs=['a','b'].map(n=>{const f=path.join(dir,n,'folder');fs.mkdirSync(path.join(f,'nested'),{recursive:true});fs.writeFileSync(path.join(f,'entry.txt'),n);fs.writeFileSync(path.join(f,'nested','entry.txt'),`nested ${n}`);return f;});
  fs.mkdirSync(path.join(dest,'folder'));fs.writeFileSync(path.join(dest,'folder','entry.txt'),'existing');
  const result=await Promise.all(dirs.map(f=>importFiles(dest,[f])));
  assert.equal(new Set(result.flatMap(r=>r.paths)).size,2);
  assert.deepEqual(fs.readdirSync(dest).map(n=>fs.readFileSync(path.join(dest,n,'entry.txt'),'utf8')).sort(),['a','b','existing']);
- await assert.rejects(importFiles(path.join(dirs[0],'nested'),[dirs[0]]),/sich selbst/);assert.equal(fs.existsSync(path.join(dirs[0],'nested')),false);
+ for(const [i,imported] of result.entries())assert.equal(fs.readFileSync(path.join(imported.paths[0],'nested','entry.txt'),'utf8'),`nested ${['a','b'][i]}`);
+ const selfDest=path.join(dirs[0],'imported');await assert.rejects(importFiles(selfDest,[dirs[0]]),/sich selbst/);assert.equal(fs.existsSync(selfDest),false);
 });
 test('F01 an independent process winning a filename race cannot be overwritten by import',async t=>{
  const dir=tmp(t), src=path.join(dir,'src'), dest=path.join(dir,'dest');fs.mkdirSync(src);fs.mkdirSync(dest);
