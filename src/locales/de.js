@@ -636,7 +636,7 @@ window.edexI18n.register("de", {
   "settings.connect.scope": "Global für alle Monitore. Änderungen werden sofort und unabhängig von Themes und Presets gespeichert. Plugin 14 bleibt kompatibel.",
   "settings.connect.security": "Token & Sicherheit",
   "settings.connect.sensorState": "Sensorstatus",
-  "settings.connect.step1": "Touch Portal Desktop und Node.js 22+ installieren. Das mitgelieferte Plugin Version 14 importieren und aktivieren.",
+  "settings.connect.step1": "Touch Portal Desktop und Node.js 22+ installieren. Das mitgelieferte Plugin Version 15 importieren und aktivieren.",
   "settings.connect.step2": "Connect aktivieren und Token kopieren. In Touch Portal unter BOCKIS eDEX Connect in das Token-Feld einfügen und speichern.",
   "settings.connect.step3": "API-Verbindung testen. Im Plugin den State Connect diagnostic prüfen; OK bestätigt die Plugin-Abfrage.",
   "settings.connect.step4": "Für das lokale Vorschaubild Save local preview einschalten. Das Tablet wie gewohnt mit Touch Portal Desktop verbinden.",

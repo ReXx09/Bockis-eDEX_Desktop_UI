@@ -11,6 +11,9 @@ const {visualStates} = require('./visuals');
 const {normalizeSlots,normalizeTemplate,selectAccent}=require('./overview');
 const configApi=require('./settings');
 const id = 'com.bockis.edex.connect';
+const selectPanelActionId = `${id}.action.selectPanel`;
+const selectPanelDataId = 'activePanel';
+const noActivePanels = 'Keine aktivierten BOCKIS-Panels';
 function fetchHardware(token, port=8765, overview) {
   return new Promise((resolve,reject)=>{
     const req=http.get({hostname:'127.0.0.1',port,path:'/v1/hardware'+(overview?'?overview='+encodeURIComponent(JSON.stringify(overview)):''),headers:{Authorization:`Bearer ${token}`},timeout:15000},res=>{
@@ -30,6 +33,29 @@ function run({tpPort=12136, hardwarePort=8765, logger=log, previewDir=__dirname}
    const send=msg=>{if(!s.destroyed)s.write(JSON.stringify(msg)+'\n');};
    const set=values=>{for(const [key,value] of Object.entries(values)){if(last.get(key)===value)continue;last.set(key,value);send({type:'stateUpdate',id:`${id}.${key}`,value});}};
    const settings=items=>{config=configApi.normalize(config,items);last.clear();};
+   let panelChoicesByName=new Map(), lastPanelChoices=null, selectedPanelId='';
+   const updatePanelChoices=panels=>{
+     const active=[],seen=new Set();
+     for(const panel of Array.isArray(panels)?panels:[]){
+       if(!panel||typeof panel.id!=='string'||!/^[a-z][A-Za-z0-9_-]{0,40}$/.test(panel.id)||typeof panel.label!=='string'||!panel.label.trim()||panel.label.length>80||seen.has(panel.id))continue;
+       seen.add(panel.id);active.push({id:panel.id,label:panel.label.trim(),choice:`${panel.label.trim()} (${panel.id})`});
+     }
+     panelChoicesByName=new Map(active.map(panel=>[panel.choice,panel]));
+     const choices=active.length?active.map(panel=>panel.choice):[noActivePanels];
+     const fingerprint=JSON.stringify(choices);
+     if(fingerprint!==lastPanelChoices){send({type:'choiceUpdate',id:selectPanelDataId,value:choices});lastPanelChoices=fingerprint;}
+     set({'panels.active.count':String(active.length),'panels.active.list':active.map(panel=>panel.label).join(' | ')||'N/V'});
+     if(selectedPanelId&&!seen.has(selectedPanelId)){selectedPanelId='';set({'panels.selected.name':'N/V','panels.selected.id':'N/V','panels.selected.status':'INACTIVE'});}
+   };
+   const selectPanel=message=>{
+     if(message.pluginId!==id||message.actionId!==selectPanelActionId)return;
+     const value=Array.isArray(message.data)?message.data.find(item=>item?.id===selectPanelDataId)?.value:'';
+     const panel=panelChoicesByName.get(String(value||''));
+     selectedPanelId=panel?.id||'';
+     set(panel
+       ? {'panels.selected.name':panel.label,'panels.selected.id':panel.id,'panels.selected.status':'OK'}
+       : {'panels.selected.name':'N/V','panels.selected.id':'N/V','panels.selected.status':value?'INACTIVE':'NO_SELECTION'});
+   };
    let lastPreview='', lastReport='';
    const tick=async()=>{
      const {token,gpuId,interval,accent,template,slots,savePreview,format,mode,width,height,quality,canvas,history:showHistory}=config;
@@ -38,6 +64,7 @@ function run({tpPort=12136, hardwarePort=8765, logger=log, previewDir=__dirname}
      catch(e){diagnostic=/^HTTP [0-9]+$/.test(e.message)?e.message:(e.code||'REQUEST_FAILED');}
      if(stopped||mine!==generation||s.destroyed)return;
      if(diagnostic!==lastError){log('BOCKIS: '+diagnostic);lastError=diagnostic;}
+     updatePanelChoices(data?.activePanels);
      const values=states(data,gpuId), visualInput={...values,drives:Array.isArray(data?.drives)?data.drives:[]},now=Date.now();
      if(data?.state==='ready')source=JSON.stringify([data.historySource,gpuId||data.gpuId,data.network?.id]);
      const rows=history.push(values,now,JSON.stringify([token,gpuId,source]));
@@ -54,7 +81,7 @@ function run({tpPort=12136, hardwarePort=8765, logger=log, previewDir=__dirname}
    const pairingTimeout=setTimeout(()=>{if(!paired){log('Pairing timed out');s.destroy();}},10000);
    s.on('connect',()=>{log('TCP connected; pairing');send({type:'pair',id});});s.on('error',e=>log('Touch Portal socket: '+(e.code||'error')));
    const lines=readline.createInterface({input:s,crlfDelay:Infinity});
-   lines.on('line',line=>{try{const msg=JSON.parse(line);if(msg.type==='info'&&!paired){paired=true;clearTimeout(pairingTimeout);log("Touch Portal pairing confirmed");settings(msg.settings);tick().catch(()=>{log("Visual update failed");s.destroy();});}else if(msg.type==='settings')settings(msg.values);else if(msg.type==='closePlugin'){stopped=true;clearTimeout(timer);s.destroy();}}catch{}});
+   lines.on('line',line=>{try{const msg=JSON.parse(line);if(msg.type==='info'&&!paired){paired=true;clearTimeout(pairingTimeout);log("Touch Portal pairing confirmed");settings(msg.settings);tick().catch(()=>{log("Visual update failed");s.destroy();});}else if(msg.type==='settings')settings(msg.values);else if(msg.type==='action')selectPanel(msg);else if(msg.type==='closePlugin'){stopped=true;clearTimeout(timer);s.destroy();}}catch{}});
    s.on('close',()=>{clearTimeout(pairingTimeout);clearTimeout(timer);if(!stopped)timer=setTimeout(connect,2000);});
  };connect();
  const stop=()=>{stopped=true;clearTimeout(timer);socket?.destroy();};

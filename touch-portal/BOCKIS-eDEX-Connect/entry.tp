@@ -1,6 +1,6 @@
 {
   "api": 10,
-  "version": 14,
+  "version": 15,
   "name": "BOCKIS eDEX Connect",
   "id": "com.bockis.edex.connect",
   "plugin_start_cmd_windows": "cmd.exe /d /c \"\"%TP_PLUGIN_FOLDER%BOCKIS-eDEX-Connect\\start.cmd\"\"",
@@ -8,6 +8,45 @@
     {
       "id": "com.bockis.edex.connect.hardware",
       "name": "BOCKIS Hardware",
+      "actions": [
+        {
+          "id": "com.bockis.edex.connect.action.selectPanel",
+          "name": "Select active BOCKIS panel",
+          "name_de": "Aktives BOCKIS-Panel auswählen",
+          "type": "communicate",
+          "data": [
+            {
+              "id": "activePanel",
+              "type": "choice",
+              "label": "Panel",
+              "default": "Keine aktivierten BOCKIS-Panels",
+              "valueChoices": [
+                "Keine aktivierten BOCKIS-Panels"
+              ]
+            }
+          ],
+          "lines": {
+            "action": [
+              {
+                "language": "default",
+                "data": [
+                  {
+                    "lineFormat": "Select active BOCKIS panel {$activePanel$}"
+                  }
+                ]
+              },
+              {
+                "language": "de",
+                "data": [
+                  {
+                    "lineFormat": "Aktives BOCKIS-Panel {$activePanel$} auswählen"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
       "states": [
         {
           "id": "com.bockis.edex.connect.cpu.name",
@@ -393,9 +432,43 @@
           "desc": "Overview refresh trigger",
           "default": "",
           "parentGroup": "eDEX Visuals"
+        },
+        {
+          "id": "com.bockis.edex.connect.panels.active.count",
+          "type": "text",
+          "desc": "Active BOCKIS panel count",
+          "default": "0",
+          "parentGroup": "BOCKIS Panels"
+        },
+        {
+          "id": "com.bockis.edex.connect.panels.active.list",
+          "type": "text",
+          "desc": "Active BOCKIS panels",
+          "default": "N/V",
+          "parentGroup": "BOCKIS Panels"
+        },
+        {
+          "id": "com.bockis.edex.connect.panels.selected.name",
+          "type": "text",
+          "desc": "Panel selected by a Touch Portal button",
+          "default": "N/V",
+          "parentGroup": "BOCKIS Panels"
+        },
+        {
+          "id": "com.bockis.edex.connect.panels.selected.id",
+          "type": "text",
+          "desc": "Selected BOCKIS panel ID",
+          "default": "N/V",
+          "parentGroup": "BOCKIS Panels"
+        },
+        {
+          "id": "com.bockis.edex.connect.panels.selected.status",
+          "type": "text",
+          "desc": "Panel selection status",
+          "default": "waiting",
+          "parentGroup": "BOCKIS Panels"
         }
       ],
-      "actions": [],
       "connectors": [],
       "events": [
         {

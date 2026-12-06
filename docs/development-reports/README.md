@@ -25,6 +25,7 @@ Jedes Entwicklungsthema hat einen eigenen Report im passenden Bereich. Kommt zu 
 | Presets laden und veraltete Preset-Sitzungen | [PRESET-LADEN-RELOAD-FIX](./desktop-and-system/PRESET-LADEN-RELOAD-FIX.md) |
 | Update-Installation und Update-Auswahl | [BOCKIS-1.2.8.2-Update-Installation-und-Auswahl](./audits-and-releases/BOCKIS-1.2.8.2-Update-Installation-und-Auswahl.md) |
 | Panel-Setup, Live-Vorschau und Dock-Rahmen | [PANEL-SETUP-LIVE-VORSCHAU](./settings/PANEL-SETUP-LIVE-VORSCHAU.md) |
+| Touch-Portal-Auswahl aktiver BOCKIS-Panels | [TOUCH-PORTAL-PANELAUSWAHL](./hardware-and-connect/TOUCH-PORTAL-PANELAUSWAHL.md) |
 | HUD-Dialoge und Sprachkataloge | [HUD-DIALOGE-KONSISTENZ](./settings/HUD-DIALOGE-KONSISTENZ.md) |
 | Repository-Prüfung und Abhängigkeiten | [BOCKIS-1.2.8.2-Repository-Pruefung](./audits-and-releases/BOCKIS-1.2.8.2-Repository-Pruefung.md) |
 | Drei-Punkte-Menüs und Versionswechsel | [PANEL-MENUES-KONSISTENZ](./desktop-and-system/PANEL-MENUES-KONSISTENZ.md) |

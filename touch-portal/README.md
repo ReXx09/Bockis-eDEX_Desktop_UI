@@ -1,9 +1,11 @@
 # BOCKIS eDEX Connect – Installation und Live-Anzeigen (Windows)
 
+> **Plugin-Version 15:** Die neue Auswahl aktiver BOCKIS-Panels ist in [TOUCH-PORTAL-PANELAUSWAHL.md](../docs/development-reports/hardware-and-connect/TOUCH-PORTAL-PANELAUSWAHL.md) beschrieben.
+
 ## Voraussetzungen und Verbindung
 
 1. Touch Portal Desktop 4.3+ und Node.js 22+ auf demselben PC installieren. Node muss im PATH verfügbar sein (`node --version`). Grafische Plugin-Anzeigen benötigen das Pro Upgrade.
-2. Die zum Repository passende BOCKIS-eDEX-Connect.tpp über die Plugin-Importfunktion importieren. Plugin aktivieren und gegebenenfalls Touch Portal neu starten.
+2. Die mitgelieferte `BOCKIS-eDEX-Connect-Version15.tpp` über die Plugin-Importfunktion importieren. Plugin aktivieren und gegebenenfalls Touch Portal neu starten.
 3. BOCKIS starten, im Tray-Menü **Touch Portal Connect** aktivieren und **Connect-Token kopieren** wählen.
 4. In den Touch-Portal-Plugin-Einstellungen von BOCKIS eDEX Connect den Token einfügen und speichern. Der Token bleibt nach Neustart und erneuter Aktivierung erhalten. Token nicht weitergeben.
 5. Tablet wie gewohnt mit Touch Portal Desktop verbinden. Keine Ports freigeben.
@@ -26,11 +28,18 @@ Im BOCKIS-Tray Connect Manager / Status öffnen. Der State Connect diagnostic ze
 
 Für CPU, GPU, RAM, VRAM, NETWORK, Overview Modules und Live History jeweils einen Button mit dem passenden PNG-State einrichten. Immer denselben State im Ereignis und in der Aktion verwenden. Text-States wie CPU temperature (°C) sind keine Bilder. Visual accent und Overview template auf `auto` setzen, um der BOCKIS-Konfiguration zu folgen.
 
+## Aktive BOCKIS-Panels auswählen (Plugin-Version 15)
+
+- Unter **BOCKIS Hardware** die Aktion **Aktives BOCKIS-Panel auswählen** hinzufügen. Das Dropdown wird aus den gespeicherten Panel-Layouts aller Displays befüllt und bei der nächsten API-Abfrage aktualisiert.
+- Die States **Panel selected by a Touch Portal button**, **Selected BOCKIS panel ID** und **Panel selection status** zeigen die zuletzt gewählte Panel-Art an. **Active BOCKIS panels** und **Active BOCKIS panel count** zeigen die aktuell verfügbaren Panel-Arten.
+- Die Auswahl ist vorerst nur ein globaler Touch-Portal-Zustand. Sie erzeugt, verschiebt oder rendert keine einzelnen BOCKIS-Panels. Dieselbe Panel-Art kann auf mehreren Displays aktiviert sein; die Auswahl unterscheidet diese Instanzen noch nicht.
+- `INACTIVE` bedeutet, dass die Auswahl nicht in der aktuellen Panel-Liste enthalten ist; `NO_SELECTION` bedeutet, dass kein Dropdown-Wert übermittelt wurde.
+
 ## Fehlerbehebung
 
 - AN EVENT IS REQUIRED: zuerst das Ereignis hinzufügen, dann die Aktion.
 - Keine Grafik: Icon statt Text Color wählen; Bildstate prüfen. On Pressed zum manuellen Test verwenden. Pro Upgrade und Plugin-Aktivierung prüfen.
-- BOCKIS-States fehlen: Plugin-Version 13 prüfen, Node im PATH prüfen, Touch Portal neu starten. 
+- BOCKIS-States fehlen: Plugin-Version 15 prüfen, Node im PATH prüfen, Touch Portal neu starten. 
 - offline: BOCKIS Connect aktivieren und aktuellen Token einfügen. N/V bedeutet kein verfügbarer Messwert; 0 kann ein echter Messwert sein.
 - Keine Aktualisierung: Ereignisbedingung und korrekte Trigger-/Bildstate-Auswahl kontrollieren. Einzelgrafiken können weiterhin auf Änderungen ihres eigenen Bildstates reagieren.
 
@@ -53,7 +62,7 @@ Plugin lokal packen: Ordner BOCKIS-eDEX-Connect als ZIP mit diesem Stammordner p
 - Die native Desktop-Editor-Vorschau ist nicht garantiert; auf dem verbundenen Gerät und mit On Pressed testen. Overview PNG status meldet die erzeugte Bildgröße und Bytezahl, keine Empfangsbestätigung.
 - Für das gesamte Display: 1 × 1 Grid, Maximize button space an, Group buttons aus, Margin und Spacing auf 0, soweit Touch Portal es zulässt.
 
-## Version 13 – aktuelle Konfiguration
+## Version 13 – Overview-Konfiguration
 
 - Overview rendering: **Mirror BOCKIS design** übernimmt die BOCKIS-Vorlage und erhält ihre Anordnung in allen Bildformaten. **Adapt layout to screen** ordnet die Instrumente bei Bedarf um. **Independent layout** verwendet die Plugin-Auswahl für Vorlage, Instrumente und Akzent.
 - Overview image format: **4:3 Tablet**, **16:9 Landscape**, **1:1 Square**, **9:16 Portrait** oder **Custom resolution**. Benutzerdefinierte Breite/Höhe jeweils 200–1600 px.

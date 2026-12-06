@@ -7,7 +7,7 @@ const {buildModel}=require('../src/panels/hardware-dashboard'),model=require('..
 const entry=JSON.parse(fs.readFileSync(path.join(__dirname,p,'entry.tp')));
 const datum={state:'ready',cpu:{temperature:31,load:7},gpu:{temperature:47},board:{temperature:35},drives:[{name:'C:',free:221,total:475,temperature:37}],overviewTemplate:'hud',themeAccent:'#98d3e2'};
 test('Connect 13 native dropdowns use documented choices and defaults, nine slots and switch',()=>{
- assert.equal(entry.version,14);assert.equal(entry.api,10);
+ assert.equal(entry.version,15);assert.equal(entry.api,10);
  for(const [name,choices] of Object.entries(settings.choices)){const field=entry.settings.find(s=>s.name===name);assert.equal(field.type,'choice',name);assert.deepEqual(field.choices,Object.keys(choices));assert.ok(field.choices.includes(field.default));assert.ok(field.tooltip.body);}
  assert.equal(entry.settings.find(s=>s.name==='Save local preview').type,'switch');
  assert.equal(entry.settings.find(s=>s.name==='Token').isPassword,true);
