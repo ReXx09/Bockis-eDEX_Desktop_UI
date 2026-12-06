@@ -35,6 +35,8 @@ const {
 } = require("./lib/windows-theme-manager");
 const { createWindowsThemeRegistryStore, entryId, writeJsonAtomically } = require("./lib/windows-theme-registry");
 const { parseWindowsThemeFile } = require("./lib/windows-theme-importer");
+const { createWindowsThemeNotifier } = require("./lib/windows-theme-notify");
+const notifyWindowsThemeChange = createWindowsThemeNotifier();
 const { WINDHAWK_BETA_VERSION, assessWindhawk, windhawkLink } = require("./lib/windows-style-integration");
 const { betaVersion, createWindhawkBetaCli, createWindhawkColorSync } = require("./lib/windhawk-color-sync");
 const { provisionSelected } = require("./lib/windhawk-mod-manager");
@@ -1601,7 +1603,7 @@ async function applyWindowsThemeFeature(userData, featureId, rgb, options = {}, 
   const entries = windowsThemeEntries([featureId]);
   const backupFile = path.join(userData, "windows-theme-backup.json");
   await windowsThemeRegistryStore.apply(backupFile, entries, windowsThemeTargets(entries, rgb, options), commit);
-  spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
+  notifyWindowsThemeChange();
   return true;
 }
 
@@ -1611,7 +1613,7 @@ async function restoreWindowsThemeFeature(userData, featureId, commit) {
   const backupFile = path.join(userData, "windows-theme-backup.json");
   const restored = await windowsThemeRegistryStore.restore(backupFile, entries, commit);
   if (!restored) return false;
-  spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
+  notifyWindowsThemeChange();
   return true;
 }
 
@@ -1672,7 +1674,7 @@ async function syncWindowsThemeSettings(userData, currentSettings, rgb) {
     () => writeWindowsThemeState(stateFile, features, rgb, currentSettings)
   );
   if (activeIds.length || restored) {
-    spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
+    notifyWindowsThemeChange();
   }
   const registryWritten = activeIds.length > 0 || restored;
   return { registryWritten, registryVerified: registryWritten };
@@ -1720,13 +1722,13 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
       const applied = await windowsThemeRegistryStore.preview(
         testBackup, testEntries, windowsThemeTargets(testEntries, rgb, currentSettings)
       );
-      spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
+      notifyWindowsThemeChange();
       const timer = typeof setTimeout === "function"
         ? setTimeout(async () => {
           testTimers.delete(featureId);
           try {
             await windowsThemeRegistryStore.recoverPreview(testBackup);
-            spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
+            notifyWindowsThemeChange();
           } catch (error) {
             if (typeof appLog !== "undefined") appLog.error("windows-theme.test-restore", error);
           }
@@ -1752,7 +1754,7 @@ ipcMain.handle("apply-windows-theme", async (event, payload = {}) => {
       if (windowsThemeRegistryStore.inspect(backupFile).previewPending) {
         for (const id of Object.keys(FEATURES)) cancelWindowsThemeTest(id);
         await windowsThemeRegistryStore.recoverPreview(backupFile);
-        spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
+        notifyWindowsThemeChange();
         return {
           applied: true, registryWritten: true, registryVerified: true,
           previewRestored: true, visibleEffect: "unverified", features: currentFeatures
@@ -2331,7 +2333,7 @@ ipcMain.handle("theme-studio-windows-emergency-restore", async (event) => {
           : "Kein gültiges Backup für verwaltete Windows-Werte vorhanden."
       };
     }
-    spawn("rundll32.exe", ["user32.dll,UpdatePerUserSystemParameters"], { windowsHide: true, stdio: "ignore" });
+    notifyWindowsThemeChange();
     const warning = themeStudioStore?.recordActivityWarning("windows-emergency-restore", "all-managed-values");
     broadcast("settings-updated", {
       settings,

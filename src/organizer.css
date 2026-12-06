@@ -4966,6 +4966,9 @@ dialog.edex-themed-dialog.settings-preset-compare-dialog {width:min(1120px,94vw)
 .settings-preview-viewport{max-width:100%;min-width:0;overflow:auto;max-height:46vh;overscroll-behavior:contain;}
 .settings-preview-viewport[data-zoom]:not([data-zoom="100"]) > svg{width:var(--preview-zoom,100%)!important;max-width:none!important;max-height:none!important;margin:0!important;}
 .settings-preview-expanded .settings-preview-viewport{max-height:62vh;}
+/* width:100% plus the 1px border overflowed the viewport by 2px; in the fitted view the preview never needs to scroll sideways. */
+.settings-preview-viewport > svg{box-sizing:border-box;}
+.settings-preview-viewport:is(:not([data-zoom]),[data-zoom="100"]){overflow-x:hidden;}
 .settings-object-inspector{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .7rem;min-width:0;padding:.45rem 0;}
 .settings-object-inspector label{display:flex;gap:.45rem;align-items:center;min-width:0;flex-wrap:wrap;}
 .settings-object-inspector{padding:.55rem;border:1px solid var(--settings-line);background:var(--settings-surface);}

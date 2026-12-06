@@ -408,6 +408,7 @@ test("Windows theme IPC reports verified registry writes without claiming a visu
     windowsThemeEntries: (ids) => ids.flatMap((id) => FEATURES[id].values),
     windowsThemeTargets: () => ({}),
     spawn: () => ({}),
+    notifyWindowsThemeChange() {},
     cancelWindowsThemeTest() {},
     windowsThemeTestTimers: new Map(),
     setTimeout: () => ({unref() {}}),
@@ -432,7 +433,7 @@ test("Encodes DWM DWORD separately from the RGBA Windows AccentPalette", () => {
   assert.equal(FEATURES.accentColor.values.some((entry) => entry.name === "ColorizationColor"), false,
     "Do not overwrite the DWM ColorizationColor that Windows may manage itself");
   const rgba = windowsAccentPalette({r: 0x41,g: 0xd9,b: 0xff});
-  assert.deepEqual(rgba.slice(8,12), [0x41,0xd9,0xff,0], "accent shade is RGBA, not BGRA");
+  assert.deepEqual(rgba.slice(12,16), [0x41,0xd9,0xff,0], "Windows reads the accent from palette slot 3 as RGBA");
 
   const source = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
   const start = source.indexOf("function windowsThemeTargets(");
@@ -463,6 +464,7 @@ test("Theme profile synchronization restores features removed from the active pr
     normalizeFeatures,
     path,
     spawn:()=>{},
+    notifyWindowsThemeChange:()=>{},
     readWindowsThemeState:()=>({features:{accentColor:true}}),
     windowsThemeEntries:(ids)=>ids.flatMap((id)=>FEATURES[id].values),
     windowsThemeTargets:()=>({}),

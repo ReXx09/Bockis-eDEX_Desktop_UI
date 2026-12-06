@@ -25,7 +25,7 @@ test("panel addition reports localized success and duplicate messages", async ()
       t: (key, values = {}) => translations[key].replace(/\{(\w+)\}/g, (_, name) => values[name]),
       translateDynamic: (value) => value
     } },
-    closeAddPicker() {}, findEmptyBox: (box) => box,
+    closeAddPicker() {}, choosePanelPlacement: async (id, box) => box,
     persistLayout: async () => {}, rebuildWorkspace() {},
     toast: (message) => messages.push(message)
   };
@@ -35,6 +35,35 @@ test("panel addition reports localized success and duplicate messages", async ()
   await context.addPanel("clock");
   await context.addPanel("clock");
   assert.deepEqual(messages, ["Panel “Clock” added.", "This panel is already on this display."]);
+});
+
+test("panel addition stores the Live Grid placement and saves nothing when cancelled", async () => {
+  const translations = require("../src/locales/en.json");
+  const messages = [];
+  let saves = 0;
+  let choice = null;
+  const context = {
+    PANEL_META: { clock: { title: "Clock", box: { x: 0, y: 0, w: 20, h: 20 } } },
+    state: { layout: {}, settings: { firstRun: { completed: false } } },
+    window: { edexMonitorLayout: require("../src/renderer/monitor-layout-settings"), edexI18n: {
+      t: (key, values = {}) => translations[key].replace(/\{(\w+)\}/g, (_, name) => values[name]),
+      translateDynamic: (value) => value
+    } },
+    closeAddPicker() {}, choosePanelPlacement: async () => choice,
+    persistLayout: async () => { saves += 1; return true; }, rebuildWorkspace() {},
+    toast: (message) => messages.push(message)
+  };
+  const start = renderer.indexOf("async function addPanel(id) {");
+  const end = renderer.indexOf("\nfunction createNavigationAccordion(", start);
+  vm.runInNewContext(renderer.slice(start, end), context);
+  await context.addPanel("clock");
+  assert.equal(context.state.layout.clock, undefined);
+  assert.equal(saves, 0);
+  choice = { x: 40, y: 30, w: 20, h: 20, zone: "workspace", liveGridSide: "workspace" };
+  await context.addPanel("clock");
+  assert.equal(context.state.layout.clock, choice);
+  assert.equal(saves, 1);
+  assert.deepEqual(messages, ["Panel was not added.", "Panel “Clock” added."]);
 });
 
 test("panel setup has a toggle and explicit replay action", () => {

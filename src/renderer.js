@@ -2787,12 +2787,38 @@ function closeLiveGrid() {
   session.cleanupDrag?.();
   session.workspace.inert = session.wasInert;
   if (!session.wasHeld) document.body.classList.remove("is-ui-hold");
+  session.placement?.finish(null);
 }
 
-function openLiveGrid(el, dragEvent = null) {
+// New panels are placed through the Live Grid so that the user picks a spot
+// that is free in the rendered layout. Without a usable grid, auto placement applies.
+function choosePanelPlacement(id, preferredBox) {
+  const autoBox = () => findEmptyBox(preferredBox, { panelId: id });
+  if (!window.edexLiveGrid || !document.getElementById("workspace")) return Promise.resolve(autoBox());
+  return new Promise((resolve) => {
+    const placement = {
+      id,
+      box: snapBoxVwVh({ ...preferredBox }),
+      autoBox,
+      done: false,
+      finish(box) {
+        if (placement.done) return;
+        placement.done = true;
+        resolve(box);
+      }
+    };
+    openLiveGrid(null, null, placement);
+    if (liveGridSession?.placement !== placement) placement.finish(autoBox());
+  });
+}
+
+function openLiveGrid(el, dragEvent = null, placement = null) {
   if(liveGridSaving)return;
-  const id = el?.dataset?.panelId;
-  if (!id || !state.layout[id] || isCardLocked(el)) { toast("Bitte zuerst entsperren"); return; }
+  const id = placement ? placement.id : el?.dataset?.panelId;
+  if (placement ? (!id || state.layout[id]) : (!id || !state.layout[id] || isCardLocked(el))) {
+    if (!placement) toast("Bitte zuerst entsperren");
+    return;
+  }
   closeLiveGrid();
   closeCardMenus();
   exitEdgePanelFocus();
@@ -2805,9 +2831,9 @@ function openLiveGrid(el, dragEvent = null) {
   root.setAttribute("aria-label", "Live Grid");
   const t = (key, fallback) => escapeHtml(liveGridText(key, fallback));
   root.innerHTML = `<canvas class="live-grid-canvas"></canvas><div class="live-grid-toolbar">
-    <strong>LIVE GRID · ${escapeHtml(panelDisplayTitle(id))}</strong>
+    <strong>${placement ? t("placeTitle", "PANEL PLATZIEREN") : "LIVE GRID"} · ${escapeHtml(panelDisplayTitle(id))}</strong>
     <span data-live-status aria-live="polite"></span>
-    <small class="live-grid-legend">${t("legend", "Fläche: frei · Punkt: Start · Grau: belegt · Blau: Ursprung")}</small>
+    <small class="live-grid-legend">${placement ? t("placeLegend", "Freie Fläche anklicken, um das Panel dort zu platzieren · Grau: belegt") : t("legend", "Fläche: frei · Punkt: Start · Grau: belegt · Blau: Ursprung")}</small>
     <label><input type="checkbox" data-live-fit> ${t("fit", "Automatisch einpassen")}</label>
     <label><input type="checkbox" data-live-compact> ${t("compact", "Kleinere Freiflächen nutzen")}</label>
     <label><input type="checkbox" data-live-points> ${t("points", "Startpunkte")}</label>
@@ -2816,6 +2842,7 @@ function openLiveGrid(el, dragEvent = null) {
     <select data-live-side aria-label="${t("zone", "Zone")}"><option value="">${t("all", "Alle Zonen")}</option><option value="workspace">${t("workspace", "Skalierzone")}</option><option value="left">${t("left", "Rand links")}</option><option value="right">${t("right", "Rand rechts")}</option><option value="top">${t("top", "Rand oben")}</option><option value="bottom">${t("bottom", "Rand unten")}</option></select>
     <label>${t("opacity", "Deckkraft")} <input type="range" data-live-opacity min="15" max="80" value="${Math.max(15,Math.min(80,Number(state.settings.liveGridOpacity)||35))}" aria-label="${t("opacity", "Deckkraft")}"></label>
     <button type="button" data-live-toolbar-position>${t("toolbarPosition", "Leiste oben/unten")}</button>
+    ${placement ? `<button type="button" data-live-auto>${t("autoPlace", "Automatisch platzieren")}</button>` : ""}
     <button type="button" data-live-apply disabled>${t("apply", "Übernehmen")}</button><button type="button" data-live-cancel>${t("cancel", "Abbrechen (Esc)")}</button>
     </div>`;
   const canvas = root.querySelector("canvas");
@@ -2830,7 +2857,7 @@ function openLiveGrid(el, dragEvent = null) {
   const widthInput = root.querySelector("[data-live-width]"), heightInput = root.querySelector("[data-live-height]");
   const apply = root.querySelector("[data-live-apply]");
   const status = root.querySelector("[data-live-status]");
-  const original = state.layout[id];
+  const original = placement ? placement.box : state.layout[id];
   const g = gridSize();
   const ws = workspaceRect();
   const central = centralZoneRect();
@@ -2851,7 +2878,7 @@ function openLiveGrid(el, dragEvent = null) {
   for (const option of side.options) if (option.value && option.value !== "workspace") option.disabled = !edge;
   const displayId=state.displayId;
   const areas=window.edexLiveGrid.regions(ws,central,g,edge,state.settings.windowZoneEnabled!==false);
-  const oldSide=window.edexLiveGrid.sideOf(size,original.zone||"workspace",areas,original.liveGridSide);
+  const oldSide=placement?null:window.edexLiveGrid.sideOf(size,original.zone||"workspace",areas,original.liveGridSide);
   const occupancy = () => liveGridOccupied(id,workspace);
   const preferredSizes=()=>{
     const sizes=remember.checked&&!remember.disabled?window.edexLiveGrid.zoneSizes(original.liveGridSizes,g):{};
@@ -2863,6 +2890,10 @@ function openLiveGrid(el, dragEvent = null) {
     return window.edexLiveGrid.plan({ws,central,g,edge,protectedZone:state.settings.windowZoneEnabled!==false,size:desiredSize(),min,fit:fit.checked&&!fit.disabled,compact:compact.checked&&!compact.disabled,occupied:occupancy(),sizes}).filter(a=>!side.value||a.side===side.value);
   };
   const originalGeometry=liveGridGeometry(original);
+  const sessionValid=()=>state.displayId===displayId&&(placement
+    ? !state.layout[id]
+    : el.isConnected&&state.layout[id]===original&&liveGridGeometry(original)===originalGeometry);
+  const nearestCandidate=list=>list.reduce((best,a)=>!best||Math.hypot(a.x-size.x,a.y-size.y)<Math.hypot(best.x-size.x,best.y-size.y)?a:best,null);
   let candidates=[], selected=null, hover=null, invalid=null, saving=false, dragActive=Boolean(dragEvent);
   let occupied = occupancy(), free = [];
   const sameTarget = (a,b) => a && b && ["x","y","w","h","zone","side"].every(k=>a[k]===b[k]);
@@ -2880,7 +2911,8 @@ function openLiveGrid(el, dragEvent = null) {
     // Small bright anchor marks are distinct from the full free-cell shading.
     const dot=Math.max(2,Math.min(5,g*.3));
     if(points.checked)for(const a of candidates) {ctx.fillStyle=a.zone==="edge"?"#e5b74c":"#67e5a0";ctx.fillRect(a.x+(g-dot)/2,a.y+(g-dot)/2,dot,dot);}
-    ctx.strokeStyle="#65caff";ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.strokeRect(size.x,size.y,size.w,size.h);ctx.setLineDash([]);
+    ctx.lineWidth=2;
+    if(!placement){ctx.strokeStyle="#65caff";ctx.setLineDash([6,4]);ctx.strokeRect(size.x,size.y,size.w,size.h);ctx.setLineDash([]);}
     if(selected && (invalid || (hover && !sameTarget(selected,hover)))){ctx.strokeStyle="#65caff";ctx.strokeRect(selected.x,selected.y,selected.w,selected.h);}
     const target=hover||(!invalid?selected:null);
     if(target){ctx.fillStyle="rgba(57,211,125,.23)";ctx.fillRect(target.x,target.y,target.w,target.h);ctx.strokeStyle="#76ffac";ctx.strokeRect(target.x,target.y,target.w,target.h);}
@@ -2891,7 +2923,7 @@ function openLiveGrid(el, dragEvent = null) {
   function refresh(){compact.disabled=!fit.checked||fit.disabled;occupied=occupancy();free=window.edexLiveGrid.freeCells(areas,occupied,g,side.value);candidates=makePlan();selected=null;hover=null;invalid=null;paint();}
   function updateOccupancy(){
     if(saving)return;
-    if(!el.isConnected||state.displayId!==displayId||state.layout[id]!==original||liveGridGeometry(original)!==originalGeometry){closeLiveGrid();return;}
+    if(!sessionValid()){closeLiveGrid();return;}
     const next=occupancy();if(JSON.stringify(next)===JSON.stringify(occupied))return;
     occupied=next;free=window.edexLiveGrid.freeCells(areas,occupied,g,side.value);candidates=makePlan();selected=candidates.find(a=>sameTarget(a,selected))||null;hover=null;invalid=null;paint();
   }
@@ -2904,15 +2936,26 @@ function openLiveGrid(el, dragEvent = null) {
   function point(event){const r=canvas.getBoundingClientRect();return {x:(event.clientX-r.left)*ws.width/r.width,y:(event.clientY-r.top)*ws.height/r.height};}
   canvas.addEventListener("pointermove",event=>{if(dragActive)return;const p=point(event);hover=window.edexLiveGrid.dragTargetAt(candidates,areas,p.x,p.y,g,{x:0,y:0});invalid=hover?null:invalidAt(p);paint();});
   canvas.addEventListener("pointerleave",()=>{if(dragActive)return;hover=null;invalid=null;paint();});
-  canvas.addEventListener("click",event=>{if(dragActive)return;const p=point(event);selected=window.edexLiveGrid.dragTargetAt(candidates,areas,p.x,p.y,g,{x:0,y:0});paint();});
+  canvas.addEventListener("click",event=>{
+    if(dragActive)return;const p=point(event);selected=window.edexLiveGrid.dragTargetAt(candidates,areas,p.x,p.y,g,{x:0,y:0});paint();
+    if(placement&&selected)apply.click();
+  });
   fit.addEventListener("change",refresh);side.addEventListener("change",refresh);remember.addEventListener("change",refresh);compact.addEventListener("change",refresh);opacity.addEventListener("input",paint);points.addEventListener("change",paint);
   for(const input of [widthInput,heightInput])input.addEventListener("change",()=>{remember.checked=false;const desired=desiredSize();widthInput.value=String(desired.w/g);heightInput.value=String(desired.h/g);refresh();});
   root.querySelector("[data-live-toolbar-position]").addEventListener("click",()=>root.classList.toggle("live-grid-toolbar-top"));
   root.querySelector("[data-live-cancel]").addEventListener("click",()=>{if(!saving)closeLiveGrid();});
+  const placedBox=target=>{const next={...original,zone:target.zone,liveGridSide:target.side};delete next.previousEdgePosition;applyBoxPx(next,target.x,target.y,target.w,target.h);return next;};
+  root.querySelector("[data-live-auto]")?.addEventListener("click",()=>{
+    if(!sessionValid()){closeLiveGrid();return;}
+    const target=nearestCandidate(makePlan());
+    placement.finish(target?placedBox(target):placement.autoBox());closeLiveGrid();
+  });
   apply.addEventListener("click",async()=>{
-    if(saving||liveGridSaving||!selected||state.displayId!==displayId||state.layout[id]!==original||liveGridGeometry(original)!==originalGeometry||isCardLocked(el))return;
+    if(saving||liveGridSaving||!selected||!sessionValid()||(!placement&&isCardLocked(el)))return;
     const target=makePlan().find(a=>["x","y","w","h","zone","side"].every(k=>a[k]===selected[k]));
     if(!target){refresh();toast(liveGridText("unavailable", "Ziel nicht mehr verfügbar"));return;}
+    // Placement only chooses the box; addPanel persists it and handles errors.
+    if(placement){placement.finish(placedBox(target));closeLiveGrid();return;}
     saving=true;liveGridSaving=true;fit.disabled=true;side.disabled=true;remember.disabled=true;compact.disabled=true;widthInput.disabled=true;heightInput.disabled=true;paint();
     const next={...original,zone:target.zone,liveGridSide:target.side}; delete next.previousEdgePosition;
     if(id!=="taskdock")next.liveGridSizes=window.edexLiveGrid.rememberSizes(original.liveGridSizes,g,oldSide,size,target);
@@ -2937,7 +2980,7 @@ function openLiveGrid(el, dragEvent = null) {
     else {const forward=candidates.filter(a=>(a.x-old.x)*d[0]+(a.y-old.y)*d[1]>0);forward.sort((a,b)=>Math.hypot(a.x-old.x,a.y-old.y)-Math.hypot(b.x-old.x,b.y-old.y));selected=forward[0]||old;}
     hover=null;invalid=null;paint();
   };
-  liveGridSession={root,cancel,key,workspace,wasInert:workspace.inert,wasHeld:document.body.classList.contains("is-ui-hold"),timer:setInterval(updateOccupancy,500)};
+  liveGridSession={root,cancel,key,workspace,placement,wasInert:workspace.inert,wasHeld:document.body.classList.contains("is-ui-hold"),timer:setInterval(updateOccupancy,500)};
   workspace.inert=true;
   document.body.classList.add("is-ui-hold");window.edex?.setMouseIgnore?.(false);
   document.body.appendChild(root);
@@ -2946,6 +2989,7 @@ function openLiveGrid(el, dragEvent = null) {
   const dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.round(ws.width*dpr);canvas.height=Math.round(ws.height*dpr);ctx.scale(dpr,dpr);
   window.addEventListener("resize",cancel);document.addEventListener("keydown",key,true);
   refresh();root.querySelector("[data-live-cancel]").focus();
+  if(placement){selected=nearestCandidate(candidates);paint();if(selected)apply.focus();}
   if(dragEvent) {
     root.classList.add("live-grid-drag-active");
     const pointerId=dragEvent.pointerId, initial=point(dragEvent);
@@ -4298,7 +4342,16 @@ async function addPanel(id) {
     return;
   }
   closeAddPicker();
-  state.layout[id] = findEmptyBox(window.edexMonitorLayout.normalizeBox({ ...PANEL_META[id].box }, state.settings), { panelId: id });
+  const placed = await choosePanelPlacement(id, window.edexMonitorLayout.normalizeBox({ ...PANEL_META[id].box }, state.settings));
+  if (!placed) {
+    toast(window.edexI18n?.t?.("liveGrid.placeCancelled") || "Panel wurde nicht hinzugefügt.");
+    return;
+  }
+  if (state.layout[id]) {
+    toast(window.edexI18n?.t?.("panelSetup.alreadyExists") || "Dieses Panel ist auf diesem Bildschirm bereits vorhanden.");
+    return;
+  }
+  state.layout[id] = placed;
   try {
     await persistLayout();
   } catch (error) {

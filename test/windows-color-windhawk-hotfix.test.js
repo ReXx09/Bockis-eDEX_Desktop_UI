@@ -30,10 +30,41 @@ function fakeRegistry() {
 
 test("AccentPalette stores RGB rather than swapped BGRA and avoids Windows-managed ColorizationColor", () => {
   const rgb = { r: 0x41, g: 0xd9, b: 0xff };
-  assert.deepEqual(windowsAccentPalette(rgb).slice(8, 12), [0x41, 0xd9, 0xff, 0]);
+  assert.deepEqual(windowsAccentPalette(rgb).slice(12, 16), [0x41, 0xd9, 0xff, 0]);
   assert.equal(windowsAccentDword(rgb), 0xffffd941);
   assert.equal(FEATURES.accentColor.values.some((entry) => entry.name === "ColorizationColor"), false);
   assert.equal(windowsAccentPalette(rgb).length, 32);
+});
+
+test("AccentPalette orders light shades before and dark shades after the Windows accent slot", () => {
+  const palette = windowsAccentPalette({ r: 56, g: 101, b: 204 });
+  const brightness = [0, 1, 2, 3, 4, 5, 6].map((slot) => palette.slice(slot * 4, slot * 4 + 3).reduce((sum, value) => sum + value, 0));
+  assert.deepEqual(palette.slice(12, 16), [56, 101, 204, 0]);
+  for (let slot = 1; slot < brightness.length; slot += 1) assert.ok(brightness[slot] < brightness[slot - 1], `slot ${slot} must be darker`);
+  assert.deepEqual(windowsAccentPalette({ r: 255, g: 0, b: 0 }).slice(8, 12), [255, 51, 51, 0], "light shades of saturated colors stay lighter");
+});
+
+test("Windows theme changes broadcast ImmersiveColorSet once per burst", () => {
+  const { BROADCAST_SCRIPT, createWindowsThemeNotifier, encodedBroadcastScript } = require("../lib/windows-theme-notify");
+  const spawned = [];
+  let scheduled = null;
+  const notify = createWindowsThemeNotifier({
+    platform: "win32",
+    spawnProcess: (file, args) => { spawned.push({ file, args }); return { on() {} }; },
+    schedule: (callback) => { scheduled = callback; return 1; },
+    cancel: () => { scheduled = null; }
+  });
+  assert.equal(notify(), true);
+  assert.equal(notify(), true);
+  assert.equal(spawned.length, 0);
+  scheduled();
+  assert.deepEqual(spawned.map((entry) => entry.file), ["rundll32.exe", "powershell.exe"]);
+  assert.equal(spawned[1].args.at(-1), encodedBroadcastScript());
+  assert.match(BROADCAST_SCRIPT, /'ImmersiveColorSet'/);
+  assert.match(BROADCAST_SCRIPT, /SendMessageTimeout\(\[IntPtr\]0xffff, 0x1A/);
+  assert.equal(createWindowsThemeNotifier({ platform: "linux", spawnProcess: () => assert.fail("no spawn") })(), false);
+  const main = fs.readFileSync(path.join(project, "main.js"), "utf8");
+  assert.doesNotMatch(main, /UpdatePerUserSystemParameters/, "all Windows theme writes use the shared notifier");
 });
 
 test("15s preview restores the immediately previous active theme, not the original saved Windows baseline", async (t) => {

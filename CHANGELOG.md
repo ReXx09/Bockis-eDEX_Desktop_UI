@@ -19,10 +19,13 @@ This release consolidates internal development milestones 4.0–4.9.10 since the
 - Commit general Settings, display layout and performance profiles in one atomic settings-file replacement; detect stale profile drafts and preserve data on failed writes.
 - Coordinate shutdown, monitor topology and DPI changes, terminal sessions, helpers and slow background polling.
 - Set publisher metadata to ReXx09 while preserving historical attribution and licenses.
+- Adding a panel opens the Live Grid in placement mode. Free areas are highlighted, a click places the new panel, and the closest free spot is preselected. "Place automatically" and Esc/Cancel remain available. Previously, new panels were placed automatically and could overlap existing panels when space was short.
 
 ### Fixed and security
 
 - Escape ASCII and typographic apostrophes in PowerShell paths, and write generated PowerShell scripts with a UTF-8 BOM for Windows PowerShell.
+- Windows 11 synchronization: write the theme color into `AccentPalette` slot 3, which Windows uses as the actual system accent color (previously it ended up as a lighter shade). After each change, broadcast `WM_SETTINGCHANGE` (`ImmersiveColorSet`) so the running taskbar, Start, and apps pick up the new values right away.
+- Settings live preview: the fitted view no longer shows a horizontal scrollbar. The preview's 1px border made it 2px wider than its container.
 - Prevent regular-file overwrite races in imports and rename; preserve undo history and recover interrupted organizer operations.
 - Protect calendar data with atomic writes, backups, unique IDs and corruption handling; validate loaded Settings and avoid unchanged writes/rebuilds.
 - Harden directory identity, organizer plans, IPC sender/document validation, bounded file previews and update requests. Correct Windows file-preview identity handling without disabling security checks.
