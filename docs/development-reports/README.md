@@ -27,6 +27,7 @@ Jedes Entwicklungsthema hat einen eigenen Report im passenden Bereich. Kommt zu 
 | Panel-Setup, Live-Vorschau und Dock-Rahmen | [PANEL-SETUP-LIVE-VORSCHAU](./settings/PANEL-SETUP-LIVE-VORSCHAU.md) |
 | Touch-Portal-Auswahl aktiver BOCKIS-Panels | [TOUCH-PORTAL-PANELAUSWAHL](./hardware-and-connect/TOUCH-PORTAL-PANELAUSWAHL.md) |
 | Touch-Portal-Live-Gauges | [TOUCH-PORTAL-LIVE-GAUGES](./hardware-and-connect/TOUCH-PORTAL-LIVE-GAUGES.md) |
+| Version im Bootscreen | [BOOTSCREEN-VERSIONANZEIGE](./desktop-and-system/BOOTSCREEN-VERSIONANZEIGE.md) |
 | HUD-Dialoge und Sprachkataloge | [HUD-DIALOGE-KONSISTENZ](./settings/HUD-DIALOGE-KONSISTENZ.md) |
 | Repository-Prüfung und Abhängigkeiten | [BOCKIS-1.2.8.2-Repository-Pruefung](./audits-and-releases/BOCKIS-1.2.8.2-Repository-Pruefung.md) |
 | Drei-Punkte-Menüs und Versionswechsel | [PANEL-MENUES-KONSISTENZ](./desktop-and-system/PANEL-MENUES-KONSISTENZ.md) |

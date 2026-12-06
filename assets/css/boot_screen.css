@@ -171,6 +171,19 @@ section#boot_screen.boot_terminal::after {
     margin-top: 0.35vh;
 }
 
+.boot-version {
+    display: inline-block;
+    padding: 0.12em 0.5em;
+    border: 1px solid rgba(var(--color_r), var(--color_g), var(--color_b), 0.38);
+    background: rgba(var(--color_r), var(--color_g), var(--color_b), 0.06);
+    color: rgb(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b, var(--color_b)));
+    font-size: 0.88em;
+    letter-spacing: 0.1em;
+    text-shadow: none;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
 .boot-skip {
     position: absolute;
     top: 1.4vh;

@@ -1515,7 +1515,7 @@ async function boot() {
       <aside class="boot-brand-pane">
         <img class="boot-logo" src="../assets/icons/branding/logo.webp" alt="Bockis eDEX">
         <pre class="boot-ascii">${BOOT_ASCII_LOGO}</pre>
-        <div class="boot-tagline">DESKTOP UI / TRON SYSTEM</div>
+        <div class="boot-tagline">DESKTOP UI / TRON SYSTEM <span class="boot-version">v${escapeHtml(state.appVersion || "unbekannt")}</span></div>
         <div class="boot-progress-panel">
           <div class="boot-progress-meta">
             <span data-boot-percent>BOOT 0%</span>
@@ -1529,6 +1529,7 @@ async function boot() {
       <img src="../assets/icons/branding/logo.webp" alt="Bockis eDEX">
       <h1>BOCKIS-eDEX</h1>
       <div class="sub">SYSTEM ONLINE</div>
+      <div class="boot-version">v${escapeHtml(state.appVersion || "unbekannt")}</div>
       <div class="count" data-boot-count>starte Dashboard ...</div>
     </div>`;
 
