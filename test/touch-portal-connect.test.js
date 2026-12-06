@@ -28,7 +28,7 @@ test('offline clears values; zero remains valid; GPU selection is strict',()=>{
 });
 test('all plugin states have matching declared IDs',()=>{
  const entry=JSON.parse(fs.readFileSync(path.join(__dirname,'../touch-portal/BOCKIS-eDEX-Connect/entry.tp'),'utf8'));assert.deepEqual(entry.categories[0].states.map(s=>s.id).sort(),Object.keys({...states(),diagnostic:"waiting","visual.status":"","visual.refresh":"","panels.active.count":"0","panels.active.list":"N/V","panels.selected.name":"N/V","panels.selected.id":"N/V","panels.selected.status":"waiting",...require('../touch-portal/BOCKIS-eDEX-Connect/visuals').visualStates(states())}).map(k=>`${entry.id}.${k}`).sort());
- const action=entry.categories[0].actions.find(item=>item.id==='com.bockis.edex.connect.action.selectPanel');assert.equal(entry.version,15);assert.equal(action.data[0].id,'activePanel');assert.equal(action.data[0].type,'choice');
+ const action=entry.categories[0].actions.find(item=>item.id==='com.bockis.edex.connect.action.selectPanel');assert.equal(entry.version,16);assert.equal(action.data[0].id,'activePanel');assert.equal(action.data[0].type,'choice');
 });
 
 test('Connect preferences persist opt-in and token, reject corrupt records',()=>{

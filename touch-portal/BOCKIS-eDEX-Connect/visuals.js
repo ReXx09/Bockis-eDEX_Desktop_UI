@@ -109,6 +109,7 @@ function render(group, values, accent='cyan'){
 const {defaults,metrics,resolve}=require('./overview');
 const {keys:historyKeys,windowMs}=require('./history');
 const groups=['cpu','gpu','ram','vram','network'];
+const gaugeMetrics=require('./metrics').fields.filter(metric=>metric.unit);
 const slotId=slot=>slot.toLowerCase().replaceAll(' ','_');
 function drawModule(m,accent,bar){
  const colors=palette(accent),c=canvas(256,256,colors.bg);
@@ -132,5 +133,31 @@ function drawHistory(key,rows,accent,now=rows.at(-1)?.time||0){
  const label=Number.isFinite(latest)?`${Math.round(latest*10)/10} ${meta.unit}`:'N/V';text(c,label,128,45,Math.min(3,Math.max(1,Math.floor(220/(6*label.length)))),colors.white,true);
  text(c,`${Math.round(max*10)/10}`,22,71,1,colors.dim);text(c,`${Math.round(min*10)/10}`,22,208,1,colors.dim);text(c,'-120 S',22,228,1,colors.dim);text(c,'NOW',214,228,1,colors.ink);return makePng(c);
 }
-function visualStates(values,accent,slots,template,history=[],now=history.at(-1)?.time||0,layout,format=true,mode='mirror',dimensions,overviewPng,contentDimensions){return Object.fromEntries([...groups.map(g=>[`visual.${g}`,render(g,values,accent)]), ['visual.overview', overviewPng||drawOverview(values, accent, slots, template,format,layout,mode,dimensions,contentDimensions)],...Object.keys(defaults).map(slot=>[`visual.slot.${slotId(slot)}`,drawModule(resolve(values,slot,slots),accent,slot.includes('Bar'))]),...historyKeys.map(key=>[`visual.history.${key}`,drawHistory(key,history,accent,now)])]);}
-module.exports={render,visualStates,groups,drawOverview,drawModule,drawHistory,slotId};
+function niceMaximum(value,minimum){
+ const current=Math.max(Number.isFinite(value)?value:0,minimum),magnitude=10**Math.floor(Math.log10(current)),step=current/magnitude;
+ return magnitude*(step<=1?1:step<=2?2:step<=5?5:10);
+}
+function gaugeMaximum(metric,value,values){
+ if(metric.key==='load')return 100;
+ if(metric.key==='temperature')return 120;
+ if(metric.key==='used'){
+  const total=Number(values[`${metric.group}.total`]);
+  return Number.isFinite(total)&&total>0?total:niceMaximum(value,16);
+ }
+ const minimum={MHz:1000,W:100,RPM:1000,GB:16,'MiB/s':10}[metric.unit]||1;
+ return niceMaximum(value,minimum);
+}
+function drawGauge(metric,values,accent='cyan'){
+ const colors=palette(accent),c=canvas(SIZE,SIZE,colors.bg),raw=Number(values[metric.id]),online=values.status==='ready',ready=online&&Number.isFinite(raw),maximum=gaugeMaximum(metric,ready?raw:NaN,values),ratio=ready?clampPct(raw/maximum*100):null;
+ const label=`${metric.group} ${metric.key}`.toUpperCase(),unit=metric.unit==='°C'?'C':metric.unit;
+ const number=ready?String(Math.round(raw*10)/10):'N/V',reading=ready?`${number} ${unit}`:'N/V',scale=`0-${Math.round(maximum*10)/10} ${unit}`;
+ const fit=(value,width,max=3)=>Math.max(1,Math.min(max,Math.floor(width/(6*String(value).length))));
+ frame(c,5,5,245,245,colors.inkSoft);frame(c,12,12,231,231,colors.lines);text(c,label,128,19,fit(label,220,2),colors.ink,true);
+ ring(c,128,128,91,97,colors.steel);ring(c,128,128,75,83,colors.dim,135,45);
+ if(ratio!==null&&ratio>0)ring(c,128,128,75,83,colors.ink,135,(135+ratio*2.7)%360);
+ text(c,reading,128,115,fit(reading,210,4),colors.white,true);text(c,scale,128,195,fit(scale,220,2),colors.dim,true);
+ text(c,online?'LIVE':'OFFLINE',128,225,2,online?colors.ink:colors.dim,true);
+ return makePng(c);
+}
+function visualStates(values,accent,slots,template,history=[],now=history.at(-1)?.time||0,layout,format=true,mode='mirror',dimensions,overviewPng,contentDimensions){return Object.fromEntries([...groups.map(g=>[`visual.${g}`,render(g,values,accent)]), ['visual.overview', overviewPng||drawOverview(values, accent, slots, template,format,layout,mode,dimensions,contentDimensions)],...Object.keys(defaults).map(slot=>[`visual.slot.${slotId(slot)}`,drawModule(resolve(values,slot,slots),accent,slot.includes('Bar'))]),...historyKeys.map(key=>[`visual.history.${key}`,drawHistory(key,history,accent,now)]),...gaugeMetrics.map(metric=>[`visual.gauge.${metric.id}`,drawGauge(metric,values,accent)])]);}
+module.exports={render,visualStates,groups,gaugeMetrics,drawGauge,drawOverview,drawModule,drawHistory,slotId};

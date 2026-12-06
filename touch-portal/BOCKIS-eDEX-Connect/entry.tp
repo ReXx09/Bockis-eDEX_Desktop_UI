@@ -1,6 +1,6 @@
 {
   "api": 10,
-  "version": 15,
+  "version": 16,
   "name": "BOCKIS eDEX Connect",
   "id": "com.bockis.edex.connect",
   "plugin_start_cmd_windows": "cmd.exe /d /c \"\"%TP_PLUGIN_FOLDER%BOCKIS-eDEX-Connect\\start.cmd\"\"",
@@ -411,6 +411,153 @@
           "desc": "network.upload 120s history (PNG)",
           "default": "",
           "parentGroup": "Live History"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.cpu.load",
+          "type": "text",
+          "desc": "CPU load gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.cpu.temperature",
+          "type": "text",
+          "desc": "CPU temperature gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.cpu.clock",
+          "type": "text",
+          "desc": "CPU clock gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.cpu.power",
+          "type": "text",
+          "desc": "CPU power gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.cpu.fan",
+          "type": "text",
+          "desc": "CPU fan gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.gpu.load",
+          "type": "text",
+          "desc": "GPU load gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.gpu.temperature",
+          "type": "text",
+          "desc": "GPU temperature gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.gpu.clock",
+          "type": "text",
+          "desc": "GPU clock gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.gpu.power",
+          "type": "text",
+          "desc": "GPU power gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.gpu.fan",
+          "type": "text",
+          "desc": "GPU fan gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.board.temperature",
+          "type": "text",
+          "desc": "Board temperature gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.ram.load",
+          "type": "text",
+          "desc": "RAM load gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.ram.clock",
+          "type": "text",
+          "desc": "RAM clock gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.ram.used",
+          "type": "text",
+          "desc": "RAM used gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.ram.total",
+          "type": "text",
+          "desc": "RAM total gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.vram.load",
+          "type": "text",
+          "desc": "VRAM load gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.vram.clock",
+          "type": "text",
+          "desc": "VRAM clock gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.vram.used",
+          "type": "text",
+          "desc": "VRAM used gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.vram.total",
+          "type": "text",
+          "desc": "VRAM total gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.network.upload",
+          "type": "text",
+          "desc": "Network upload gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
+        },
+        {
+          "id": "com.bockis.edex.connect.visual.gauge.network.download",
+          "type": "text",
+          "desc": "Network download gauge (PNG)",
+          "default": "",
+          "parentGroup": "Live Gauges"
         },
         {
           "id": "com.bockis.edex.connect.diagnostic",

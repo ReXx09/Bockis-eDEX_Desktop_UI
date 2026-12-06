@@ -6,7 +6,7 @@ Konsolidierter Stand: Connect-Verbindungsreparatur und Hardware Panel Designer 0
 
 1. BOCKIS und Touch Portal vollständig beenden. Das Repository und die Benutzereinstellungen sichern.
 2. Das vollständige Projekt-ZIP in einen neuen Ordner entpacken (dort liegen package.json und main.js). `npm test` ausführen und BOCKIS mit `npm start` starten. Für eine neue installierte EXE wie gewohnt `Build-BOCKIS.bat` verwenden.
-3. Die neue TPP-Datei in Touch Portal über Settings > Plug-ins > Import plug-in importieren, vollständig beenden und neu starten. Version 12 prüfen. Node.js 22+ muss verfügbar sein.
+3. Die mitgelieferte `BOCKIS-eDEX-Connect-Version16.tpp` in Touch Portal über Settings > Plug-ins > Import plug-in importieren, vollständig beenden und neu starten. Plugin-Version 16 prüfen. Node.js 22+ muss verfügbar sein.
 4. Im BOCKIS-Tray Touch Portal Connect aktivieren. Der aktivierte Zustand wird gespeichert; Deaktivieren schaltet auch den automatischen Start ab. Connect-Token kopieren und in die Plugin-Einstellungen einfügen. Beim erstmaligen Update ist ein neuer Token erforderlich, danach bleibt er über Neustarts erhalten. Token nicht veröffentlichen.
 5. Im BOCKIS-Tray Connect Manager / Status öffnen. Die Zahl erfolgreicher Hardwareabfragen sollte steigen. HTTP 401 bedeutet falscher Token; HTTP 503 bedeutet Fehler bei der Abfrage. Ein erfolgreicher HTTP-Aufruf bestätigt nicht, dass die Touch-Portal-App das Bild dargestellt hat.
 6. In Touch Portal unter BOCKIS Hardware > System den State Connect diagnostic prüfen: OK, TOKEN_MISSING, HTTP 401, ECONNREFUSED, REQUEST_FAILED oder SENSOR_... .

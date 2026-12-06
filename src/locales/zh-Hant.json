@@ -635,7 +635,7 @@
   "settings.connect.scope": "適用於所有顯示器。變更立即儲存，獨立於主題及預設。仍相容於外掛程式 14。",
   "settings.connect.security": "權杖與安全性",
   "settings.connect.sensorState": "感測器狀態",
-  "settings.connect.step1": "安裝 Touch Portal Desktop 和 Node.js 22+。匯入並啟用隨附的外掛程式 15。",
+  "settings.connect.step1": "安裝 Touch Portal Desktop 和 Node.js 22+。匯入並啟用隨附的外掛程式 16。",
   "settings.connect.step2": "啟用 Connect 並複製權杖。貼到 Touch Portal 的 BOCKIS eDEX Connect 權杖欄位並儲存。",
   "settings.connect.step3": "測試 API 連線。檢查外掛程式的 Connect diagnostic 狀態；OK 表示外掛程式請求成功。",
   "settings.connect.step4": "啟用 Save local preview 以儲存本機預覽圖。照常連接平板與 Touch Portal Desktop。",

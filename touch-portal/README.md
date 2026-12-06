@@ -1,11 +1,11 @@
 # BOCKIS eDEX Connect – Installation und Live-Anzeigen (Windows)
 
-> **Plugin-Version 15:** Die neue Auswahl aktiver BOCKIS-Panels ist in [TOUCH-PORTAL-PANELAUSWAHL.md](../docs/development-reports/hardware-and-connect/TOUCH-PORTAL-PANELAUSWAHL.md) beschrieben.
+> **Plugin-Version 16:** Die aktive Panel-Auswahl und die neuen Live-Gauges sind in den [Entwicklungsberichten](../docs/development-reports/README.md) dokumentiert.
 
 ## Voraussetzungen und Verbindung
 
 1. Touch Portal Desktop 4.3+ und Node.js 22+ auf demselben PC installieren. Node muss im PATH verfügbar sein (`node --version`). Grafische Plugin-Anzeigen benötigen das Pro Upgrade.
-2. Die mitgelieferte `BOCKIS-eDEX-Connect-Version15.tpp` über die Plugin-Importfunktion importieren. Plugin aktivieren und gegebenenfalls Touch Portal neu starten.
+2. Die mitgelieferte `BOCKIS-eDEX-Connect-Version16.tpp` über die Plugin-Importfunktion importieren. Plugin aktivieren und gegebenenfalls Touch Portal neu starten.
 3. BOCKIS starten, im Tray-Menü **Touch Portal Connect** aktivieren und **Connect-Token kopieren** wählen.
 4. In den Touch-Portal-Plugin-Einstellungen von BOCKIS eDEX Connect den Token einfügen und speichern. Der Token bleibt nach Neustart und erneuter Aktivierung erhalten. Token nicht weitergeben.
 5. Tablet wie gewohnt mit Touch Portal Desktop verbinden. Keine Ports freigeben.
@@ -28,18 +28,25 @@ Im BOCKIS-Tray Connect Manager / Status öffnen. Der State Connect diagnostic ze
 
 Für CPU, GPU, RAM, VRAM, NETWORK, Overview Modules und Live History jeweils einen Button mit dem passenden PNG-State einrichten. Immer denselben State im Ereignis und in der Aktion verwenden. Text-States wie CPU temperature (°C) sind keine Bilder. Visual accent und Overview template auf `auto` setzen, um der BOCKIS-Konfiguration zu folgen.
 
-## Aktive BOCKIS-Panels auswählen (Plugin-Version 15)
+## Aktive BOCKIS-Panels auswählen (seit Plugin-Version 15)
 
 - Unter **BOCKIS Hardware** die Aktion **Aktives BOCKIS-Panel auswählen** hinzufügen. Das Dropdown wird aus den gespeicherten Panel-Layouts aller Displays befüllt und bei der nächsten API-Abfrage aktualisiert.
 - Die States **Panel selected by a Touch Portal button**, **Selected BOCKIS panel ID** und **Panel selection status** zeigen die zuletzt gewählte Panel-Art an. **Active BOCKIS panels** und **Active BOCKIS panel count** zeigen die aktuell verfügbaren Panel-Arten.
 - Die Auswahl ist vorerst nur ein globaler Touch-Portal-Zustand. Sie erzeugt, verschiebt oder rendert keine einzelnen BOCKIS-Panels. Dieselbe Panel-Art kann auf mehreren Displays aktiviert sein; die Auswahl unterscheidet diese Instanzen noch nicht.
 - `INACTIVE` bedeutet, dass die Auswahl nicht in der aktuellen Panel-Liste enthalten ist; `NO_SELECTION` bedeutet, dass kein Dropdown-Wert übermittelt wurde.
 
+## Live-Gauges (Plugin-Version 16)
+
+- Die Gruppe **Live Gauges** enthält 21 zusätzliche PNG-States für numerische Messwerte. Die vorhandenen Text-States bleiben erhalten.
+- Grafiken gibt es für CPU und GPU (Last, Temperatur, Takt, Leistung, Lüfter), Board-Temperatur, RAM und VRAM (Last, Takt, genutzt, gesamt) sowie Netzwerk-Upload und -Download.
+- Jede Grafik ist ein eigenes 256 × 256-PNG und wird zusammen mit den übrigen Plugin-States aktualisiert. Fehlende Messwerte werden als `N/V` angezeigt.
+- Für einen Button unter **On Event** **When Plug-in State Changes** hinzufügen und den gewünschten **Live Gauges**-State wählen. Danach **Change Visuals By Plug-in State** > **Icon** > denselben State auswählen. Pro Button kann ein anderer Messwert angezeigt werden.
+
 ## Fehlerbehebung
 
 - AN EVENT IS REQUIRED: zuerst das Ereignis hinzufügen, dann die Aktion.
 - Keine Grafik: Icon statt Text Color wählen; Bildstate prüfen. On Pressed zum manuellen Test verwenden. Pro Upgrade und Plugin-Aktivierung prüfen.
-- BOCKIS-States fehlen: Plugin-Version 15 prüfen, Node im PATH prüfen, Touch Portal neu starten. 
+- BOCKIS-States fehlen: Plugin-Version 16 prüfen, Node im PATH prüfen, Touch Portal neu starten. 
 - offline: BOCKIS Connect aktivieren und aktuellen Token einfügen. N/V bedeutet kein verfügbarer Messwert; 0 kann ein echter Messwert sein.
 - Keine Aktualisierung: Ereignisbedingung und korrekte Trigger-/Bildstate-Auswahl kontrollieren. Einzelgrafiken können weiterhin auf Änderungen ihres eigenen Bildstates reagieren.
 
