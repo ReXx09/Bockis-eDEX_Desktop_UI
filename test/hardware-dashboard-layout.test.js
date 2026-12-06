@@ -61,7 +61,7 @@ function fakeRoot() {
 
 const sensor = (id, type, name, value) => ({ rootHardwareId: id, rootHardwareType: "Network", rootHardwareName: id, sensorType: type, sensorName: name, value });
 
-test("Rendering limits network to one adapter and respects visible/compact sections", () => {
+test("Rendering limits network to one adapter and respects visible/compact sections", (t) => {
   const sample = { state: "ready", sensors: [
     sensor("/nic/wifi", "Throughput", "Upload Speed", 2048),
     sensor("/nic/wifi", "Throughput", "Download Speed", 8192),
@@ -69,6 +69,8 @@ test("Rendering limits network to one adapter and respects visible/compact secti
     sensor("/nic/ethernet", "Throughput", "Download Speed", 65536)
   ] };
   const view = fakeRoot();
+  global.document = { querySelectorAll: () => view.root.isConnected ? [view.root] : [] };
+  t.after(() => delete global.document);
   dashboard.configure({ sections: { cpu: "hidden", gpu: "compact", ram: "hidden", storage: "hidden", vram: "hidden", fans: "hidden" }, networkAdapter: "auto" });
   dashboard.render(view.root, sample);
   assert.equal((view.html().match(/class="hardware-network-device"/g) || []).length, 1);
@@ -92,4 +94,66 @@ test("Responsive CSS uses the same theme palette as normal eDEX panels", () => {
   assert.match(css, /grid-auto-flow: row dense/);
   assert.match(css, /@container hardware-panel \(max-width: 42em\)/);
   assert.doesNotMatch(css, /grid-template-areas:/);
+});
+
+test("Sensor diagnostics expose unassigned sensors, zero and unavailable values as plain text", () => {
+  const view = fakeRoot();
+  const summary = {}, details = { open: true }, values = { closest: () => details };
+  const original = view.root.querySelector.bind(view.root);
+  view.root.querySelector = selector => selector === "[data-hardware-diagnostics-summary]" ? summary
+    : selector === "[data-hardware-diagnostics-values]" ? values : original(selector);
+  dashboard.render(view.root, {state: "ready", sensors: [
+    {name: "<Fan #1>", sensorType: "Fan", value: 0, unit: "RPM", id: "/fan/1"},
+    {name: "DIMM", sensorType: "Temperature", value: null, unit: "°C"}
+  ]});
+  assert.match(summary.textContent, /1\/2/);
+  assert.match(values.textContent, /<Fan #1>.*0 RPM/);
+  assert.match(values.textContent, /DIMM.*Nicht verfügbar/);
+  details.open = false;
+  dashboard.render(view.root, {state:"ready", sensors:[{value:0}]});
+  assert.equal(values.textContent, "");
+  assert.match(summary.textContent, /1\/1/);
+  assert.doesNotMatch(dashboard.markup(), /data-hardware-diagnostics/);
+  assert.match(dashboard.setupMarkup(), /data-hardware-diagnostics/);
+  view.root.isConnected = false;
+  dashboard.configure();
+});
+
+test("Manual sensor mappings override automatic readings, preserve zero and reject incompatible types", () => {
+  const reading = (id, type, name, value, device = "/cpu/0", kind = "Cpu") => ({ id, sensorType: type, sensorName: name, value, rootHardwareId: device, rootHardwareType: kind });
+  const snapshot = { state: "ready", sensors: [
+    reading("package", "Temperature", "CPU Package", 56), reading("core", "Temperature", "Core #1", 42),
+    reading("wrong", "Power", "CPU Power", 100), reading("fan", "Fan", "Fan #1", 0, "/board", "Motherboard"),
+    reading("gpu0", "Temperature", "GPU Core", 60, "/gpu/0", "GpuNvidia"),
+    reading("gpu1", "Temperature", "GPU Core", 80, "/gpu/1", "GpuNvidia"),
+    reading("vram", "SmallData", "GPU Memory Used", 2048, "/gpu/0", "GpuNvidia")
+  ] };
+  assert.equal(dashboard.buildModel(snapshot).cpu.temperature, 56);
+  const model = dashboard.buildModel(snapshot, "/gpu/0", { "cpu.temperature": "core", "cpu.fan": "fan", "gpu.temperature:/gpu/0": "gpu1", "vram.used:/gpu/0": "vram" });
+  assert.equal(model.cpu.temperature, 42);
+  assert.equal(model.cpu.fan, 0);
+  assert.equal(model.gpu.temperature, null);
+  assert.equal(model.vram.used, 2);
+  assert.equal(dashboard.buildModel(snapshot, undefined, { "cpu.temperature": "wrong" }).cpu.temperature, null);
+  assert.equal(dashboard.buildModel(snapshot, undefined, { "cpu.temperature": "missing" }).cpu.temperature, null);
+  assert.deepEqual(dashboard.candidatesFor(snapshot, "cpu", "temperature").map(s => s.id), ["package", "core"]);
+  assert.equal(dashboard.buildModel({ state: "ready", sensors: [reading("gpu0", "Temperature", "GPU Core", null, "/gpu/0", "GpuNvidia")] }).gpuId, "/gpu/0");
+});
+
+test("Manual sensor IDs survive settings round trip and unrelated settings changes", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-hw-mapping-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  saveSettings(dir, { hardwareDashboard: { sensorMappings: { "cpu.fan": "/board/fan/1", "gpu.temperature:/gpu/0": "/gpu/0/temp/1", "invalid.key": "bad", "ram.clock": 123 } } });
+  saveSettings(dir, { wallpaper: "grid" });
+  assert.deepEqual(loadSettings(dir).hardwareDashboard.sensorMappings, { "cpu.fan": "/board/fan/1", "gpu.temperature:/gpu/0": "/gpu/0/temp/1" });
+});
+
+test("Mapping patches retain other monitor choices and reject unsupported keys", () => {
+  const existing = { sections: { cpu: "compact" }, networkAdapter: "/nic/0", sensorMappings: { "cpu.fan": "old", "gpu.clock:/gpu/0": "clock" } };
+  const updated = options.patchMappings(existing, [["cpu.fan", ""], ["gpu.clock:/gpu/1", "other"]]);
+  assert.deepEqual(updated.sensorMappings, { "gpu.clock:/gpu/0": "clock", "gpu.clock:/gpu/1": "other" });
+  assert.equal(updated.sections.cpu, "compact");
+  assert.equal(updated.networkAdapter, "/nic/0");
+  assert.throws(() => options.patchMappings(existing, [["__proto__", "x"]]));
+  assert.throws(() => options.patchMappings(existing, [["gpu.clock", "x"]]));
 });

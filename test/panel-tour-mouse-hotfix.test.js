@@ -42,7 +42,7 @@ test("transparent desktop captures tour controls and releases capture after dism
   }, {filename:"panel-registry.js"});
   const registry = window.edexRendererPanels;
   assert.equal(registry.pointHitsHud(500,700),false);
-  registry.setupDesktopClickThrough();
+  registry.setupDesktopClickThrough("overlay");
   assert.equal(modes.at(-1),true,"desktop should start click-through");
   visible=true;
   assert.equal(registry.pointHitsHud(500,700),true,"panel tour must be a hit target");
@@ -79,7 +79,7 @@ test("resynchronizes native hit-testing when a file drag ends over an interactiv
   vm.runInNewContext(load("src/panels/panel-registry.js"), {
     window,document,clearInterval(){},setInterval(fn){poll=fn;return 1}
   });
-  window.edexRendererPanels.setupDesktopClickThrough();
+  window.edexRendererPanels.setupDesktopClickThrough("overlay");
   poll();
   assert.equal(modes.at(-1),false,"panel should capture input before dragging");
 
@@ -115,7 +115,7 @@ test("first-run and desktop-tour overlays keep mouse input if another hold is re
       window,document,clearInterval(){},setInterval(fn){poll=fn;return 1}
     });
     const registry = window.edexRendererPanels;
-    registry.setupDesktopClickThrough();
+    registry.setupDesktopClickThrough("overlay");
     visible = true;
     document.body.classList.add("is-ui-hold");
     poll();
@@ -158,7 +158,7 @@ test("a temporary desktop hold cannot release an active wizard's input hold", ()
   const end = renderer.indexOf("\nfunction activateDesktopItem(", start);
   assert.ok(start !== -1 && end > start);
   vm.runInNewContext(renderer.slice(start, end), context);
-  window.edexRendererPanels.setupDesktopClickThrough();
+  window.edexRendererPanels.setupDesktopClickThrough("overlay");
   context.holdOverlayHits(100);
   poll();
   assert.equal(modes.at(-1),false,"temporary hold must capture clicks");

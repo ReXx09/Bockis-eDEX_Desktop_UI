@@ -27,7 +27,7 @@ test("New frame styles are rendered in both real desktop and studio previews", (
     assert.ok(studio.includes(`value="${style}"`), `option ${style}`);
   }
   assert.match(studio,/data-id="design-sample"/);
-  assert.match(studio,/designSample\.dataset\.panelStyle/);
+  assert.match(studio,/applyPreviewTheme\(designSample, visualTheme\)/);
   assert.match(css,/pointer-events:none/);
 });
 

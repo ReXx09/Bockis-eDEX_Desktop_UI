@@ -50,7 +50,7 @@ div#mod_clock.mod_clock_twelve h1 span:last-child {
 }
 
 #mod_clock .analog-clock {
-    --clock-accent: rgb(var(--color_r), var(--color_g), var(--color_b));
+    --clock-accent: var(--clock-led, rgb(var(--color_r), var(--color_g), var(--color_b)));
     position: relative;
     width: min(24vh, 14vw, 13rem);
     min-width: 7rem;
@@ -130,7 +130,7 @@ div#mod_clock.mod_clock_twelve h1 span:last-child {
 
 #mod_clock .analog-clock-date {
     margin-top: 0.3rem;
-    color: var(--clock-accent);
+    color: var(--clock-led, #ffffff);
     font: 600 0.75rem/1 var(--font_mono);
     letter-spacing: 0.08em;
     text-align: center;

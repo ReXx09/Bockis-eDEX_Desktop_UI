@@ -15,15 +15,12 @@ function isFont(buffer) {
   return Buffer.isBuffer(buffer) && buffer.length > 3000 &&
     ["00010000", "4f54544f"].includes(buffer.subarray(0, 4).toString("hex"));
 }
-function isValidFile(filename) {
+function isValidFile(filename, expectedGitBlob) {
   try {
-    const fd = fs.openSync(filename, "r");
-    try {
-      if (fs.fstatSync(fd).size < 3001) return false;
-      const header = Buffer.alloc(4);
-      fs.readSync(fd, header, 0, 4, 0);
-      return ["00010000", "4f54544f"].includes(header.toString("hex"));
-    } finally { fs.closeSync(fd); }
+    const stat = fs.statSync(filename);
+    if (!stat.isFile() || stat.size > MAX_BYTES || stat.size < 3001) return false;
+    const bytes = fs.readFileSync(filename);
+    return isFont(bytes) && (!expectedGitBlob || gitBlobHash(bytes) === expectedGitBlob);
   } catch (_) { return false; }
 }
 function gitBlobHash(bytes) {
@@ -62,7 +59,15 @@ function download(url, redirects = 0) {
   });
 }
 function missingFonts(root = PROJECT_ROOT, fonts = CORE_FONTS) {
-  return fonts.filter(item => !isValidFile(path.join(root, "assets", "fonts", item.name)));
+  return fonts.filter(item => !isValidFile(path.join(root, "assets", "fonts", item.name), item.gitBlob));
+}
+function missingLicenses(root = PROJECT_ROOT, licenses = LICENSE_BLOBS) {
+  return Object.entries(licenses).filter(([family, hash]) => {
+    try {
+      const bytes = fs.readFileSync(path.join(root, "assets", "fonts", "licenses", `${family}-OFL.txt`));
+      return gitBlobHash(bytes) !== hash || !bytes.toString("utf8").includes("SIL OPEN FONT LICENSE");
+    } catch (_) { return true; }
+  }).map(([family]) => family);
 }
 function atomicWrite(destination, bytes) {
   const temp = `${destination}.download-${process.pid}`;
@@ -91,8 +96,8 @@ async function installCoreFonts(root = PROJECT_ROOT, fetchFile = download, manif
 }) {
   const directory = path.join(root, "assets", "fonts");
   const missing = missingFonts(root, manifest.fonts);
-  const families = [...new Set(missing.map(item => item.family))];
-  if (!missing.length) {
+  const families = missingLicenses(root, manifest.licenses);
+  if (!missing.length && !families.length) {
     console.log("[fonts] All required BOCKIS fonts are already present.");
     return { installed: 0, required: manifest.fonts.length };
   }
@@ -126,15 +131,17 @@ async function installCoreFonts(root = PROJECT_ROOT, fetchFile = download, manif
     installed++;
     console.log(`[fonts] ${item.name}: verified and installed`);
   }
-  if (missingFonts(root, manifest.fonts).length) throw new Error("Fonts are still missing after download");
+  if (missingFonts(root, manifest.fonts).length || missingLicenses(root, manifest.licenses).length) throw new Error("Fonts or licenses are still missing after download");
   return { installed, required: manifest.fonts.length };
 }
 async function main(command = "check") {
   if (command === "check") {
     const missing = missingFonts();
-    if (missing.length) {
+    const licenses = missingLicenses();
+    if (missing.length || licenses.length) {
       console.error(`[fonts] ${missing.length} required font(s) missing or invalid:`);
       missing.forEach(x => console.error(`  - assets/fonts/${x.name}`));
+      licenses.forEach(family => console.error(`  - assets/fonts/licenses/${family}-OFL.txt`));
       console.error("[fonts] Use Build-BOCKIS.bat, or run: npm run fonts:core");
       process.exitCode = 1;
     } else console.log("[fonts] Five required fonts present.");
@@ -148,4 +155,4 @@ if (require.main === module) main(process.argv[2] || "check").catch(error => {
   console.error(`[fonts] ${error.message}`);
   process.exitCode = 1;
 });
-module.exports = { isFont, isValidFile, gitBlobHash, missingFonts, installCoreFonts, download };
+module.exports = { isFont, isValidFile, gitBlobHash, missingFonts, missingLicenses, installCoreFonts, download };

@@ -28,23 +28,6 @@ const DESK_FILTERS = [
 
 const REMOVED_PANELS = new Set(["sysinfo", "hw", "netstat", "shortcuts"]);
 
-const DEFAULT_WIDGETS_PRIMARY = {
-  clock: { x: 1.2, y: 2, w: 16, h: 8 },
-  cpu: { x: 1.2, y: 13, w: 16, h: 20 },
-  ram: { x: 1.2, y: 34, w: 16, h: 16 },
-  toplist: { x: 1.2, y: 51, w: 16, h: 18 },
-  globe: { x: 82, y: 2, w: 16.5, h: 48 },
-  conninfo: { x: 82, y: 52, w: 16.5, h: 23 },
-  calendar: { x: 66, y: 2, w: 15, h: 38 },
-  drives: { x: 66, y: 42, w: 15, h: 38 },
-  filesearch: { x: 18, y: 82, w: 47, h: 16 },
-  dock: { x: 25, y: 94, w: 50, h: 6, locked: true },
-  taskdock: { x: 25, y: 86, w: 50, h: 7, zone: "edge" }
-};
-
-// Plugins only default on primary — secondary starts empty.
-const DEFAULT_WIDGETS_SECONDARY = {};
-
 const DEFAULT_DESKTOP_PRIMARY = { x: 18, y: 2, w: 47, h: 78 };
 const DEFAULT_DESKTOP_SECONDARY = { x: 8, y: 8, w: 84, h: 84 };
 
@@ -113,6 +96,7 @@ let taskbarDockItems = [];
 let taskbarWindowItems = [];
 const taskbarWindowIconCache = new Map();
 let taskbarWindowTimer = null;
+let taskbarWindowRefreshBusy = false;
 let taskbarDockLoaded = false;
 let taskbarDockLoadPromise = null;
 let taskbarDockRetryTimer = null;
@@ -163,7 +147,7 @@ const state = {
   pathCards: [],
   activePathId: null,
   fileClipboard: { paths: [], cut: false },
-  layout: { ...DEFAULT_WIDGETS_PRIMARY },
+  layout: {},
   desktopStage: { ...DEFAULT_DESKTOP_PRIMARY },
   desktopEnabled: true,
   desktopLocked: false,
@@ -202,10 +186,6 @@ window.edexDesktopCustomizations.onChange = () => {
     arrangeDesktop();
   }
 };
-
-function defaultWidgets() {
-  return JSON.parse(JSON.stringify(state.primary ? DEFAULT_WIDGETS_PRIMARY : DEFAULT_WIDGETS_SECONDARY));
-}
 
 function defaultDesktop() {
   return { ...(state.primary ? DEFAULT_DESKTOP_PRIMARY : DEFAULT_DESKTOP_SECONDARY) };
@@ -254,7 +234,7 @@ function bindDesktopIconClicks() {
     runActivate(icon, ctrl);
   }, true);
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || document.querySelector(".live-grid-overlay")) return;
     const selected = document.querySelector(
       "#desktop-stage .desk-icon.selected[data-path], .path-stage .desk-icon.selected[data-path]"
     );
@@ -507,11 +487,20 @@ const snapAllLayoutToGrid = (...args) => window.edexDesktopLayout.snapAllLayoutT
 function occupiedLayoutRects(exclude = {}) {
   const rects = [];
   Object.keys(state.layout).forEach((id) => {
-    if (id === "status" || !state.layout[id]) return;
+    if (id === "status" || !Object.hasOwn(PANEL_META,id) || !state.layout[id]) return;
     if (exclude.unplaced?.has(`panel:${id}`)) return;
     if (state.layout[id].minimized) return;
     if (exclude.panelId === id) return;
-    rects.push(pxFromBox(state.layout[id]));
+    if (id === "dock") {
+      const el = document.getElementById("card_dock");
+      if (el) { const r = el.getBoundingClientRect(); rects.push({x:r.left,y:r.top,w:r.width,h:r.height}); }
+      else {
+        const ws = workspaceRect();
+        const w = Math.min(ws.width * .98, state.displayDockSettings?.width || 720);
+        const h = Math.min(ws.height, state.displayDockSettings?.height || 72);
+        rects.push({x:(ws.width-w)/2,y:state.displayDockSettings?.position === "top" ? 0 : ws.height-h,w,h});
+      }
+    } else rects.push(pxFromBox(state.layout[id]));
   });
   if (
     state.desktopEnabled !== false
@@ -574,7 +563,7 @@ function normalizeSavedLayout() {
     targets.push({ key: "desktop", box: state.desktopStage, exclude: { desktop: true } });
   }
   Object.keys(state.layout).forEach((id) => {
-    if (id !== "status" && state.layout[id]) {
+    if (id !== "status" && id !== "dock" && state.layout[id]) {
       targets.push({ key: `panel:${id}`, box: state.layout[id], exclude: { panelId: id } });
     }
   });
@@ -620,7 +609,7 @@ const panelZoneMode = (...args) => window.edexDesktopLayout.panelZoneMode(...arg
 const centralZoneRect = (...args) => window.edexDesktopLayout.centralZoneRect(...args);
 const panelZoneRect = (...args) => window.edexDesktopLayout.panelZoneRect(...args);
 // Snap-Grid is a scaling-zone feature. Edge panels use temporary focus instead.
-const isEdgeZonePanel = (id) => state.settings?.edgeZoneEnabled !== false
+const isEdgeZonePanel = (id) => state.settings?.windowZoneEnabled !== false && state.settings?.edgeZoneEnabled !== false
   && window.edexEdgePanelFocus.isEdge(state.layout, id);
 let edgeFocusSession = null;
 function updateEdgeSnapButton(el, focused = false) {
@@ -815,6 +804,7 @@ function applyUiMetrics() {
   document.documentElement.style.setProperty("--disp-h", `${design.h}px`);
   document.documentElement.style.setProperty("--disp-w", `${design.w}px`);
   document.documentElement.style.setProperty("--grid-size", `${gridSize()}px`);
+  document.body?.classList?.toggle("native-grid-background", state.settings.desktopMouseMode !== "overlay" && document.body.classList.contains("wp-grid"));
   document.documentElement.style.setProperty("--snap-gap", `${gridSize()}px`);
   document.documentElement.style.setProperty("--search-font", `${searchFontSize()}px`);
   const controlUnit = (design.h / 100) * user * fit;
@@ -930,6 +920,8 @@ function alignClockToWallpaperGrid() {
     return;
   }
   const g = wallpaperGridCell();
+  // Smaller LED pixels are fitted to their panel, not aligned to the wallpaper.
+  if (Number.parseFloat(host.style.getPropertyValue("--led-cell")) !== g) { host.style.left = "0px"; host.style.top = "0px"; return; }
   const scale = Number(state.scaleFactor) || 1;
   const originX = (Number(state.bounds?.x) || 0) * scale;
   const originY = (Number(state.bounds?.y) || 0) * scale;
@@ -991,7 +983,10 @@ function renderClock() {
   const cols = matrix[0]?.length || 0;
   if (!cols) return;
 
-  const cell = Math.max(2, Math.round(wallpaperGridCell() * clockScale()));
+  const body = host.closest(".card-body");
+  const preferred = Math.max(2, Math.round(wallpaperGridCell() * clockScale()));
+  const cell = body?.clientWidth > 0 && body?.clientHeight > 0
+    ? window.edexAdaptiveStart.clockCell(preferred, cols, rows, body.clientWidth, body.clientHeight) : preferred;
   const led = clockLedColor();
   host.style.setProperty("--led-cell", `${cell}px`);
   host.style.setProperty("--clock-led", led);
@@ -1252,6 +1247,7 @@ function isCardLocked(el) {
 function makeInteractive(el, opts) {
   const handle = el.classList.contains("clock-bare") ? el : (el.querySelector(".card-title") || el);
   const resize = el.querySelector(".resize-handle");
+  if(opts.widgetType==="panel"&&!handle.title)handle.title=state.settings.liveGridOnDrag===true?liveGridText("normalDragHint","Ziehen: Live Grid · Alt + Ziehen: Monitortransfer"):liveGridText("dragHint","Umschalt + Ziehen: Live Grid über alle Zonen");
 
   handle.addEventListener("pointerdown", (event) => {
     if (event.target.closest(
@@ -1261,6 +1257,13 @@ function makeInteractive(el, opts) {
       "#mod_cassette, .cass-btn, .cass-reel"
     )) return;
     if (isCardLocked(el) || el.classList.contains("edge-panel-focused")) return;
+    if (event.button !== 0) return;
+    // Explicit zonal drag preserves the established ordinary multi-monitor drag path.
+    if (opts.widgetType === "panel" && !event.altKey && (event.shiftKey || state.settings.liveGridOnDrag === true)) {
+      event.preventDefault();
+      openLiveGrid(el, event);
+      return;
+    }
     event.preventDefault();
     el.classList.add("dragging");
     showPanelZone(el);
@@ -1856,13 +1859,171 @@ const BOOT_ASCII_LOGO = [
 
 let shutdownInProgress = false;
 
+function showThemedConfirmDialog({
+  title = "BOCKIS",
+  message = "",
+  confirmLabel = "OK",
+  cancelLabel = window.edexI18n?.t?.("powerMenu.cancel") || "Abbrechen",
+  variant = "warning"
+} = {}) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = `edex-themed-dialog edex-confirm-dialog variant-${escapeHtml(variant)}`;
+    dialog.setAttribute("aria-label", title);
+    dialog.innerHTML = `
+      <form method="dialog" class="edex-dialog-frame">
+        <header class="edex-dialog-header">
+          <div>
+            <div class="edex-dialog-kicker">BOCKIS // CONFIRM</div>
+            <h2>${escapeHtml(title)}</h2>
+          </div>
+          <span class="edex-dialog-badge">${escapeHtml(String(variant).toUpperCase())}</span>
+        </header>
+        <div class="edex-dialog-body">
+          <p class="edex-dialog-message">${escapeHtml(message)}</p>
+        </div>
+        <footer class="edex-dialog-actions">
+          <button value="cancel" type="submit" autofocus class="edex-dialog-secondary">${escapeHtml(cancelLabel)}</button>
+          <button value="confirm" type="submit" class="edex-dialog-primary">${escapeHtml(confirmLabel)}</button>
+        </footer>
+      </form>`;
+    dialog.addEventListener("close", () => {
+      const accepted = dialog.returnValue === "confirm";
+      dialog.remove();
+      document.dispatchEvent(new Event("edex:dialog-change"));
+      resolve(accepted);
+    }, { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    document.dispatchEvent(new Event("edex:dialog-change"));
+  });
+}
+
+// The power menu never implicitly modifies a preset. Save failures keep it open.
+function openPowerMenu() {
+  if (shutdownInProgress || document.getElementById("power-menu")) return;
+  const tr = (key, values = {}) => window.edexI18n?.t?.(`powerMenu.${key}`, values) || "";
+  const menu = document.createElement("dialog");
+  menu.id = "power-menu";
+  menu.className = "edex-themed-dialog power-menu-dialog";
+  menu.setAttribute("aria-label", tr("title"));
+  menu.innerHTML = `
+    <div class="edex-dialog-frame power-menu-frame">
+      <header class="edex-dialog-header power-menu-header">
+        <div>
+          <div class="edex-dialog-kicker">BOCKIS // POWER</div>
+          <h2>${escapeHtml(tr('title'))}</h2>
+          <p class="edex-dialog-message">${escapeHtml(tr('hint'))}</p>
+        </div>
+        <span class="edex-dialog-badge">PRESET</span>
+      </header>
+      <div class="edex-dialog-body power-menu-body">
+        <section class="power-menu-section">
+          <div class="power-menu-section-title">${escapeHtml(tr('preset'))}</div>
+          <label class="power-menu-field">
+            <span>${escapeHtml(tr('preset'))}</span>
+            <select data-power-preset><option value="">${escapeHtml(tr('select'))}</option></select>
+          </label>
+          <button type="button" class="edex-dialog-primary power-menu-action" data-power-action="update">${escapeHtml(tr('update'))}</button>
+        </section>
+        <section class="power-menu-section">
+          <div class="power-menu-section-title">${escapeHtml(tr('newName'))}</div>
+          <label class="power-menu-field">
+            <span>${escapeHtml(tr('newName'))}</span>
+            <input data-power-name maxlength="80" placeholder="${escapeHtml(tr('placeholder'))}">
+          </label>
+          <button type="button" class="edex-dialog-primary power-menu-action" data-power-action="create">${escapeHtml(tr('create'))}</button>
+        </section>
+        <section class="power-menu-section power-menu-exit">
+          <button type="button" class="edex-dialog-secondary power-menu-action" data-power-action="quit">${escapeHtml(tr('quit'))}</button>
+          <button type="button" class="edex-dialog-secondary power-menu-action" data-power-action="cancel" autofocus>${escapeHtml(tr('cancel'))}</button>
+        </section>
+        <p role="status" class="edex-dialog-status" data-power-status></p>
+      </div>
+    </div>`;
+  const select = menu.querySelector('[data-power-preset]');
+  const nameInput = menu.querySelector('[data-power-name]');
+  const status = menu.querySelector('[data-power-status]');
+  for (const preset of state.settings.presets || []) select.appendChild(new Option(preset.name, preset.name));
+  select.value = state.settings.activePresetName || '';
+  const buttons = [...menu.querySelectorAll('button')];
+  const update = menu.querySelector('[data-power-action="update"]');
+  const create = menu.querySelector('[data-power-action="create"]');
+  let busy = false;
+  const sync = () => {
+    for (const button of buttons) button.disabled = busy;
+    select.disabled = nameInput.disabled = busy;
+    update.disabled = busy || !select.value;
+    create.disabled = busy || !nameInput.value.trim();
+    menu.setAttribute("aria-busy", String(busy));
+  };
+  select.onchange = () => { status.textContent = ""; sync(); };
+  nameInput.addEventListener("input", () => { status.textContent = ""; sync(); });
+  nameInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !create.disabled) {
+      event.preventDefault();
+      create.click();
+    }
+  });
+  sync();
+  menu.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+  menu.addEventListener('close', () => {
+    menu.remove();
+    document.dispatchEvent(new Event("edex:dialog-change"));
+  }, {once:true});
+  menu.addEventListener('click', async event => {
+    const type = event.target.closest('[data-power-action]')?.dataset.powerAction;
+    if (!type || busy) return;
+    if (type === 'cancel') { menu.close(); return; }
+    const name = type === 'create' ? nameInput.value.trim() : select.value;
+    if (type !== 'quit' && !name) { status.textContent = tr('missing'); sync(); return; }
+    busy = true;
+    sync();
+    let saved = false;
+    try {
+      if (type === 'update' && !await showThemedConfirmDialog({
+        title: tr('title'), message: tr('confirm', { name }),
+        confirmLabel: tr('update'), cancelLabel: tr('cancel'), variant: 'warning'
+      })) return;
+      status.textContent = tr('saving');
+      if (type === 'quit') {
+        if (await persistLayout() !== true) throw new Error(tr('saveFailed'));
+      } else {
+        const result = await window.edex.saveSettings({presetAction:{type,name,layout:currentDisplayLayout()}});
+        if (!result?.settings) throw new Error(tr('saveFailed'));
+        if (type === 'create' && ![...select.options].some(option => option.value === name)) {
+          select.appendChild(new Option(name, name));
+        }
+        select.value = name;
+        nameInput.value = '';
+      }
+      saved = true;
+      status.textContent = tr('closing');
+      logUiAction('power.shutdown.request', 'Shutdown requested', {type});
+      await shutdown();
+      menu.close();
+    } catch (error) {
+      console.error('[power-menu]', error);
+      status.textContent = `${tr(saved ? 'quitFailed' : 'saveFailed')} ${error.message || String(error)}`;
+    } finally {
+      busy = false;
+      sync();
+    }
+  });
+  document.body.appendChild(menu);
+  menu.showModal();
+  document.dispatchEvent(new Event("edex:dialog-change"));
+}
+
 async function shutdown() {
   if (shutdownInProgress) return;
   shutdownInProgress = true;
-  document.getElementById("boot_screen")?.remove();
   document.getElementById("shutdown_screen")?.remove();
+  let shutdownScreen;
+  let audioTimer;
+  try {
 
-  const shutdownScreen = document.createElement("section");
+  shutdownScreen = document.createElement("section");
   shutdownScreen.id = "shutdown_screen";
   shutdownScreen.innerHTML = `
     <div class="shutdown-shell">
@@ -1902,17 +2063,14 @@ async function shutdown() {
 
   document.body.classList.add("is-shutting-down");
   await step("STOP", "User interface input locked");
-  try { window.edexEffects?.stop?.(); } catch { /* ignore visual cleanup errors */ }
-  await step("EFFECTS", "HUD effects stopped");
-  try { window.dockPanel?.unbind?.(state); } catch { /* ignore visual cleanup errors */ }
-  await step("DOCK", "Task dock detached");
-  try { await closeTaskDockApp(); } catch { /* ignore stale embedded windows */ }
-  await step("EMBED", "Embedded windows released");
-  await step("PANELS", "Workspace panels released");
+  // Native cleanup belongs to before-quit in the main process. Do not stop
+  // renderer services or release embeds before the quit IPC has succeeded.
+  await step("LAYOUT", "Workspace saved");
+  await step("CLEANUP", "Desktop recovery delegated to main process", "WAIT");
   await step("IPC", "Electron shutdown request queued", "WAIT");
   await delay(180);
   shutdownScreen.classList.add("is-crt-off");
-  window.setTimeout(() => {
+  audioTimer = window.setTimeout(() => {
     try {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (!AudioContext) return;
@@ -1931,7 +2089,15 @@ async function shutdown() {
     } catch { /* audio is optional */ }
   }, 2720);
   await delay(3300);
-  window.edex.quitApp();
+  if (await window.edex.quitApp() !== true) throw new Error("Shutdown request rejected");
+  } catch (error) {
+    clearTimeout(audioTimer);
+    shutdownScreen?.remove();
+    document.body.classList.remove("is-shutting-down");
+    shutdownInProgress = false;
+    document.dispatchEvent(new Event("edex:dialog-change"));
+    throw error;
+  }
 }
 
 function styleFromBox(box) {
@@ -1948,7 +2114,7 @@ function panelHtml(id) {
   const forceLocked = locked || id === "dock";
   const layout = extra.includes("bare") ? "standard" : (window.edexFrameLayouts?.resolve?.(window.__edexTheme || state.theme, id) || "standard");
   return `
-    <section data-frame-layout="${layout}" class="hud-card${extra}${forceLocked ? " locked" : ""}" id="card_${id}" data-panel-id="${id}" style="${styleFromBox(state.layout[id])}">
+    <section data-frame-layout="${layout}" class="hud-card${extra}${forceLocked ? " locked" : ""}" id="card_${id}" data-panel-id="${id}" ${id === "globe" ? `data-globe-options="${escapeHtml(JSON.stringify(window.edexGlobeOptions.normalize(state.layout[id].globeOptions)))}"` : ""} style="${styleFromBox(state.layout[id])}">
       <h3 class="card-title">
         <span class="card-title-text">${escapeHtml(panelDisplayTitle(id))}</span>
         ${cardToolsHtml({ allowMinimize: id !== "dock" })}
@@ -2056,9 +2222,9 @@ function renderDockItems() {
 function applyTaskDockSizing(host) {
   const card = host.closest("#card_taskdock");
   const savedBox = state.layout.taskdock;
-  if (!card || !savedBox) return;
+  if (!card || !savedBox || card.hasAttribute("data-settings-live-panel")) return; // Do not measure temporary visual transforms.
 
-  const autoGrow = state.settings?.taskDockAutoGrow !== false;
+  const autoGrow = !state.presetTaskDockFixed && state.settings?.taskDockAutoGrow !== false;
   const tileSize = ["compact", "standard", "large"].includes(state.settings?.taskDockTileSize)
     ? state.settings.taskDockTileSize
     : "standard";
@@ -2354,31 +2520,45 @@ function startTaskbarWindowSync() {
     const path = String(item.processPath || "").trim();
     if (!path || !window.edex?.getPathIcon) return "";
     const key = path.toLowerCase();
-    if (!taskbarWindowIconCache.has(key)) {
-      taskbarWindowIconCache.set(
-        key,
-        window.edex.getPathIcon(path)
-          .then((result) => result?.dataUrl || "")
-          .catch((error) => {
-            logUiAction("taskbar.icon_failed", "Fenster-Icon konnte nicht geladen werden", {
-              process: item.process || "",
-              message: error?.message || String(error)
-            });
-            return "";
-          })
-      );
+    const cached = taskbarWindowIconCache.get(key);
+    if (cached && cached.expires > Date.now()) {
+      taskbarWindowIconCache.delete(key);
+      taskbarWindowIconCache.set(key, cached);
+      return cached.promise;
     }
-    return taskbarWindowIconCache.get(key);
+    taskbarWindowIconCache.delete(key);
+    const entry = { expires: Date.now() + 10 * 60 * 1000 };
+    entry.promise = window.edex.getPathIcon(path)
+      .then(result => result?.dataUrl || "")
+      .catch(error => {
+        logUiAction("taskbar.icon_failed", "Fenster-Icon konnte nicht geladen werden", {
+          process: item.process || "", message: error?.message || String(error)
+        });
+        return "";
+      }).then(value => {
+        if (!value) entry.expires = Date.now() + 30 * 1000;
+        // Large individual icons should not be retained indefinitely.
+        if (value.length > 65536 && taskbarWindowIconCache.get(key) === entry) taskbarWindowIconCache.delete(key);
+        return value;
+      });
+    taskbarWindowIconCache.set(key, entry);
+    while (taskbarWindowIconCache.size > 128) taskbarWindowIconCache.delete(taskbarWindowIconCache.keys().next().value);
+    return entry.promise;
   };
   const refresh = async () => {
+    if (taskbarWindowRefreshBusy || !taskbarWindowTimer) return;
+    const owner = taskbarWindowTimer;
+    taskbarWindowRefreshBusy = true;
     try {
       const result = await window.edex.listTaskbarWindows();
+      if (owner !== taskbarWindowTimer) return;
       const foreground = String(result?.foreground || "");
       const next = await Promise.all((Array.isArray(result?.items) ? result.items : []).map(async (item) => ({
         ...item,
         active: String(item.hwnd) === foreground,
         iconDataUrl: await loadWindowIcon(item)
       })));
+      if (owner !== taskbarWindowTimer) return;
       const changed = JSON.stringify(next) !== JSON.stringify(taskbarWindowItems);
       taskbarWindowItems = next;
       if (changed) renderTaskDockItems();
@@ -2386,10 +2566,10 @@ function startTaskbarWindowSync() {
       logUiAction("taskbar.windows_failed", "Windows-Taskbar konnte nicht synchronisiert werden", {
         message: error?.message || String(error)
       });
-    }
+    } finally { taskbarWindowRefreshBusy = false; }
   };
-  refresh();
   taskbarWindowTimer = setInterval(refresh, 1200);
+  refresh();
 }
 
 function setCardLocked(el, locked) {
@@ -2558,6 +2738,237 @@ function occupiedSnapLayouts(ctx, items) {
   });
 }
 
+const liveGridText = (key, fallback) => window.edexI18n?.t?.(`liveGrid.${key}`) || fallback;
+let liveGridSession = null;
+let liveGridSaving = false;
+const liveGridUndo = new Map();
+const liveGridUndoKey = id => JSON.stringify([state.displayId,id]);
+const liveGridGeometry = box => {const {x,y,w,h}=pxFromBox(box);return JSON.stringify([box?.zone||"workspace",x,y,w,h]);};
+function liveGridOccupied(id,workspace) {
+  const bounds=workspace.getBoundingClientRect(), ws=workspaceRect();
+  if(!bounds.width||!bounds.height)return [];
+  return [...workspace.querySelectorAll(".hud-card[data-panel-id], .desktop-card, .path-card, .program-card")]
+    .filter(node=>node.dataset.panelId!==id && !node.classList.contains("minimized") && !node.hidden)
+    .map(node=>{
+      const style=getComputedStyle(node), rect=node.getBoundingClientRect();
+      const visible=node.getClientRects().length>0 && style.visibility==="visible" && style.display!=="none" && Number(style.opacity)>0 && (typeof node.checkVisibility!=="function"||node.checkVisibility({opacityProperty:true,visibilityProperty:true}));
+      return {visible,x:(rect.left-bounds.left)*ws.width/bounds.width,y:(rect.top-bounds.top)*ws.height/bounds.height,w:rect.width*ws.width/bounds.width,h:rect.height*ws.height/bounds.height,label:node.dataset.panelId?panelDisplayTitle(node.dataset.panelId):node.querySelector(".card-title-text")?.textContent?.trim()||node.id||"Window"};
+    }).filter(a=>a.visible&&a.w>0&&a.h>0).map(({visible,...a})=>a);
+}
+function liveGridMin(id,g) {
+  return id === "clock" && clockDisplayMode() === "analog" ? {w:analogClockMinimum().px,h:analogClockMinimum().px} : {w:2*g,h:2*g};
+}
+async function undoLiveGrid(el) {
+  const id=el?.dataset?.panelId, key=liveGridUndoKey(id), record=liveGridUndo.get(key), current=state.layout[id];
+  if(liveGridSaving||liveGridSession||!record||!current||isCardLocked(el))return;
+  if(liveGridGeometry(current)!==record.after){toast(liveGridText("undoStale","Position wurde inzwischen verändert"));return;}
+  const g=gridSize(), ws=workspaceRect(), areas=window.edexLiveGrid.regions(ws,centralZoneRect(),g,window.edexMonitorLayout.edgeAvailable(state.settings),state.settings.windowZoneEnabled!==false);
+  const rect=pxFromBox(record.before), workspace=document.getElementById("workspace");
+  if(!workspace||!window.edexLiveGrid.canPlace(rect,record.before.zone||"workspace",areas,liveGridOccupied(id,workspace),liveGridMin(id,g))){toast(liveGridText("unavailable","Ziel nicht mehr verfügbar"));return;}
+  const next={...current,zone:record.before.zone||"workspace"};
+  for(const name of ["liveGridSizes","liveGridSide","previousEdgePosition"]) {
+    if(record.before[name]===undefined)delete next[name];else next[name]=record.before[name];
+  }
+  applyBoxPx(next,rect.x,rect.y,rect.w,rect.h);
+  liveGridSaving=true;state.layout[id]=next;
+  try {if(await persistLayout()!==true)throw new Error("save failed");}
+  catch(error){if(state.layout[id]===next)state.layout[id]=current;toast(liveGridText("saveError","Grid konnte nicht gespeichert werden"));return;}
+  finally{liveGridSaving=false;}
+  liveGridUndo.delete(key);rebuildWorkspace();
+}
+function closeLiveGrid() {
+  if (!liveGridSession) return;
+  const session = liveGridSession;
+  liveGridSession = null;
+  session.root.remove();
+  window.removeEventListener("resize", session.cancel);
+  document.removeEventListener("keydown", session.key, true);
+  clearInterval(session.timer);
+  session.cleanupDrag?.();
+  session.workspace.inert = session.wasInert;
+  if (!session.wasHeld) document.body.classList.remove("is-ui-hold");
+}
+
+function openLiveGrid(el, dragEvent = null) {
+  if(liveGridSaving)return;
+  const id = el?.dataset?.panelId;
+  if (!id || !state.layout[id] || isCardLocked(el)) { toast("Bitte zuerst entsperren"); return; }
+  closeLiveGrid();
+  closeCardMenus();
+  exitEdgePanelFocus();
+  const workspace = document.getElementById("workspace");
+  if (!workspace) return;
+  const root = document.createElement("div");
+  root.className = "live-grid-overlay";
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
+  root.setAttribute("aria-label", "Live Grid");
+  const t = (key, fallback) => escapeHtml(liveGridText(key, fallback));
+  root.innerHTML = `<canvas class="live-grid-canvas"></canvas><div class="live-grid-toolbar">
+    <strong>LIVE GRID · ${escapeHtml(panelDisplayTitle(id))}</strong>
+    <span data-live-status aria-live="polite"></span>
+    <small class="live-grid-legend">${t("legend", "Fläche: frei · Punkt: Start · Grau: belegt · Blau: Ursprung")}</small>
+    <label><input type="checkbox" data-live-fit> ${t("fit", "Automatisch einpassen")}</label>
+    <label><input type="checkbox" data-live-compact> ${t("compact", "Kleinere Freiflächen nutzen")}</label>
+    <label><input type="checkbox" data-live-points> ${t("points", "Startpunkte")}</label>
+    <label>${t("size", "Panelgröße")} <input type="number" data-live-width min="2" step="1" aria-label="${t("width", "Breite in Grid-Zellen")}"> × <input type="number" data-live-height min="2" step="1" aria-label="${t("height", "Höhe in Grid-Zellen")}"> ${t("cells", "Zellen")}</label>
+    <label><input type="checkbox" data-live-remember checked> ${t("remember", "Letzte Zonengröße")}</label>
+    <select data-live-side aria-label="${t("zone", "Zone")}"><option value="">${t("all", "Alle Zonen")}</option><option value="workspace">${t("workspace", "Skalierzone")}</option><option value="left">${t("left", "Rand links")}</option><option value="right">${t("right", "Rand rechts")}</option><option value="top">${t("top", "Rand oben")}</option><option value="bottom">${t("bottom", "Rand unten")}</option></select>
+    <label>${t("opacity", "Deckkraft")} <input type="range" data-live-opacity min="15" max="80" value="${Math.max(15,Math.min(80,Number(state.settings.liveGridOpacity)||35))}" aria-label="${t("opacity", "Deckkraft")}"></label>
+    <button type="button" data-live-toolbar-position>${t("toolbarPosition", "Leiste oben/unten")}</button>
+    <button type="button" data-live-apply disabled>${t("apply", "Übernehmen")}</button><button type="button" data-live-cancel>${t("cancel", "Abbrechen (Esc)")}</button>
+    </div>`;
+  const canvas = root.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) { toast(liveGridText("noCanvas", "Live Grid nicht verfügbar")); return; }
+  const fit = root.querySelector("[data-live-fit]");
+  const side = root.querySelector("[data-live-side]");
+  const remember = root.querySelector("[data-live-remember]");
+  const compact = root.querySelector("[data-live-compact]");
+  const opacity = root.querySelector("[data-live-opacity]");
+  const points = root.querySelector("[data-live-points]");
+  const widthInput = root.querySelector("[data-live-width]"), heightInput = root.querySelector("[data-live-height]");
+  const apply = root.querySelector("[data-live-apply]");
+  const status = root.querySelector("[data-live-status]");
+  const original = state.layout[id];
+  const g = gridSize();
+  const ws = workspaceRect();
+  const central = centralZoneRect();
+  const edge = window.edexMonitorLayout.edgeAvailable(state.settings);
+  const size = pxFromBox(original);
+  const min = liveGridMin(id,g);
+  for(const [input,axis,extent] of [[widthInput,"w",ws.width],[heightInput,"h",ws.height]]) {
+    input.min=String(Math.ceil(min[axis]/g));input.max=String(Math.max(Number(input.min),Math.floor(extent/g)));
+    input.value=String(Math.round(size[axis]/g));input.disabled=id==="taskdock";
+  }
+  const desiredSize=()=>({w:window.edexLiveGrid.inputSpan(widthInput.value,size.w,g,min.w,ws.width),h:window.edexLiveGrid.inputSpan(heightInput.value,size.h,g,min.h,ws.height)});
+  fit.disabled = id === "taskdock";
+  if(!fit.disabled)fit.checked=true;
+  remember.disabled=id==="taskdock";
+  compact.checked=state.settings.liveGridCompact===true;
+  compact.disabled=!fit.checked||fit.disabled;
+  if(remember.disabled)remember.checked=false;
+  for (const option of side.options) if (option.value && option.value !== "workspace") option.disabled = !edge;
+  const displayId=state.displayId;
+  const areas=window.edexLiveGrid.regions(ws,central,g,edge,state.settings.windowZoneEnabled!==false);
+  const oldSide=window.edexLiveGrid.sideOf(size,original.zone||"workspace",areas,original.liveGridSide);
+  const occupancy = () => liveGridOccupied(id,workspace);
+  const preferredSizes=()=>{
+    const sizes=remember.checked&&!remember.disabled?window.edexLiveGrid.zoneSizes(original.liveGridSizes,g):{};
+    delete sizes[oldSide];
+    return sizes;
+  };
+  const makePlan = () => {
+    const sizes=preferredSizes();
+    return window.edexLiveGrid.plan({ws,central,g,edge,protectedZone:state.settings.windowZoneEnabled!==false,size:desiredSize(),min,fit:fit.checked&&!fit.disabled,compact:compact.checked&&!compact.disabled,occupied:occupancy(),sizes}).filter(a=>!side.value||a.side===side.value);
+  };
+  const originalGeometry=liveGridGeometry(original);
+  let candidates=[], selected=null, hover=null, invalid=null, saving=false, dragActive=Boolean(dragEvent);
+  let occupied = occupancy(), free = [];
+  const sameTarget = (a,b) => a && b && ["x","y","w","h","zone","side"].every(k=>a[k]===b[k]);
+  function paint() {
+    ctx.clearRect(0,0,ws.width,ws.height);
+    ctx.fillStyle=`rgba(0,0,0,${Number(opacity.value)/100})`; ctx.fillRect(0,0,ws.width,ws.height);
+    for(const r of window.edexLiveGrid.regions(ws,central,g,edge,state.settings.windowZoneEnabled!==false)) {
+      ctx.strokeStyle=r.zone==="edge"?"#d7ad58":"#65cb92"; ctx.lineWidth=1; ctx.strokeRect(r.x+.5,r.y+.5,r.w-1,r.h-1);
+    }
+    ctx.strokeStyle="rgba(180,205,210,.17)"; ctx.lineWidth=1; ctx.beginPath();
+    for(let x=0;x<=ws.width;x+=g){ctx.moveTo(x+.5,0);ctx.lineTo(x+.5,ws.height);}
+    for(let y=0;y<=ws.height;y+=g){ctx.moveTo(0,y+.5);ctx.lineTo(ws.width,y+.5);}ctx.stroke();
+    for(const a of occupied) {ctx.fillStyle="rgba(120,130,140,.35)";ctx.fillRect(a.x,a.y,a.w,a.h);if(a.w>45&&a.h>18){ctx.fillStyle="#d5edf0";ctx.font="12px sans-serif";ctx.fillText(a.label||"",a.x+5,a.y+14,Math.max(1,a.w-10));}}
+    for(const a of free) {ctx.fillStyle=a.zone==="edge"?"rgba(229,183,76,.18)":"rgba(57,211,125,.18)";ctx.fillRect(a.x+1,a.y+1,g-2,g-2);}
+    // Small bright anchor marks are distinct from the full free-cell shading.
+    const dot=Math.max(2,Math.min(5,g*.3));
+    if(points.checked)for(const a of candidates) {ctx.fillStyle=a.zone==="edge"?"#e5b74c":"#67e5a0";ctx.fillRect(a.x+(g-dot)/2,a.y+(g-dot)/2,dot,dot);}
+    ctx.strokeStyle="#65caff";ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.strokeRect(size.x,size.y,size.w,size.h);ctx.setLineDash([]);
+    if(selected && (invalid || (hover && !sameTarget(selected,hover)))){ctx.strokeStyle="#65caff";ctx.strokeRect(selected.x,selected.y,selected.w,selected.h);}
+    const target=hover||(!invalid?selected:null);
+    if(target){ctx.fillStyle="rgba(57,211,125,.23)";ctx.fillRect(target.x,target.y,target.w,target.h);ctx.strokeStyle="#76ffac";ctx.strokeRect(target.x,target.y,target.w,target.h);}
+    if(invalid){ctx.fillStyle="rgba(220,65,65,.2)";ctx.fillRect(invalid.x,invalid.y,invalid.w,invalid.h);ctx.strokeStyle="#ff6969";ctx.strokeRect(invalid.x,invalid.y,invalid.w,invalid.h);}
+    apply.disabled=!selected||saving;
+    status.textContent=invalid?`${t("invalid", "Kein gültiges Ziel")} · ${invalid.label||t("sizeBlocked", "Größe oder Zonengrenze")}`:target?`${liveGridText(target.side,target.side)} · ${target.w/g} × ${target.h/g} · ${candidates.length} ${liveGridText("free","frei")}`: `${candidates.length} ${liveGridText("freeLegend","Startpunkte · Fläche: frei / Punkt: gültiger Start")}`;
+  }
+  function refresh(){compact.disabled=!fit.checked||fit.disabled;occupied=occupancy();free=window.edexLiveGrid.freeCells(areas,occupied,g,side.value);candidates=makePlan();selected=null;hover=null;invalid=null;paint();}
+  function updateOccupancy(){
+    if(saving)return;
+    if(!el.isConnected||state.displayId!==displayId||state.layout[id]!==original||liveGridGeometry(original)!==originalGeometry){closeLiveGrid();return;}
+    const next=occupancy();if(JSON.stringify(next)===JSON.stringify(occupied))return;
+    occupied=next;free=window.edexLiveGrid.freeCells(areas,occupied,g,side.value);candidates=makePlan();selected=candidates.find(a=>sameTarget(a,selected))||null;hover=null;invalid=null;paint();
+  }
+  function invalidAt(p,grip={x:0,y:0}){
+    const rect=window.edexLiveGrid.previewAt(areas,p.x,p.y,g,desiredSize(),min,fit.checked&&!fit.disabled,grip,side.value,preferredSizes());
+    if(!rect)return null;
+    const blockers=occupied.filter(a=>window.edexLiveGrid.intersects(a,rect));
+    return {...rect,label:blockers.map(a=>a.label).filter(Boolean).join(", ")};
+  }
+  function point(event){const r=canvas.getBoundingClientRect();return {x:(event.clientX-r.left)*ws.width/r.width,y:(event.clientY-r.top)*ws.height/r.height};}
+  canvas.addEventListener("pointermove",event=>{if(dragActive)return;const p=point(event);hover=window.edexLiveGrid.dragTargetAt(candidates,areas,p.x,p.y,g,{x:0,y:0});invalid=hover?null:invalidAt(p);paint();});
+  canvas.addEventListener("pointerleave",()=>{if(dragActive)return;hover=null;invalid=null;paint();});
+  canvas.addEventListener("click",event=>{if(dragActive)return;const p=point(event);selected=window.edexLiveGrid.dragTargetAt(candidates,areas,p.x,p.y,g,{x:0,y:0});paint();});
+  fit.addEventListener("change",refresh);side.addEventListener("change",refresh);remember.addEventListener("change",refresh);compact.addEventListener("change",refresh);opacity.addEventListener("input",paint);points.addEventListener("change",paint);
+  for(const input of [widthInput,heightInput])input.addEventListener("change",()=>{remember.checked=false;const desired=desiredSize();widthInput.value=String(desired.w/g);heightInput.value=String(desired.h/g);refresh();});
+  root.querySelector("[data-live-toolbar-position]").addEventListener("click",()=>root.classList.toggle("live-grid-toolbar-top"));
+  root.querySelector("[data-live-cancel]").addEventListener("click",()=>{if(!saving)closeLiveGrid();});
+  apply.addEventListener("click",async()=>{
+    if(saving||liveGridSaving||!selected||state.displayId!==displayId||state.layout[id]!==original||liveGridGeometry(original)!==originalGeometry||isCardLocked(el))return;
+    const target=makePlan().find(a=>["x","y","w","h","zone","side"].every(k=>a[k]===selected[k]));
+    if(!target){refresh();toast(liveGridText("unavailable", "Ziel nicht mehr verfügbar"));return;}
+    saving=true;liveGridSaving=true;fit.disabled=true;side.disabled=true;remember.disabled=true;compact.disabled=true;widthInput.disabled=true;heightInput.disabled=true;paint();
+    const next={...original,zone:target.zone,liveGridSide:target.side}; delete next.previousEdgePosition;
+    if(id!=="taskdock")next.liveGridSizes=window.edexLiveGrid.rememberSizes(original.liveGridSizes,g,oldSide,size,target);
+    applyBoxPx(next,target.x,target.y,target.w,target.h);
+    state.layout[id]=next;
+    try { if(await persistLayout()!==true)throw new Error("save failed"); }
+    catch(error){if(state.layout[id]===next)state.layout[id]=original;saving=false;fit.disabled=id === "taskdock";side.disabled=false;remember.disabled=id==="taskdock";widthInput.disabled=id==="taskdock";heightInput.disabled=id==="taskdock";compact.disabled=!fit.checked||fit.disabled;paint();toast(liveGridText("saveError", "Grid konnte nicht gespeichert werden"));return;}
+    finally{liveGridSaving=false;}
+    if(state.displayId===displayId&&state.layout[id]===next)liveGridUndo.set(liveGridUndoKey(id),{before:{...original},after:liveGridGeometry(next)});
+    closeLiveGrid();rebuildWorkspace();
+  });
+  const cancel=()=>{if(!saving)closeLiveGrid();};
+  const key=event=>{
+    if(event.key==="Escape"){event.preventDefault();event.stopImmediatePropagation();cancel();return;}
+    if(event.key==="Enter"){event.stopPropagation();return;}
+    if(saving||!event.key.startsWith("Arrow")||event.target.closest("select,input"))return;
+    event.preventDefault();event.stopImmediatePropagation();
+    const old=selected||hover;
+    const directions={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    const d=directions[event.key];if(!d)return;
+    if(!old)selected=candidates[0]||null;
+    else {const forward=candidates.filter(a=>(a.x-old.x)*d[0]+(a.y-old.y)*d[1]>0);forward.sort((a,b)=>Math.hypot(a.x-old.x,a.y-old.y)-Math.hypot(b.x-old.x,b.y-old.y));selected=forward[0]||old;}
+    hover=null;invalid=null;paint();
+  };
+  liveGridSession={root,cancel,key,workspace,wasInert:workspace.inert,wasHeld:document.body.classList.contains("is-ui-hold"),timer:setInterval(updateOccupancy,500)};
+  workspace.inert=true;
+  document.body.classList.add("is-ui-hold");window.edex?.setMouseIgnore?.(false);
+  document.body.appendChild(root);
+  const bounds=workspace.getBoundingClientRect();
+  Object.assign(root.style,{inset:"auto",left:`${bounds.left}px`,top:`${bounds.top}px`,width:`${bounds.width}px`,height:`${bounds.height}px`});
+  const dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.round(ws.width*dpr);canvas.height=Math.round(ws.height*dpr);ctx.scale(dpr,dpr);
+  window.addEventListener("resize",cancel);document.addEventListener("keydown",key,true);
+  refresh();root.querySelector("[data-live-cancel]").focus();
+  if(dragEvent) {
+    root.classList.add("live-grid-drag-active");
+    const pointerId=dragEvent.pointerId, initial=point(dragEvent);
+    const grip={x:Math.max(0,Math.min(1,(initial.x-size.x)/size.w)),y:Math.max(0,Math.min(1,(initial.y-size.y)/size.h))};
+    let moved=false;
+    const dragMove=event=>{
+      if(event.pointerId!==pointerId||saving)return;
+      const p=point(event);moved ||= Math.hypot(p.x-initial.x,p.y-initial.y)>=4;
+      const now=occupancy();if(JSON.stringify(now)!==JSON.stringify(occupied)){occupied=now;free=window.edexLiveGrid.freeCells(areas,occupied,g,side.value);candidates=makePlan();}
+      root.classList.toggle("live-grid-toolbar-top",p.y>ws.height/2);
+      hover=window.edexLiveGrid.dragTargetAt(candidates,areas,p.x,p.y,g,grip);
+      selected=hover;invalid=hover?null:invalidAt(p,grip);paint();
+    };
+    const cleanup=()=>{dragActive=false;root.classList.remove("live-grid-drag-active","live-grid-toolbar-top");window.removeEventListener("pointermove",dragMove,true);window.removeEventListener("pointerup",dragEnd,true);window.removeEventListener("pointercancel",dragCancel,true);window.removeEventListener("blur",cancel);canvas.removeEventListener("lostpointercapture",dragCancel);if(canvas.hasPointerCapture?.(pointerId))canvas.releasePointerCapture(pointerId);};
+    const dragCancel=event=>{if(event.pointerId===pointerId)cancel();};
+    const dragEnd=event=>{if(event.pointerId!==pointerId)return;event.preventDefault();event.stopImmediatePropagation();dragMove(event);cleanup();if(!moved||!selected){cancel();return;}apply.click();};
+    liveGridSession.cleanupDrag=cleanup;
+    window.addEventListener("pointermove",dragMove,true);window.addEventListener("pointerup",dragEnd,true);window.addEventListener("pointercancel",dragCancel,true);window.addEventListener("blur",cancel);
+    canvas.addEventListener("lostpointercapture",dragCancel);
+    try{canvas.setPointerCapture(pointerId);}catch{}
+  }
+}
+
 function openSnapLayoutPicker(anchor, items, ctx) {
   closeCardMenus();
   const markedItems = occupiedSnapLayouts(ctx, items);
@@ -2571,11 +2982,14 @@ function openSnapLayoutPicker(anchor, items, ctx) {
       </span>
     </button>
   `).join("");
+  if (ctx.el?.dataset?.panelId) {
+    const live = document.createElement("button"); live.type = "button"; live.className = "live-grid-launch"; live.textContent = liveGridText("launch", "Live Grid · alle Zonen"); live.addEventListener("click", () => openLiveGrid(ctx.el)); picker.appendChild(live);
+  }
   document.body.appendChild(picker);
   const rect = anchor.getBoundingClientRect();
   const pickerRect = picker.getBoundingClientRect();
   picker.style.left = `${Math.max(4, Math.min(window.innerWidth - pickerRect.width - 4, rect.right - pickerRect.width))}px`;
-  picker.style.top = `${Math.max(4, rect.bottom + 6)}px`;
+  picker.style.top = `${Math.max(4, Math.min(window.innerHeight - pickerRect.height - 4, rect.bottom + 6))}px`;
   picker.querySelectorAll("[data-snap-option]").forEach((button) => {
     button.addEventListener("click", (event) => {
       event.preventDefault();
@@ -2615,6 +3029,10 @@ function menuItemsForCard(kind, ctx) {
       action: () => openAddPicker()
     }
   ];
+  if (kind === "panel") {
+    items.push({label:liveGridText("launch", "Live Grid · alle Zonen"),action:()=>openLiveGrid(ctx.el)});
+    if(liveGridUndo.has(liveGridUndoKey(ctx.widgetId)))items.push({label:liveGridText("undo", "Letzte Grid-Verschiebung rückgängig"),action:()=>undoLiveGrid(ctx.el)});
+  }
   if (kind === "panel" && ctx.widgetId === "cpuRail") {
     const effectLabels = {
       flow: "Lichtpunkte / Leiterbahnen",
@@ -2820,12 +3238,12 @@ function menuItemsForCard(kind, ctx) {
       {
         label: "Letzte Organisation zurücksetzen",
         action: async () => {
-          const result = await window.edex.undo();
-          const detail = Array.isArray(result.errors) && result.errors.length
-            ? ` ${result.errors.join(" ")}`
-            : "";
-          toast(`${result.message || ""}${detail}`.trim());
-          await doScan();
+          try {
+            const result = await window.edex.undo();
+            const detail = Array.isArray(result.errors) && result.errors.length ? ` ${result.errors.join(" ")}` : "";
+            toast(`${result.message || ""}${detail}`.trim());
+            await doScan();
+          } catch (error) { toast(String(error.message || error)); }
         }
       }
     );
@@ -3022,17 +3440,7 @@ function openPanelSetup(el) {
   const hardwareOptionsApi = window.edexHardwareDashboardOptions;
   const hardwareOptions = hardwareOptionsApi?.normalize(state.settings.hardwareDashboard);
   const hardwareBody = id === "hwinfo" ? `
-    <tr><td colspan="2"><strong data-i18n="hardwareDashboard.setupHint">Bereiche des Hardware-Monitors anpassen</strong></td></tr>
-    ${hardwareOptionsApi.SECTIONS.map((section) => `<tr><td data-i18n="hardwareDashboard.${section}">${escapeHtml(section.toUpperCase())}</td><td>
-      <select data-hardware-section="${section}">
-        <option value="detailed" data-i18n="hardwareDashboard.detailed">Detailliert</option>
-        <option value="compact" data-i18n="hardwareDashboard.compact">Kompakt</option>
-        <option value="hidden" data-i18n="hardwareDashboard.hidden">Ausblenden</option>
-      </select></td></tr>`).join("")}
-    <tr><td data-i18n="hardwareDashboard.networkAdapter">Netzwerkverbindung</td><td><select id="panel-hardware-network">
-      <option value="auto" data-i18n="hardwareDashboard.autoNetwork">Automatisch (aktivste Verbindung)</option>
-      ${window.edexHardwareDashboard.availableNetworkAdapters().map(({id, name}) => `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`).join("")}
-    </select><small data-i18n="hardwareDashboard.networkHint">Es wird immer nur eine Netzwerkverbindung dargestellt.</small></td></tr>` : "";
+    <tr><td colspan="2" data-hardware-setup-host></td></tr>` : "";
   const body = id === "desktop"
     ? `<tr><td data-i18n="panelSetup.view">Ansicht</td><td><select id="panel-desktop-view"><option value="grid" data-i18n="panelSetup.grid">Raster</option><option value="list" data-i18n="panelSetup.list">Liste</option></select></td></tr>
       <tr><td data-i18n="panelSetup.filter">Filter</td><td><select id="panel-desktop-filter">
@@ -3071,6 +3479,16 @@ function openPanelSetup(el) {
       <tr><td data-i18n="panelSetup.clockAccent">Uhr-Hervorhebung</td><td><input id="panel-clock-led" type="color"><input id="panel-clock-led-hex" type="text" spellcheck="false"></td></tr>
       <tr><td data-i18n="panelSetup.gridSize">Rastergröße</td><td>${gridSize()} × ${gridSize()} px</td></tr>
       <tr><td data-i18n="panelSetup.analogMinimum">Mindestgröße analog</td><td>${analogClockMinimum().cells} × ${analogClockMinimum().cells} <span data-i18n="panelSetup.gridCells">Rasterfelder</span> (${analogClockMinimum().px} × ${analogClockMinimum().px} px)</td></tr>`
+    : id === "globe"
+      ? `<tr><td data-i18n="panelSetup.globeView">Standardansicht</td><td><select id="panel-globe-view"><option value="globe">GLOBE</option><option value="list" data-i18n="panelSetup.list">Liste</option></select></td></tr>
+      <tr><td data-i18n="panelSetup.globeFilter">Standardfilter</td><td><select id="panel-globe-filter"><option value="world">WORLD</option><option value="outgoing">OUT</option><option value="incoming">IN</option><option value="local">LOCAL</option></select></td></tr>
+      <tr><td data-i18n="panelSetup.globeControls">Schnellwahl anzeigen</td><td><input id="panel-globe-controls" type="checkbox"></td></tr>
+      <tr><td data-i18n="panelSetup.globeZoom">Globus-Zoom (automatisch angepasst)</td><td><input id="panel-globe-zoom" type="number" min="0.75" max="1.15" step="0.05"></td></tr>
+      <tr><td data-i18n="panelSetup.globeRotation">Rotation</td><td><input id="panel-globe-rotation" type="checkbox"></td></tr>
+      <tr><td data-i18n="panelSetup.globeRotationSeconds">Sekunden pro Umdrehung</td><td><input id="panel-globe-rotationSeconds" type="number" min="15" max="180" step="5"></td></tr>
+      <tr><td data-i18n="panelSetup.globeSatellites">Satellitenanimation</td><td><input id="panel-globe-satellites" type="checkbox"></td></tr>
+      <tr><td data-i18n="panelSetup.globeLabels">Verbindungsbeschriftungen</td><td><input id="panel-globe-labels" type="checkbox"></td></tr>
+      <tr><td data-i18n="panelSetup.globeRefresh">Aktualisierungsintervall (Sekunden)</td><td><input id="panel-globe-refreshSeconds" type="number" min="5" max="120" step="5"></td></tr>`
     : id === "ram"
       ? `<tr><td data-i18n="panelSetup.display">Anzeige</td><td><select id="panel-ram-mode"><option value="used">USED</option><option value="free">FREE</option><option value="cached">CACHED</option><option value="available">AVAILABLE</option><option value="total">TOTAL</option></select></td></tr>`
       : id === "path"
@@ -3096,10 +3514,11 @@ function openPanelSetup(el) {
   const panelFontScale = id === "desktop"
     ? state.desktopFontScale || state.settings.desktopFontScale || 1
     : id === "path" ? pathCard.fontScale || 1 : state.layout[id]?.fontScale || 1;
+  const edgeAllowed = window.edexMonitorLayout.edgeAvailable(state.settings);
   const zoneSetup = PANEL_META[id]
     ? `<tr><td data-i18n="panelSetup.zone">Positionierungszone</td><td><select id="panel-zone">
-        <option value="workspace" data-i18n="panelSetup.workspaceZone" ${state.layout[id]?.zone !== "edge" ? "selected" : ""}>Skalierzone</option>
-        <option value="edge" data-i18n="panelSetup.edgeZone" ${state.layout[id]?.zone === "edge" ? "selected" : ""}>Randzone</option>
+        <option value="workspace" ${state.settings.windowZoneEnabled === false ? "" : 'data-i18n="panelSetup.workspaceZone"'} ${!edgeAllowed || state.layout[id]?.zone !== "edge" ? "selected" : ""}>${state.settings.windowZoneEnabled === false ? "Grid" : "Skalierzone"}</option>
+        ${edgeAllowed ? `<option value="edge" data-i18n="panelSetup.edgeZone" ${state.layout[id]?.zone === "edge" ? "selected" : ""}>Randzone</option>` : ""}
       </select></td></tr>`
     : "";
   const tourAvailable = Boolean(PANEL_META[id] && id !== "dock");
@@ -3144,7 +3563,13 @@ function openPanelSetup(el) {
   if (clockDateFormatInput) clockDateFormatInput.value = clockDateFormat();
   if (clockLedInput) clockLedInput.value = clockLedColor();
   if (clockLedHexInput) clockLedHexInput.value = clockLedColor();
+  for (const eventType of ["input", "change"]) clockLedInput?.addEventListener(eventType, () => { if (clockLedHexInput) clockLedHexInput.value = clockLedInput.value; });
+  clockLedHexInput?.addEventListener("input", () => {
+    if (clockLedInput && /^#[0-9a-f]{6}$/i.test(clockLedHexInput.value.trim())) clockLedInput.value = clockLedHexInput.value.trim();
+  });
+  const hardwareSetup = id === "hwinfo" ? window.edexHardwareDashboard.attachSetup(el.querySelector('[data-hardware-panel]'), modal.querySelector('[data-hardware-setup-host]'), hardwareOptions) : null;
   if (id === "hwinfo") {
+    window.edexI18n?.translatePage?.(modal);
     for (const input of modal.querySelectorAll("[data-hardware-section]")) {
       input.value = hardwareOptions.sections[input.dataset.hardwareSection];
     }
@@ -3158,7 +3583,19 @@ function openPanelSetup(el) {
         networkSelect.appendChild(unavailableOption);
       }
       networkSelect.value = networkId;
+      networkSelect.addEventListener('change',()=>{
+        if(!hardwareSetup)return;
+        hardwareSetup.overviewDraft=hardwareOptionsApi.normalize({...hardwareSetup.overviewDraft,networkAdapter:networkSelect.value});
+        window.edexHardwareDashboard.refreshSetup(el.querySelector('[data-hardware-panel]'));
+      });
     }
+  }
+  const globeOptions = id === "globe" ? window.edexGlobeOptions.normalize(state.layout[id]?.globeOptions) : null;
+  if (globeOptions) for (const [key, value] of Object.entries(globeOptions)) {
+    const input = modal.querySelector(`#panel-globe-${key}`);
+    if (!input) continue;
+    if (typeof value === "boolean") input.checked = value;
+    else input.value = String(value);
   }
   const ramMode = modal.querySelector("#panel-ram-mode");
   if (ramMode) ramMode.value = state.settings.ramGaugeMode || "used";
@@ -3168,7 +3605,7 @@ function openPanelSetup(el) {
   const taskDockMaxWidth = modal.querySelector("#panel-taskdock-max-width");
   const taskDockTileSize = modal.querySelector("#panel-taskdock-tile-size");
   const taskDockShowLabels = modal.querySelector("#panel-taskdock-show-labels");
-  if (taskDockAutoGrow) taskDockAutoGrow.checked = state.settings.taskDockAutoGrow !== false;
+  if (taskDockAutoGrow) taskDockAutoGrow.checked = !state.presetTaskDockFixed && state.settings.taskDockAutoGrow !== false;
   if (taskDockMaxWidth) taskDockMaxWidth.value = String(state.settings.taskDockMaxWidth || 90);
   if (taskDockTileSize) taskDockTileSize.value = state.settings.taskDockTileSize || "standard";
   if (taskDockShowLabels) taskDockShowLabels.checked = state.settings.taskDockShowLabels !== false;
@@ -3293,7 +3730,7 @@ function openPanelSetup(el) {
         else state.layout[id].title = nextPanelName.slice(0, 48);
       }
       const previousZone = state.layout[id]?.zone === "edge" ? "edge" : "workspace";
-      const nextZone = panelZoneInput?.value === "edge" ? "edge" : "workspace";
+      const nextZone = window.edexMonitorLayout.edgeAvailable(state.settings) && panelZoneInput?.value === "edge" ? "edge" : "workspace";
       const zoneChanged = Boolean(PANEL_META[id] && panelZoneInput && nextZone !== previousZone);
       let moveTarget = null;
       if (zoneChanged) {
@@ -3305,7 +3742,13 @@ function openPanelSetup(el) {
           const title = panelDisplayTitle(id);
           const confirmText = window.edexI18n?.t?.("panelSetup.transferConfirm", { name: title, display: targetLabel })
             || `In der Randzone ist kein ausreichender Platz für „${title}“. Auf ${targetLabel} verschieben? Das Ziel muss die Speicherung bestätigen.`;
-          const moveToOtherDisplay = Boolean(target && window.confirm(confirmText));
+          const moveToOtherDisplay = Boolean(target && await showThemedConfirmDialog({
+            title: window.edexI18n?.t?.("panelSetup.transferTitle") || "Panel verschieben",
+            message: confirmText,
+            confirmLabel: window.edexI18n?.t?.("panelSetup.transferAccept") || "Verschieben",
+            cancelLabel: window.edexI18n?.t?.("powerMenu.cancel") || "Abbrechen",
+            variant: 'warning'
+          }));
           if (!moveToOtherDisplay) {
             toast(window.edexI18n?.t?.("panelSetup.noEdgeSpace") || "Nicht genügend Platz in der Randzone");
             modal.dispatchEvent(new Event("edex:panel-setup-error"));
@@ -3348,12 +3791,16 @@ function openPanelSetup(el) {
       if (id === "hwinfo") {
         const sections = Object.fromEntries([...modal.querySelectorAll("[data-hardware-section]")]
           .map((input) => [input.dataset.hardwareSection, input.value]));
-        const nextHardwareOptions = hardwareOptionsApi.normalize({
+        const draft = hardwareOptionsApi.normalize({
+          ...(hardwareSetup?.overviewDraft || hardwareOptions),
+          ...(hardwareSetup?.overviewDraft?.overviewTemplate === 'custom' ? {customLayout:window.edexOverviewView.readLayoutDraft(hardwareSetup)||hardwareSetup.overviewDraft.customLayout} : {}),
           sections,
           networkAdapter: modal.querySelector("#panel-hardware-network")?.value || "auto"
         });
-        if (JSON.stringify(nextHardwareOptions) !== JSON.stringify(hardwareOptions))
-          patch.hardwareDashboard = nextHardwareOptions;
+        const currentHardwareOptions = hardwareOptionsApi.normalize(state.settings.hardwareDashboard);
+        const nextHardwareOptions = hardwareOptionsApi.mergeSetup(currentHardwareOptions, hardwareOptions, draft);
+        if (JSON.stringify(nextHardwareOptions) !== JSON.stringify(currentHardwareOptions))
+          patch.hardwareSetupPatch = { initial: hardwareOptions, draft };
       }
       if (id === "clock") {
         patch.clockDisplayMode = clockMode?.value === "analog" ? "analog" : "digital";
@@ -3365,7 +3812,8 @@ function openPanelSetup(el) {
         patch.clockDateFormat = ["yy/m/d", "dd/mm/yy", "mm/dd/yy", "dd.mm.yy", "yyyy/mm/dd"].includes(clockDateFormatInput?.value)
           ? clockDateFormatInput.value
           : "yy/m/d";
-        patch.clockLedColor = toHex6(clockLedHexInput?.value || clockLedInput?.value || clockLedColor());
+        patch.clockLedColor = /^#[0-9a-f]{6}$/i.test(clockLedHexInput?.value?.trim() || "")
+          ? clockLedHexInput.value.trim().toLowerCase() : toHex6(clockLedInput?.value || clockLedColor());
       } else if (id === "ram") {
         patch.ramGaugeMode = ["used", "free", "cached", "available", "total"].includes(ramMode?.value)
           ? ramMode.value
@@ -3394,14 +3842,25 @@ function openPanelSetup(el) {
         patch.pathIconScale = nextIconScale;
         patch.pathFontScale = nextFontScale;
       }
+      let globeOptionsChanged = false;
+      if (globeOptions) {
+        const draft = {};
+        for (const [key, value] of Object.entries(globeOptions)) {
+          const input = modal.querySelector(`#panel-globe-${key}`);
+          draft[key] = !input ? value : typeof value === "boolean" ? input.checked : typeof value === "number" ? (input.value.trim() ? Number(input.value) : value) : input.value;
+        }
+        const normalized = window.edexGlobeOptions.normalize(draft);
+        globeOptionsChanged = JSON.stringify(normalized) !== JSON.stringify(window.edexGlobeOptions.normalize(state.layout[id]?.globeOptions));
+        if (globeOptionsChanged) state.layout[id] = { ...state.layout[id], globeOptions: normalized };
+      }
       const desktopChanged = id === "desktop";
-      if (!Object.keys(patch).length && !zoneChanged && !backgroundChanged && !panelIconChanged && !panelNameChanged && !pathAppearanceChanged && !panelFontScaleChanged && !desktopChanged) {
+      if (!Object.keys(patch).length && !zoneChanged && !backgroundChanged && !panelIconChanged && !panelNameChanged && !pathAppearanceChanged && !panelFontScaleChanged && !desktopChanged && !globeOptionsChanged) {
         modal.dispatchEvent(new Event("edex:panel-setup-saved"));
         modal.remove();
         return;
       }
       let layoutChanged = zoneChanged || backgroundChanged || panelIconChanged || panelNameChanged
-        || pathAppearanceChanged || panelFontScaleChanged || desktopChanged;
+        || pathAppearanceChanged || panelFontScaleChanged || desktopChanged || globeOptionsChanged;
       if (id === "clock" && patch.clockDisplayMode === "analog" && state.layout.clock) {
         const minimum = analogClockMinimum().px;
         const box = pxFromBox(state.layout.clock);
@@ -3447,12 +3906,16 @@ function openPanelSetup(el) {
       });
       if (!result?.settings) throw new Error(window.edexI18n?.t?.("panelSetup.saveFailed") || "Panel-Einstellungen konnten nicht gespeichert werden.");
       state.settings = result.settings;
+      if (id === "taskdock" && state.presetTaskDockFixed && patch.taskDockAutoGrow) {
+        state.presetTaskDockFixed = false; persistLayout().catch(error => toast(error.message));
+      }
       if (id === "hwinfo") window.edexHardwareDashboard?.configure?.(state.settings.hardwareDashboard);
+      // The source is already durable. Never cancel the target after this point.
+      committed = true;
       if (completedTransferId) {
         await window.edex.markWidgetTransferSourceCommitted?.(completedTransferId);
+        await window.edex.completeWidgetTransfer?.(completedTransferId);
       }
-      if (completedTransferId) await window.edex.completeWidgetTransfer?.(completedTransferId);
-      committed = true;
       modal.dispatchEvent(new Event("edex:panel-setup-saved"));
       modal.remove();
       rebuildWorkspace();
@@ -3713,15 +4176,16 @@ function closePanel(id) {
   }
   if (id === "dock") {
     window.dockPanel?.unbind?.(state);
-    state.settings = { ...state.settings, dockEnabled: false };
-    window.edex?.saveSettings?.({ dockEnabled: false }).catch?.(() => {});
+    state.displayDockEnabled = false;
+    if (state.primary) {
+      state.settings = { ...state.settings, dockEnabled: false };
+      window.edex?.saveSettings?.({ dockEnabled: false }).catch?.(() => {});
+    }
   }
   delete state.layout[id];
   document.querySelectorAll(`#card_${id}, [data-panel-id="${id}"]`).forEach((el) => el.remove());
-  // Persist current display first, then strip this id from every saved layout.
-  Promise.resolve(persistLayout())
-    .then(() => purgePanelFromSavedLayouts(id))
-    .catch(() => {});
+  // Closing a panel affects this monitor only. Other monitors can show the same panel type.
+  Promise.resolve(persistLayout()).catch(error => toast(error.message));
   toast(`已關閉「${PANEL_META[id]?.title || id}」`);
 }
 
@@ -3786,10 +4250,10 @@ function dockEnabled() {
     : state.displayDockEnabled;
 }
 
-function syncDockLayout(enabled) {
+function syncDockLayout(enabled, addTaskPanel = true, manageRuntime = true) {
   if (!PANEL_META.dock) {
     if (state.layout.dock) delete state.layout.dock;
-    window.dockPanel?.unbind?.(state);
+    if (manageRuntime) window.dockPanel?.unbind?.(state);
     return;
   }
   if (enabled) {
@@ -3798,11 +4262,11 @@ function syncDockLayout(enabled) {
     } else {
       state.layout.dock = { ...state.layout.dock, locked: true };
     }
-    if (!state.layout.taskdock) state.layout.taskdock = { ...PANEL_META.taskdock.box };
+    if (addTaskPanel && !state.layout.taskdock) state.layout.taskdock = { ...PANEL_META.taskdock.box };
   } else if (state.layout.dock) {
     delete state.layout.dock;
     delete state.layout.taskdock;
-    window.dockPanel?.unbind?.(state);
+    if (manageRuntime) window.dockPanel?.unbind?.(state);
   }
 }
 
@@ -3818,8 +4282,8 @@ async function setDockEnabled(on) {
   }
   await persistLayout();
   rebuildWorkspace();
-  const key = enabled ? (state.settings.dockPosition === "top" ? "dockTopEnabled" : "dockBottomEnabled") : "dockDisabled";
-  const fallback = enabled ? `${state.settings.dockPosition === "top" ? "Oberes" : "Unteres"} Dock aktiviert` : "Dock deaktiviert";
+  const key = enabled ? (state.displayDockSettings?.position === "top" ? "dockTopEnabled" : "dockBottomEnabled") : "dockDisabled";
+  const fallback = enabled ? `${state.displayDockSettings?.position === "top" ? "Oberes" : "Unteres"} Dock aktiviert` : "Dock deaktiviert";
   toast(window.edexI18n?.t?.(`panelSetup.${key}`) || fallback);
 }
 
@@ -3834,7 +4298,7 @@ async function addPanel(id) {
     return;
   }
   closeAddPicker();
-  state.layout[id] = findEmptyBox({ ...PANEL_META[id].box }, { panelId: id });
+  state.layout[id] = findEmptyBox(window.edexMonitorLayout.normalizeBox({ ...PANEL_META[id].box }, state.settings), { panelId: id });
   try {
     await persistLayout();
   } catch (error) {
@@ -3973,15 +4437,15 @@ function openAddPicker(focusPage = "regular") {
   ).join("");
   const deskDisabled = !state.primary || state.desktopEnabled !== false;
   const dockOn = dockEnabled();
-  const dockFrame = String(state.settings?.dockFrameStyle || "rounded");
-  const dockPosition = String(state.settings?.dockPosition || "bottom");
+  const dockFrame = state.displayDockSettings?.frameStyle || state.settings?.dockFrameStyle || "rounded";
+  const dockPosition = window.dockPanel?.dockPosition?.(state) || "bottom";
   const dockW = window.dockPanel?.dockWidth?.(state)
     ?? (Number(state.settings?.dockWidth) || 720);
   const dockH = window.dockPanel?.dockHeight?.(state)
     ?? (Number(state.settings?.dockHeight) || 72);
   const dockLabelColor = String(state.settings?.dockLabelColor || "theme");
   const taskbarIntegration = state.settings?.taskbarIntegrationEnabled === true;
-  const taskDockAutoGrow = state.settings?.taskDockAutoGrow !== false;
+  const taskDockAutoGrow = !state.presetTaskDockFixed && state.settings?.taskDockAutoGrow !== false;
   const taskDockMaxWidth = Number(state.settings?.taskDockMaxWidth) || 90;
   const taskDockTileSize = ["compact", "standard", "large"].includes(state.settings?.taskDockTileSize)
     ? state.settings.taskDockTileSize : "standard";
@@ -4183,19 +4647,23 @@ function openAddPicker(focusPage = "regular") {
     }
   });
   modal.querySelector("#toggle-dock")?.addEventListener("change", (event) => {
-    setDockEnabled(event.target.checked);
+    setDockEnabled(event.target.checked).catch(error => toast(error.message));
+    for (const selector of ["#dock-position", "#dock-frame-style", "#dock-width", "#dock-height"]) {
+      const control = modal.querySelector(selector);
+      if (control) control.disabled = !event.target.checked;
+    }
   });
   modal.querySelector("#dock-position")?.addEventListener("change", (event) => {
     const next = event.target.value === "top" ? "top" : "bottom";
     window.dockPanel?.setPosition?.(state, next);
-    persistLayout();
+    persistLayout().catch(error => toast(error.message));
     const label = modal.querySelector("[data-dock-label]");
     if (label) label.textContent = next === "top" ? "Oberes Dock (am oberen Bildschirmrand)" : "Unteres Dock (am unteren Bildschirmrand)";
     toast(`Dock-Position: ${next === "top" ? "oben" : "unten"}`);
   });
   modal.querySelector("#dock-frame-style")?.addEventListener("change", (event) => {
     window.dockPanel?.setFrameStyle?.(state, event.target.value);
-    persistLayout();
+    persistLayout().catch(error => toast(error.message));
     toast(`Dock 外框：${event.target.selectedOptions?.[0]?.text || event.target.value}`);
   });
   const applyDockSizeFromInputs = () => {
@@ -4205,7 +4673,7 @@ function openAddPicker(focusPage = "regular") {
       width: Number(wEl?.value),
       height: Number(hEl?.value)
     });
-    persistLayout();
+    persistLayout().catch(error => toast(error.message));
   };
   modal.querySelector("#dock-width")?.addEventListener("change", applyDockSizeFromInputs);
   modal.querySelector("#dock-height")?.addEventListener("change", applyDockSizeFromInputs);
@@ -4234,7 +4702,8 @@ function openAddPicker(focusPage = "regular") {
     saveDockSettings({ dockLabelColor: labelColor.value.toLowerCase() });
     window.dockPanel?.refresh?.(state);
   });
-  const saveTaskDockSettings = () => {
+  const saveTaskDockSettings = (event) => {
+    if (event?.target?.id === "dock-task-auto-grow") { state.presetTaskDockFixed = false; persistLayout(); }
     const patch = {
       taskDockAutoGrow: Boolean(modal.querySelector("#dock-task-auto-grow")?.checked),
       taskDockMaxWidth: Math.max(50, Math.min(100, Math.round(Number(modal.querySelector("#dock-task-max-width")?.value) || 90))),
@@ -4340,6 +4809,11 @@ function openAddPicker(focusPage = "regular") {
 }
 
 function stopPluginRuntimes() {
+  // The workspace DOM is replaced; release references to the previous terminal panes.
+  disposeAllTerminalInstances();
+  terminalBrowserTimers.forEach(timer => clearInterval(timer));
+  terminalBrowserTimers.clear();
+  for (const browser of terminalBrowserState.values()) delete browser.pending;
   if (taskbarWindowTimer) {
     clearInterval(taskbarWindowTimer);
     taskbarWindowTimer = null;
@@ -4504,6 +4978,9 @@ function bindWeatherPanel() {
 
 function buildLayout() {
   exitEdgePanelFocus();
+  const settingsModal = document.getElementById("settingsEditor")?.closest?.(".settings-modal");
+  settingsModal?.__layoutPreview?.stopProjection?.();
+  closeLiveGrid();
   if (state.clockTimer) {
     clearInterval(state.clockTimer);
     cancelAnimationFrame(state.clockTimer);
@@ -4548,6 +5025,8 @@ function buildLayout() {
     <div id="fab-bar">${fabBarHtml()}</div>
     <div id="app-version-badge" title="Installierte App-Version">v${escapeHtml(state.appVersion || "unbekannt")}</div>
   `;
+  // A workspace rebuild must not discard the open settings draft or orphan its managers.
+  if (settingsModal) document.body.append(settingsModal);
   // Translate all freshly generated panel markup before its interactive handlers start.
   // Existing data-i18n attribute keys are stable across locale switches.
   window.edexI18n?.translatePage?.(document.getElementById("workspace"));
@@ -4558,7 +5037,7 @@ function buildLayout() {
     if (id === "status") return;
     const el = document.getElementById(`card_${id}`);
     if (!el) return;
-    zoneAdjusted = clampPanelToZone(el) || zoneAdjusted;
+    if (id !== "dock" && !state.preservePresetGeometry) zoneAdjusted = clampPanelToZone(el) || zoneAdjusted;
     bindCardTools(el, () => menuItemsForCard("panel", {
       el,
       locked: Boolean(state.layout[id]?.locked),
@@ -4595,7 +5074,7 @@ function buildLayout() {
     makeInteractive(el, {
       widgetType: "panel",
       widgetId: id,
-      resizable: id !== "taskdock" || state.settings?.taskDockAutoGrow === false,
+      resizable: id !== "taskdock" || state.presetTaskDockFixed || state.settings?.taskDockAutoGrow === false,
       minW: id === "clock" && clockDisplayMode() === "analog" ? analogClockMinimum().px : undefined,
       minH: id === "clock" && clockDisplayMode() === "analog" ? analogClockMinimum().px : undefined,
       widgetData: () => ({ panelId: id, box: state.layout[id] }),
@@ -4667,7 +5146,7 @@ function buildLayout() {
   document.getElementById("settings-fab")?.addEventListener("click", () => openSettings());
   if (state.primary) {
     document.getElementById("quit-fab")?.addEventListener("click", () => {
-      if (window.confirm("Bockis-eDEX Desktop UI wirklich beenden?")) shutdown();
+      openPowerMenu();
     });
   }
 
@@ -4678,7 +5157,7 @@ function buildLayout() {
     cancelAnimationFrame(state.clockTimer);
   }
   // 4Hz is enough for LED tenths; 10Hz was rewriting hundreds of DOM nodes.
-  state.clockTimer = setInterval(renderClock, 250);
+  if (state.layout.clock && !state.layout.clock.minimized) state.clockTimer = setInterval(renderClock, 250);
   window.__edexTheme = state.theme;
   applyRainMetrics();
   window.edexEffects?.start?.();
@@ -4721,9 +5200,13 @@ function bindLogPanel() {
   const list = root.querySelector("[data-log-list]");
   const level = root.querySelector("[data-log-level]");
   const file = root.querySelector("[data-log-file]");
+  let busy = false;
   const load = async () => {
+    if (busy || !root.isConnected) return;
+    busy = true;
     try {
       const result = await window.edex.getAppLog(300);
+      if (!root.isConnected) return;
       if (file) file.textContent = result.file || "Log-Datei nicht verfügbar";
       const selected = level?.value || "all";
       const entries = (result.entries || []).filter((entry) => selected === "all" || entry.level === selected);
@@ -4734,8 +5217,8 @@ function bindLogPanel() {
       }).join("") || `<div class="log-empty">Keine Einträge für diesen Filter</div>`;
       list.scrollTop = list.scrollHeight;
     } catch (error) {
-      if (list) list.innerHTML = `<div class="log-empty">${escapeHtml(error.message || "Log konnte nicht gelesen werden")}</div>`;
-    }
+      if (root.isConnected && list) list.innerHTML = `<div class="log-empty">${escapeHtml(error.message || "Log konnte nicht gelesen werden")}</div>`;
+    } finally { busy = false; }
   };
   level?.addEventListener("change", load);
   root.querySelector("[data-log-refresh]")?.addEventListener("click", load);
@@ -4752,9 +5235,13 @@ function bindAutostartPanel() {
   if (!root || !window.edex?.listAutostartItems) return;
   const list = root.querySelector("[data-autostart-list]");
   const count = root.querySelector("[data-autostart-count]");
+  let busy = false;
   const load = async () => {
+    if (busy || !root.isConnected) return;
+    busy = true;
     try {
       const result = await window.edex.listAutostartItems();
+      if (!root.isConnected) return;
       const entries = Array.isArray(result?.items) ? result.items : [];
       if (count) count.textContent = `${entries.length} Autostart-Einträge`;
       if (!list) return;
@@ -4766,8 +5253,8 @@ function bindAutostartPanel() {
           <em>${escapeHtml(entry.command || "Kein Befehl hinterlegt")}</em>
         </div>`).join("") || `<div class="log-empty">Keine Autostart-Einträge gefunden</div>`;
     } catch (error) {
-      if (list) list.innerHTML = `<div class="log-empty">${escapeHtml(error.message || "Autostart konnte nicht gelesen werden")}</div>`;
-    }
+      if (root.isConnected && list) list.innerHTML = `<div class="log-empty">${escapeHtml(error.message || "Autostart konnte nicht gelesen werden")}</div>`;
+    } finally { busy = false; }
   };
   root.querySelector("[data-autostart-refresh]")?.addEventListener("click", load);
   load();
@@ -5625,22 +6112,26 @@ function terminalParentPath(value) {
 
 async function refreshTerminalFileBrowser(id, pane) {
   const browser = pane?.querySelector("[data-terminal-file-browser]");
-  if (!browser || !terminalBrowserState.get(id)?.open) return;
+  if (!browser || !pane.isConnected || !terminalBrowserState.get(id)?.open) return;
   const state = terminalBrowserState.get(id);
   const target = state.path || terminalCwds.get(id) || "";
   if (!target) {
     browser.innerHTML = `<div class="terminal-file-empty">Warte auf Arbeitsverzeichnis …</div>`;
     return;
   }
-  const requestId = (state.requestId || 0) + 1;
-  state.requestId = requestId;
+  // Polling an unchanged path must not accumulate requests or invalidate a slow result.
+  if (state.pending?.target === target && state.pending?.pane === pane) return;
+  const request = { target, pane };
+  state.pending = request;
+  const isCurrent = () => terminalBrowserState.get(id) === state && state.pending === request
+    && state.open && pane.isConnected;
   try {
     const isRemote = terminalModes.get(id) === "ssh";
     const listing = isRemote
       ? await window.edex.listRemoteTerminalFolder(id, target)
       : await window.edex.listFolder(target, { systemIcons: "fast" });
     if (listing?.error) throw new Error(listing.error);
-    if (terminalBrowserState.get(id)?.requestId !== requestId) return;
+    if (!isCurrent()) return;
     state.path = listing.root;
     browser.innerHTML = `
       <div class="terminal-file-head">
@@ -5675,10 +6166,20 @@ async function refreshTerminalFileBrowser(id, pane) {
       }
     }));
     if (!terminalBrowserTimers.has(id) && terminalModes.get(id) !== "ssh") {
-      terminalBrowserTimers.set(id, setInterval(() => refreshTerminalFileBrowser(id, pane), 2000));
+      const timer = setInterval(() => {
+        if (!pane.isConnected || !terminalBrowserState.get(id)?.open) {
+          clearInterval(timer);
+          if (terminalBrowserTimers.get(id) === timer) terminalBrowserTimers.delete(id);
+          return;
+        }
+        refreshTerminalFileBrowser(id, pane);
+      }, 2000);
+      terminalBrowserTimers.set(id, timer);
     }
   } catch (error) {
-    browser.innerHTML = `<div class="terminal-file-empty">${escapeHtml(error.message || "Ordner konnte nicht gelesen werden")}</div>`;
+    if (isCurrent()) browser.innerHTML = `<div class="terminal-file-empty">${escapeHtml(error.message || "Ordner konnte nicht gelesen werden")}</div>`;
+  } finally {
+    if (state.pending === request) delete state.pending;
   }
 }
 
@@ -5715,6 +6216,14 @@ function disposeTerminalInstance(id) {
   terminalFitAddons.delete(id);
   terminalInstances.get(id)?.dispose();
   terminalInstances.delete(id);
+}
+
+function forgetTerminalPane(id) {
+  clearInterval(terminalBrowserTimers.get(id));
+  terminalBrowserTimers.delete(id);
+  terminalStarted.delete(id);
+  for (const map of [terminalBuffers, terminalCwds, terminalShells, terminalModes, terminalSshOptions, terminalBrowserState]) map.delete(id);
+  disposeTerminalInstance(id);
 }
 
 function disposeAllTerminalInstances() {
@@ -5754,6 +6263,7 @@ function bindTerminal() {
   if (!terminalBridgeBound) {
     terminalBridgeBound = true;
     window.edex.onTerminalData(({ paneId, data }) => {
+      if (!terminalPaneIds.includes(paneId)) return;
       const next = `${terminalBuffers.get(paneId) || ""}${data}`.slice(-100000);
       terminalBuffers.set(paneId, next);
       const terminal = terminalInstances.get(paneId);
@@ -5766,16 +6276,23 @@ function bindTerminal() {
       });
     });
     window.edex.onTerminalCwd(({ paneId, cwd }) => {
-      if (!paneId || !cwd) return;
+      if (!paneId || !cwd || !terminalPaneIds.includes(paneId)) return;
       terminalCwds.set(paneId, cwd);
       const browserState = terminalBrowserState.get(paneId);
       if (browserState) browserState.path = cwd;
-      const pane = root.querySelector(`[data-terminal-pane="${CSS.escape(paneId)}"]`);
+      const pane = document.querySelector(`[data-terminal-pane="${CSS.escape(paneId)}"]`);
       if (pane && terminalBrowserState.get(paneId)?.open) refreshTerminalFileBrowser(paneId, pane);
     });
     window.edex.onTerminalExit(({ paneId }) => {
       terminalInstances.get(paneId)?.writeln("\r\n[Terminal beendet]");
     });
+    // Register the resize listener once; do not capture a replaced workspace DOM.
+    window.addEventListener("resize", () => {
+      terminalInstances.forEach((terminal, id) => {
+        const pane = document.querySelector(`[data-terminal-pane="${CSS.escape(id)}"]`);
+        fitTerminalPane(id, terminal, pane?.querySelector("[data-terminal-output]"));
+      });
+    }, { passive: true });
   }
   if (!terminalPaneIds.length) terminalPaneIds.push(`terminal-${terminalNextPane++}`);
   grid.style.setProperty("--terminal-columns", terminalGridMode === "1x1" ? "1" : "2");
@@ -5853,10 +6370,16 @@ function bindTerminal() {
       pane.classList.toggle("terminal-pane-files", browser.open);
       browserButton.classList.toggle("on", browser.open);
       if (browser.open) refreshTerminalFileBrowser(id, pane);
+      else {
+        clearInterval(terminalBrowserTimers.get(id));
+        terminalBrowserTimers.delete(id);
+        delete browser.pending;
+      }
     });
     modeSelect?.addEventListener("change", async () => {
       if (modeSelect.value === "ssh") {
         const result = await openConnectionDialog("ssh", terminalSshOptions.get(id));
+        if (!terminalPaneIds.includes(id)) return;
         if (!result) {
           modeSelect.value = terminalModes.get(id) || "shell";
           return;
@@ -5888,10 +6411,10 @@ function bindTerminal() {
     });
     pane.querySelector("[data-terminal-close]")?.addEventListener("click", () => {
       window.edex.closeTerminal(id);
-      terminalStarted.delete(id);
-      terminalPaneIds.splice(terminalPaneIds.indexOf(id), 1);
-      terminalBuffers.delete(id);
-      disposeTerminalInstance(id);
+      const index = terminalPaneIds.indexOf(id);
+      if (index < 0) return;
+      terminalPaneIds.splice(index, 1);
+      forgetTerminalPane(id);
       if (!terminalPaneIds.length) terminalPaneIds.push(`terminal-${terminalNextPane++}`);
       bindTerminal();
     });
@@ -5901,7 +6424,7 @@ function bindTerminal() {
       terminalStarted.add(id);
       const shellType = currentMode === "ssh" ? "ssh" : "powershell";
       window.edex.createTerminal(id, terminalCwds.get(id), shellType, terminalSshOptions.get(id)).then((result) => {
-        if (!result?.cwd) return;
+        if (!terminalPaneIds.includes(id) || !result?.cwd) return;
         terminalCwds.set(id, result.cwd);
         const browserState = terminalBrowserState.get(id);
         if (browserState?.open) {
@@ -5909,6 +6432,7 @@ function bindTerminal() {
           refreshTerminalFileBrowser(id, pane);
         }
       }).catch?.((error) => {
+        if (!terminalPaneIds.includes(id)) return;
         terminalStarted.delete(id);
         if (currentMode === "ssh") {
           toast(error.message || "SSH-Sitzung konnte nicht gestartet werden");
@@ -5921,29 +6445,22 @@ function bindTerminal() {
       fileBrowser.hidden = false;
       pane.classList.add("terminal-pane-files");
       pane.querySelector("[data-terminal-browser]")?.classList.add("on");
-      if (modeSelect) modeSelect.value = "files";
       refreshTerminalFileBrowser(id, pane);
     }
   });
-  root.querySelector("[data-terminal-add]")?.addEventListener("click", () => {
+  const addButton = root.querySelector("[data-terminal-add]");
+  if (addButton) addButton.onclick = () => {
     if (terminalPaneIds.length >= 4) return;
     terminalPaneIds.push(`terminal-${terminalNextPane++}`);
     bindTerminal();
-  });
-  root.querySelector("[data-terminal-layout]")?.addEventListener("change", (event) => {
+  };
+  if (layoutSelect) layoutSelect.onchange = (event) => {
     terminalGridMode = event.target.value;
     if (terminalGridMode === "2x2" && terminalPaneIds.length < 2) {
       terminalPaneIds.push(`terminal-${terminalNextPane++}`);
     }
     bindTerminal();
-  });
-  window.addEventListener("resize", () => {
-    terminalInstances.forEach((terminal, id) => {
-      const pane = root.querySelector(`[data-terminal-pane="${CSS.escape(id)}"]`);
-      const output = pane?.querySelector("[data-terminal-output]");
-      fitTerminalPane(id, terminal, output);
-    });
-  }, { passive: true });
+  };
   if (status) status.textContent = `${terminalPaneIds.length} Terminal-Sitzung${terminalPaneIds.length === 1 ? "" : "en"}`;
 }
 
@@ -6183,8 +6700,9 @@ function bindCalendar() {
 async function refreshCalendar() {
   try {
     state.calNotes = await window.edex.getCalendarNotes() || {};
-  } catch {
-    state.calNotes = {};
+  } catch (error) {
+    console.error("[calendar]", error);
+    toast(String(error.message || error));
   }
   renderCalendar();
 }
@@ -6352,7 +6870,8 @@ function openCalNoteEditor(key) {
   modal.querySelectorAll("[data-del]").forEach((btn) => {
     btn.onclick = async (event) => {
       event.stopPropagation();
-      state.calNotes = await window.edex.removeCalendarNote(key, btn.dataset.del) || {};
+      try { state.calNotes = await window.edex.removeCalendarNote(key, btn.dataset.del) || {}; }
+      catch (error) { toast(String(error.message || error)); return; }
       renderCalendar();
       close();
       openCalNoteEditor(key);
@@ -6373,11 +6892,10 @@ function openCalNoteEditor(key) {
       return;
     }
     let result;
-    if (editingId) {
-      result = await window.edex.updateCalendarNote(key, editingId, text);
-    } else {
-      result = await window.edex.addCalendarNote(key, text);
-    }
+    try {
+      if (editingId) result = await window.edex.updateCalendarNote(key, editingId, text);
+      else result = await window.edex.addCalendarNote(key, text);
+    } catch (error) { toast(String(error.message || error)); return; }
     state.calNotes = result?.notes || result || {};
     renderCalendar();
     close();
@@ -6607,43 +7125,14 @@ function ensureDesktopEnabled() {
   return Boolean(document.getElementById("card_desktop"));
 }
 
-/** Remove panel id(s) from all persisted display layouts (closed = gone forever). */
+/** Remove retired panel types from working layouts, without replaying a stale full map. */
 async function purgePanelFromSavedLayouts(panelIds) {
-  const ids = (Array.isArray(panelIds) ? panelIds : [panelIds])
-    .map((id) => String(id || "").trim())
-    .filter(Boolean);
+  const ids = (Array.isArray(panelIds) ? panelIds : [panelIds]).filter(id => REMOVED_PANELS.has(id));
   if (!ids.length) return;
-  const layouts = state.settings?.displayLayouts;
-  if (!layouts || typeof layouts !== "object") return;
-  const next = {};
-  let changed = false;
-  for (const [displayId, entry] of Object.entries(layouts)) {
-    if (!entry?.layout) {
-      next[displayId] = entry;
-      continue;
-    }
-    const layout = { ...entry.layout };
-    let local = false;
-    for (const id of ids) {
-      if (layout[id]) {
-        delete layout[id];
-        local = true;
-      }
-    }
-    if (local) {
-      next[displayId] = { ...entry, layout };
-      changed = true;
-    } else {
-      next[displayId] = entry;
-    }
-  }
-  if (!changed) return;
   try {
-    const result = await window.edex.saveSettings({ displayLayouts: next });
+    const result = await window.edex.saveSettings({ retiredPanelCleanup: { ids, layoutRevision: Number(state.bootstrap?.settings?.presetLayoutRevision || 0) } });
     if (result?.settings) state.settings = result.settings;
-  } catch {
-    // ignore
-  }
+  } catch (error) { logUiAction("preset.cleanup", error.message); }
 }
 
 /** Resolve a real folder path for desktop tab open (folder or .lnk → folder). */
@@ -6809,17 +7298,25 @@ async function doScan() {
 }
 
 function confirmStudioDraftClose(modal) {
-  return modal.querySelector(".theme-studio-in-settings")?.__bockisConfirmDiscardDraft?.() !== false;
+  return !modal.querySelector(".theme-studio-in-settings")?.__bockisIsBusy?.()
+    && modal.querySelector(".theme-studio-in-settings")?.__bockisConfirmDiscardDraft?.() !== false
+    && modal.__performanceManager?.confirmDiscard?.() !== false;
 }
 
 function closeSettings(draftConfirmed = false) {
   const modal = document.getElementById("settingsEditor")?.closest(".modal_popup");
-  if (modal && !draftConfirmed && !confirmStudioDraftClose(modal)) return false;
+  if (modal && !draftConfirmed && (modal.__settingsSaving || modal.__confirmGeneralDraftClose?.() === false || !confirmStudioDraftClose(modal))) return false;
   if (modal?.querySelector(".theme-studio-in-settings")) {
     const studio = modal.querySelector(".theme-studio-in-settings");
+    studio?.__bockisDisposeLocale?.();
     studio?.__bockisStopDesktopPreview?.().catch?.((error) =>
       console.error("Theme Studio preview cleanup failed:", error));
   }
+  modal?.__performanceManager?.dispose();
+  modal?.__connectManager?.dispose();
+  modal?.__disposeDesignPickers?.();
+  modal?.__layoutPreview?.dispose();
+  modal?.__presetThumbnail?.dispose();
   clearSnapGuides();
   modal?.remove();
   return true;
@@ -6850,13 +7347,6 @@ function requestPresetName(parent) {
   });
 }
 
-function presetSettingsSnapshot(settings = state.settings) {
-  const snapshot = { ...settings };
-  delete snapshot.displayLayouts;
-  delete snapshot.presets;
-  return snapshot;
-}
-
 async function saveDesktopLayout() {
   snapAllLayoutToGrid();
   try {
@@ -6869,17 +7359,29 @@ async function saveDesktopLayout() {
   }
 }
 
+function planAdaptiveStart() {
+  return window.edexAdaptiveStart.plan({
+    ...workspaceRect(), grid: gridSize(), central: centralZoneRect(), primary: state.primary,
+    dockEnabled: dockEnabled(), dockPosition: state.displayDockSettings?.position || state.settings.dockPosition || "bottom",
+    dockHeight: window.dockPanel?.dockHeight?.(state) || 72,
+    edgeEnabled: window.edexMonitorLayout.edgeAvailable(state.settings)
+  });
+}
+
 async function resetDesktopLayout() {
-  state.layout = defaultWidgets();
-  state.desktopStage = defaultDesktop();
-  state.desktopEnabled = true;
+  const adaptive = planAdaptiveStart();
+  state.preservePresetGeometry = true;
+  state.presetTaskDockFixed = true;
+  state.layout = adaptive.layout;
+  if (dockEnabled()) state.layout.dock = { ...PANEL_META.dock.box, locked: true };
+  state.desktopStage = adaptive.desktopStage || defaultDesktop();
+  state.desktopEnabled = Boolean(adaptive.desktopStage);
   state.pathCards = [];
   state.desktopFolderTabs = [];
   state.desktopTabId = "classify";
-  snapAllLayoutToGrid();
   try {
-    await persistLayout();
     rebuildWorkspace();
+    await persistLayout();
     toast("Desktop-Layout zurückgesetzt");
   } catch (err) {
     toast(err?.message || "Layout konnte nicht zurückgesetzt werden");
@@ -6963,9 +7465,16 @@ function updateAvailableThemes(themes) {
 }
 
 function openSettings(focusPanel = "") {
-  if (document.getElementById("settingsEditor")) return;
+  const existing = document.getElementById("settingsEditor");
+  if (existing) {
+    if (focusPanel) existing.closest(".settings-modal")?.__navigateSettings?.(focusPanel);
+    return;
+  }
   const modal = document.createElement("div");
-  modal.className = "modal_popup info settings-modal";
+  modal.className = "modal_popup info settings-modal settings-ux44 settings-clean48";
+  modal.dataset.settingsMode = "standard";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-label", "Einstellungen");
   const applySettingsModalDimensions = (settings) => {
     const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1;
     const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 1;
@@ -7033,7 +7542,7 @@ function openSettings(focusPanel = "") {
     `<option value="${escapeHtml(t)}" ${t === state.themeName ? "selected" : ""}>${escapeHtml(t)}</option>`
   ).join("");
   const wallOpts = state.wallpapers.map((w) =>
-    `<option value="${escapeHtml(w.id)}" ${w.id === (state.settings.wallpaper || "grid") ? "selected" : ""}>${escapeHtml(window.edexI18n?.translateDynamic?.(w.label) || w.label)}</option>`
+    `<option value="${escapeHtml(w.id)}" ${w.id === (state.settings.wallpaper || "grid") ? "selected" : ""}>${escapeHtml(window.edexI18n?.t?.(`settings.design.wallpaper.${w.id}`) || window.edexI18n?.translateDynamic?.(w.label) || w.label)}</option>`
   ).join("");
   const presetOpts = (state.settings.presets || []).map((preset) =>
     `<option value="${escapeHtml(preset.name)}">${escapeHtml(preset.name)}</option>`
@@ -7072,18 +7581,21 @@ function openSettings(focusPanel = "") {
     <h2>Presets</h2>
     <div class="settings-footer preset-controls">
       <select id="set-preset" ${presetOpts ? "" : "disabled"}>
-        <option value="">Preset auswählen …</option>
+        <option value="" data-i18n="settings.presets.select">Preset auswählen …</option>
         ${presetOpts}
       </select>
-      <select id="set-startup-preset" ${presetOpts ? "" : "disabled"} title="Dieses Preset wird beim Start geladen">
-        <option value="">Kein Preset automatisch laden</option>
+      <select id="set-startup-preset" ${presetOpts ? "" : "disabled"} data-i18n-title="settings.presets.startupHint" title="Optional: Original-Preset bei jedem Programmstart laden (Arbeitsänderungen werden ersetzt)">
+        <option value="" data-i18n="settings.presets.last">Letzte Arbeitskonfiguration</option>
         ${((state.settings.presets || []).map((preset) =>
-          `<option value="${escapeHtml(preset.name)}" ${preset.name === state.settings.startupPreset ? "selected" : ""}>Start: ${escapeHtml(preset.name)}</option>`
+          `<option value="${escapeHtml(preset.name)}" ${state.settings.startupPresetMode === "preset" && preset.name === state.settings.startupPreset ? "selected" : ""}>Start: ${escapeHtml(preset.name)}</option>`
         )).join("")}
       </select>
-      <button type="button" id="set-preset-save">Als Preset speichern</button>
-      <button type="button" id="set-preset-load" ${presetOpts ? "" : "disabled"}>Preset laden</button>
-      <button type="button" id="set-preset-delete" ${presetOpts ? "" : "disabled"}>Preset löschen</button>
+      <button type="button" id="set-preset-save" data-i18n="settings.presets.create">Neues Preset speichern</button>
+      <button type="button" id="set-preset-update" data-i18n="settings.presets.update" ${presetOpts ? "" : "disabled"}>Preset aktualisieren</button>
+      <button type="button" id="set-preset-load" data-i18n="settings.presets.load" ${presetOpts ? "" : "disabled"}>Preset laden / zurücksetzen</button>
+      <button type="button" id="set-preset-standard" data-i18n="settings.presets.standard">BOCKIS Standard laden (schreibgeschützt)</button>
+      <button type="button" id="set-preset-delete" data-i18n="settings.presets.delete" ${presetOpts ? "" : "disabled"}>Preset löschen</button>
+      <p class="settings-preset-note" data-i18n="settings.presets.help">Normales Speichern ändert nur die Arbeitskonfiguration. Ein Preset speichert den zuletzt gespeicherten Desktop-Zustand. Zum Zurücksetzen das Original-Preset erneut laden.</p>
     </div>
     <h2>畫面與外觀（解析度與網格全顯示器同步）</h2>
     <table id="settingsEditor">
@@ -7107,8 +7619,8 @@ function openSettings(focusPanel = "") {
         </div></td>
       </tr>
       <tr class="settings-compact-pair">
-        <td>eDEX-Vorschau</td>
-        <td>Breite und Höhe des Vorschaufensters in Pixeln</td>
+        <td data-i18n="settings.live.centralTitle">Zentrale Vorschau</td>
+        <td data-i18n="settings.live.centralSize">Maximale Breite und Höhe der Live-Ansicht in Pixeln (abhängig vom verfügbaren Platz)</td>
         <td><div class="settings-compact-fields">
           <label>Breite <input id="set-preview-width" type="number" min="360" max="900" step="10" value="${Math.round(Number(state.settings.previewModalWidth) || 520)}"></label>
           <label>Höhe <input id="set-preview-height" type="number" min="360" max="1000" step="10" value="${Math.round(Number(state.settings.previewModalHeight) || 720)}"></label>
@@ -7127,7 +7639,7 @@ function openSettings(focusPanel = "") {
       <tr id="set-windows-sync-row">
         <td>Windows-Synchronisierung</td>
         <td>Einzelne Windows-Anpassungen im Theme Studio aktivieren, testen und wiederherstellen</td>
-        <td>Modular verwaltet</td>
+        <td><button type="button" id="set-windows-sync-open" data-i18n="settings.live.centralWindowsManager">Windows Style öffnen</button></td>
       </tr>
       <tr>
         <td>Theme-Hintergrund beibehalten</td>
@@ -7174,9 +7686,17 @@ function openSettings(focusPanel = "") {
         <td><input id="set-snap" type="checkbox" ${state.settings.snapWidgets !== false ? "checked" : ""}></td>
       </tr>
       <tr>
-        <td>底部 Dock</td>
-        <td>主螢幕底邊背景條；寬度跟隨任務欄圖示；不遮擋點擊</td>
+        <td data-i18n="settings.dockEnabledLabel">Dock aktivieren</td>
+        <td data-i18n="settings.dockEnabledScope">Dock am oberen oder unteren Bildschirmrand dieses Monitors.</td>
         <td><input id="set-dock" type="checkbox" ${dockEnabled() ? "checked" : ""}></td>
+      </tr>
+      <tr>
+        <td data-i18n="settings.dockPosition">Dock-Position</td>
+        <td data-i18n="settings.dockPositionHelp">Bildschirmrand dieses Monitors.</td>
+        <td><select id="set-dock-position" ${!dockEnabled() ? "disabled" : ""}>
+          <option value="top" data-i18n="settings.dockTop" ${state.displayDockSettings?.position === "top" ? "selected" : ""}>Oben</option>
+          <option value="bottom" data-i18n="settings.dockBottom" ${state.displayDockSettings?.position !== "top" ? "selected" : ""}>Unten</option>
+        </select></td>
       </tr>
       <tr>
         <td>Windows-Taskbar-Integration</td>
@@ -7188,9 +7708,9 @@ function openSettings(focusPanel = "") {
         <td>圓角 / 梯形 / 直角；邊框帶電路發光點</td>
         <td>
           <select id="set-dock-frame" ${!dockEnabled() ? "disabled" : ""}>
-            <option value="rounded" ${(state.settings?.dockFrameStyle || "rounded") === "rounded" ? "selected" : ""}>圓角</option>
-            <option value="trapezoid" ${state.settings?.dockFrameStyle === "trapezoid" ? "selected" : ""}>梯形</option>
-            <option value="rect" ${state.settings?.dockFrameStyle === "rect" ? "selected" : ""}>直角</option>
+            <option value="rounded" ${(state.displayDockSettings?.frameStyle || state.settings?.dockFrameStyle || "rounded") === "rounded" ? "selected" : ""}>圓角</option>
+            <option value="trapezoid" ${(state.displayDockSettings?.frameStyle || state.settings?.dockFrameStyle) === "trapezoid" ? "selected" : ""}>梯形</option>
+            <option value="rect" ${(state.displayDockSettings?.frameStyle || state.settings?.dockFrameStyle) === "rect" ? "selected" : ""}>直角</option>
           </select>
         </td>
       </tr>
@@ -7215,7 +7735,11 @@ function openSettings(focusPanel = "") {
             <option value="full-grid" data-i18n="settings.layoutProfile.fullGrid" ${layoutProfile === "full-grid" ? "selected" : ""}>Vollbild-Grid</option>
             <option value="custom" data-i18n="settings.layoutProfile.custom" ${layoutProfile === "custom" ? "selected" : ""}>Benutzerdefiniert</option>
           </select>
+          <small class="settings-control-help" data-i18n="settings.monitorScopeHint">Nur dieser Monitor, sofern nicht alle ausgewählt sind.</small>
+          <label><span data-i18n="settings.monitorSelect">Monitor auswählen</span> <select id="set-monitor-target">${(state.displays || []).map(d=>`<option value="${escapeHtml(String(d.id))}" ${Number(d.id)===Number(state.displayId)?"selected":""}>${escapeHtml(d.label || String(d.id))}</option>`).join("")}</select></label>
+          <button type="button" id="set-monitor-open" data-i18n="settings.monitorOpen">Monitor-Einstellungen öffnen</button>
           <small id="set-layout-profile-status" class="settings-control-help">${escapeHtml(layoutProfileLabel)}</small>
+          <label><input id="set-layout-all-displays" type="checkbox"> <span data-i18n="settings.layoutAllDisplays">Layout auf alle verbundenen Monitore anwenden</span></label>
         </td>
       </tr>
       <tr>
@@ -7242,8 +7766,23 @@ function openSettings(focusPanel = "") {
       </tr>
       <tr>
         <td>Rastergröße</td>
-        <td>Alle Monitore verwenden denselben Rasterabstand in Pixeln</td>
+        <td data-i18n="settings.gridScope">Basis-Rastergröße dieses Monitors; effektive Größe siehe Live-Ansicht.</td>
         <td><input id="set-grid" type="number" min="12" max="96" step="1" value="${settingsGridSize()}"></td>
+      </tr>
+      <tr>
+        <td>Live Grid</td>
+        <td data-i18n="liveGrid.normalDragHint">Ziehen: Live Grid · Alt + Ziehen: Monitortransfer</td>
+        <td><label><input id="set-live-grid-drag" type="checkbox" ${state.settings.liveGridOnDrag===true?"checked":""}> <span data-i18n="liveGrid.normalDrag">Live Grid beim normalen Ziehen</span></label></td>
+      </tr>
+      <tr>
+        <td data-i18n="liveGrid.opacity">Deckkraft</td>
+        <td>Live Grid</td>
+        <td><input id="set-live-grid-opacity" type="number" min="15" max="80" value="${Math.max(15,Math.min(80,Number(state.settings.liveGridOpacity)||35))}"> %</td>
+      </tr>
+      <tr>
+        <td data-i18n="liveGrid.compact">Kleinere Freiflächen nutzen</td>
+        <td>Live Grid · <span data-i18n="liveGrid.fit">Automatisch einpassen</span></td>
+        <td><input id="set-live-grid-compact" type="checkbox" ${state.settings.liveGridCompact===true?"checked":""}></td>
       </tr>
       <tr>
         <td>Uhr als Panel</td>
@@ -7266,8 +7805,16 @@ function openSettings(focusPanel = "") {
         <td><input id="set-rain-speed" type="text" inputmode="decimal" spellcheck="false" value="${rainSpeed()}"></td>
       </tr>
       <tr>
-        <td>Layout-Auflösung</td>
-        <td>Für alle Monitore synchron. 2K-Bildschirme werden proportional skaliert</td>
+        <td data-i18n="settings.desktopMouseMode">Desktop-Mausmodus</td>
+        <td data-i18n="settings.desktopMouseModeHelp">Standard: vollständige BOCKIS-Oberfläche. Overlay: freie Bereiche an Windows durchreichen.</td>
+        <td><select id="set-desktop-mouse-mode">
+          <option value="desktop" data-i18n="settings.desktopMouseNative" ${state.settings.desktopMouseMode !== "overlay" ? "selected" : ""}>Eigenständiger Desktop (Standard)</option>
+          <option value="overlay" data-i18n="settings.desktopMouseOverlay" ${state.settings.desktopMouseMode === "overlay" ? "selected" : ""}>Windows-Overlay (Click-through)</option>
+        </select></td>
+      </tr>
+      <tr>
+        <td data-i18n="settings.layoutReference">Layout-Referenzauflösung</td>
+        <td data-i18n="settings.layoutResolutionScope">Referenzauflösung für dieses Monitorprofil (keine Änderung der Windows-Auflösung).</td>
         <td>
           <select id="set-layout-mode">
             <option value="2k" ${layoutMode() === "2k" ? "selected" : ""}>2K（2560×1440）</option>
@@ -7286,12 +7833,14 @@ function openSettings(focusPanel = "") {
       <span id="settings-save-status" class="settings-save-status" aria-live="polite">Keine ungespeicherten Änderungen</span>
       <button type="button" id="set-quit">Programm beenden</button>
       <button type="button" id="set-cancel">Schließen</button>
-      <button type="button" id="set-save" title="Speichert die allgemeinen eDEX-Einstellungen. Theme-Änderungen werden separat im Theme Studio gespeichert.">Einstellungen speichern</button>
+      <button type="button" id="set-save" data-i18n-title="settings.ux.saveAllHint" title="Speichert Einstellungen und Leistungsprofil. Offene Theme-Änderungen werden zuerst zur bewussten Speicherung geöffnet.">Einstellungen speichern</button>
     </div>
   `;
   const settingsTable = modal.querySelector("#settingsEditor");
   const menuEntries = new Map();
   let activateSettingsSubmenu = null;
+  let smartStatus = () => {};
+  let activeSettingsPage = "overview";
   if (settingsTable) {
     const headings = [...modal.querySelectorAll(":scope > h2")];
     const [languageHeading, presetsHeading, displayHeading] = headings;
@@ -7327,46 +7876,55 @@ function openSettings(focusPanel = "") {
 
     const rowContains = (row, id) => Boolean(row.querySelector(`#${id}`));
     const sectionForRow = (row, index) => {
-      if (index < 2
-        || rowContains(row, "set-window-zone-enabled")
-        || rowContains(row, "set-zone-left")
-        || rowContains(row, "set-grid")
-        || rowContains(row, "set-settings-width")
-        || rowContains(row, "set-settings-height")
-        || rowContains(row, "set-preview-width")
-        || rowContains(row, "set-preview-height")
-        || rowContains(row, "set-layout-profile")
-        || rowContains(row, "set-layout-mode")
-        || rowContains(row, "set-ui-scale")) return "layout";
-      if (rowContains(row, "set-theme")
-        || rowContains(row, "set-keep-theme-wallpaper")
-        || rowContains(row, "set-wall")
-        || rowContains(row, "set-windows-wallpaper")) return "background";
+      if (index < 2) return "display-info";
+      const groups = {
+        "interface": ["set-settings-width", "set-preview-width"],
+        "display-info": ["set-layout-mode", "set-ui-scale", "set-desktop-mouse-mode"],
+        "layout": ["set-layout-profile"],
+        "scale-zone": ["set-window-zone-enabled"],
+        "edge-zone": ["set-edge-zone-enabled", "set-zone-left"],
+        "grid": ["set-grid"],
+        "live-grid": ["set-live-grid-drag", "set-live-grid-opacity", "set-live-grid-compact", "set-snap"],
+        "background": ["set-theme", "set-keep-theme-wallpaper", "set-wall", "set-windows-wallpaper", "set-rain-font", "set-rain-speed"],
+        "dock": ["set-dock", "set-dock-position", "set-dock-frame", "set-dock-label-color-mode"],
+        "panels": ["set-icon-view", "set-clock-panel", "set-search-font", "set-taskbar-integration"],
+        "extensions": ["set-rainmeter"],
+        "startup": ["set-start-with-windows", "set-check-updates"]
+      };
       if (row.id === "set-windows-sync-row") return "windows-sync";
-      if (rowContains(row, "set-rainmeter")
-        || rowContains(row, "set-rain-font")
-        || rowContains(row, "set-rain-speed")) return "extensions";
-      if (rowContains(row, "set-start-with-windows")
-        || rowContains(row, "set-check-updates")) return "startup";
-      if (rowContains(row, "set-icon-view")
-        || rowContains(row, "set-snap")
-        || rowContains(row, "set-dock")
-        || rowContains(row, "set-taskbar-integration")
-        || rowContains(row, "set-dock-frame")
-        || rowContains(row, "set-dock-label-color-mode")
-        || rowContains(row, "set-clock-panel")
-        || rowContains(row, "set-search-font")) return "panels";
-      return "startup";
+      return Object.keys(groups).find(key => groups[key].some(id => rowContains(row, id))) || "other";
     };
-
+    const translated = (key, fallback) => {
+      const value = window.edexI18n?.t?.(key);
+      return value && value !== key ? value : fallback;
+    };
+    const overviewBody = addPanel("overview", translated("settings.nav.overview", "Übersicht"));
     addPanel("language", "Sprache", "Sprache der eDEX-Oberfläche festlegen.");
     addPanel("presets", "Presets", "Gespeicherte Layouts auswählen, laden und verwalten.");
     addPanel("startup", "Start & Updates", "Startverhalten und Versionsprüfung verwalten.");
-    addPanel("layout", "Raster & Layout", "Anzeigeinformationen, Skalierung und geschützte Desktop-Zonen.");
-    addPanel("background", "Theme & Hintergrund", "eDEX-Theme sowie Desktop-Hintergründe konfigurieren.");
-    addPanel("panels", "Panels & Dock", "Desktop-Icons, Panels, Dock und Schriftoptionen verwalten.");
-    addPanel("extensions", "Erweiterungen", "Rainmeter und Code-Regen-Effekte konfigurieren.");
-    addPanel("windows-sync", "Windows-Synchronisierung", "Status der einzeln verwalteten Windows-Anpassungen.");
+    addPanel("interface", translated("settings.nav.interface", "Bedienoberfläche"));
+    addPanel("display-info", translated("settings.nav.displayInfo", "Auflösung & Skalierung"));
+    addPanel("layout", translated("settings.nav.layoutMode", "Layout-Modus"));
+    addPanel("scale-zone", translated("settings.nav.scaleZone", "Skalierzone"), translated("settings.live.scaleHelp", "Die Skalierzone ist die zentrale Arbeitsfläche. Ihre Grenzen werden gemeinsam mit der Randzone eingestellt."));
+    const scaleHelp = panels.get("scale-zone").querySelector(".settings-view-panel-body");
+    const zoneLink = document.createElement("button");
+    zoneLink.type = "button"; zoneLink.textContent = translated("settings.live.editMargins", "Zonengrenzen bearbeiten");
+    zoneLink.addEventListener("click", () => activateSettingsSubmenu?.("edge-zone"));
+    scaleHelp?.append(zoneLink);
+    const edgeBody=addPanel("edge-zone", translated("settings.nav.edgeZone", "Randzone"));
+    const scaleLink=document.createElement("button"); scaleLink.type="button";
+    scaleLink.className="settings-zone-link"; scaleLink.textContent=translated("settings.clean.scaleLink","Skalierzone einstellen");
+    scaleLink.addEventListener("click",()=>activateSettingsSubmenu?.("scale-zone")); edgeBody.append(scaleLink);
+    addPanel("grid", translated("settings.nav.grid", "Raster & Hintergrundraster"));
+    addPanel("live-grid", translated("settings.nav.liveGrid", "Live Grid & Positionierung"));
+    addPanel("background", "Theme & Hintergrund");
+    addPanel("panels", translated("settings.nav.panels", "Panel-Einstellungen"));
+    addPanel("dock", translated("settings.nav.dock", "Dock"));
+    addPanel("extensions", "Rainmeter");
+    const connectBody = addPanel("connect", translated("settings.nav.connect", "Touch Portal Connect"));
+    addPanel("windows-sync", "Windows-Synchronisierung");
+    const performanceBody = addPanel("performance", translated("settings.nav.performance", "Performance Manager"));
+    addPanel("other", translated("settings.nav.other", "Weitere Einstellungen"));
     const tourManagerBody = addPanel("tours", "Touren & Hilfe", "Einführungen starten, ihren Status prüfen oder die Tour-Fortschritte zurücksetzen.");
     const tourManager = document.createElement("div");
     tourManager.className = "settings-tour-manager";
@@ -7405,48 +7963,92 @@ function openSettings(focusPanel = "") {
       }
       rowBodies.get(destination).append(row);
     });
-    const primaryTable = rowTables.get("layout");
+    const primaryTable = rowTables.get("layout") || rowTables.get("display-info");
     if (primaryTable) primaryTable.id = "settingsEditor";
     displayHeading?.remove();
     settingsTable.remove();
 
-    const navigationTree = [
-      {
-        id: "general", label: "Allgemein", icon: "⚙", children: [
-          { id: "language", label: "Sprache", panel: "language" },
-          { id: "presets", label: "Presets", panel: "presets" },
-          { id: "startup", label: "Start & Updates", panel: "startup" },
-          { id: "tours", label: "Touren & Hilfe", panel: "tours" }
-        ]
-      },
-      {
-        id: "display", label: "Anzeige & Monitore", icon: "▣", children: [
-          { id: "layout", label: "Raster & Layout", panel: "layout" },
-          { id: "background", label: "Theme & Hintergrund", panel: "background" }
-        ]
-      },
-      {
-        id: "modules", label: "Panels & Module", icon: "▦", children: [
-          { id: "panels", label: "Panels & Dock", panel: "panels" },
-          { id: "extensions", label: "Erweiterungen", panel: "extensions" }
-        ]
-      },
-      {
-        id: "studio", label: "Theme Studio", icon: "◉", children: [
-          { id: "theme-library", label: "Theme-Bibliothek", panel: "studio", section: "edex", anchor: "theme-library" },
-          { id: "studio-colors", label: "eDEX-Farben", panel: "studio", section: "edex", anchor: "edex-colors" },
-          { id: "studio-panels", label: "Fenster & Panels", panel: "studio", section: "edex", anchor: "panel-design" },
-          { id: "windows-style", label: "Windows Style", panel: "studio", section: "windows", anchor: "windows-style-overview" }
-        ]
-      },
-      {
-        id: "system", label: "System & Sicherheit", icon: "⛨", children: [
-          { id: "windows-sync", label: "Windows-Synchronisierung", panel: "windows-sync" },
-          { id: "profiles", label: "Profile & Wiederherstellung", panel: "studio", section: "profiles", anchor: "profiles" }
-        ]
-      }
+    const originalNavigationTree = [
+      { id: "overview", label: "Übersicht", icon: "⌂", children: [{ id: "overview", label: "Control Center", panel: "overview", key: "overview" }] },
+      { id: "general", label: "Allgemein", icon: "⚙", children: [
+        { id: "language", label: "Sprache", panel: "language" },
+        { id: "interface", label: "Bedienoberfläche", panel: "interface", key: "interface" },
+        { id: "startup", label: "Start & Updates", panel: "startup" }
+      ] },
+      { id: "display", label: "Anzeige & Monitore", icon: "▣", children: [
+        { id: "display-info", label: "Auflösung & Skalierung", panel: "display-info", key: "displayInfo" }
+      ] },
+      { id: "zones", label: "Layout & Zonen", icon: "▦", children: [
+        { id: "layout", label: "Layout-Modus", panel: "layout", key: "layoutMode" },
+        { id: "scale-zone", label: "Skalierzone", panel: "scale-zone", key: "scaleZone" },
+        { id: "edge-zone", label: "Randzone", panel: "edge-zone", key: "edgeZone" },
+        { id: "grid", label: "Raster & Hintergrundraster", panel: "grid", key: "grid" },
+        { id: "live-grid", label: "Live Grid & Positionierung", panel: "live-grid", key: "liveGrid" }
+      ] },
+      { id: "modules", label: "Panels & Dock", icon: "▦", children: [
+        { id: "panels", label: "Panel-Einstellungen", panel: "panels" },
+        { id: "dock", label: "Dock", panel: "dock", key: "dock" }
+      ] },
+      { id: "presets", label: "Presets", icon: "▤", children: [
+        { id: "presets", label: "Presets", panel: "presets" }
+      ] },
+      { id: "studio", label: "Theme Studio", icon: "◉", children: [
+        { id: "background", label: "Theme & Hintergrund", panel: "background" },
+        { id: "theme-library", label: "Theme-Bibliothek", panel: "studio", section: "edex", anchor: "theme-library" },
+        { id: "studio-colors", label: "eDEX-Farben", panel: "studio", section: "edex", anchor: "edex-colors" },
+        { id: "studio-panels", label: "Fenster & Panels", panel: "studio", section: "edex", anchor: "panel-design" }
+      ] },
+      { id: "integrations", label: "Integrationen", icon: "◇", children: [
+        { id: "connect", label: "Touch Portal Connect", panel: "connect", key: "connect" },
+        { id: "extensions", label: "Rainmeter", panel: "extensions", key: "rainmeter" }
+      ] },
+      { id: "windows", label: "Windows-Integration", icon: "▣", children: [
+        { id: "windows-style", label: "Windows Style", panel: "studio", section: "windows", anchor: "windows-style-overview" },
+        { id: "windows-sync", label: "Windows-Synchronisierung", panel: "windows-sync" }
+      ] },
+      { id: "system", label: "System & Sicherheit", icon: "⛨", children: [
+        { id: "performance", label: "Leistung & Diagnose", panel: "performance", key: "performance" },
+        { id: "profiles", label: "Profile & Wiederherstellung", panel: "studio", section: "profiles", anchor: "profiles" },
+        { id: "other", label: "Weitere Einstellungen", panel: "other", key: "other" }
+      ] },
+      { id: "help", label: "Hilfe & Einführung", icon: "?", children: [
+        { id: "tours", label: "Touren & Hilfe", panel: "tours" }
+      ] }
     ];
-
+    // Keep an explicit catch-all visible only when an unclassified control exists.
+    if (!rowTables.has("other")) originalNavigationTree.find(c => c.id === "system").children.pop();
+    const groupPages = id => originalNavigationTree.find(c => c.id === id).children;
+    const navigationTree = [
+      {id:"general", label:"Allgemein", icon:"⚙", children:[...groupPages("overview"),...groupPages("general"),...groupPages("display")]},
+      {id:"zones", label:"Arbeitsfläche", icon:"▦", children:groupPages("zones")},
+      {id:"modules", label:"Panels & Dock", icon:"▣", children:groupPages("modules")},
+      {id:"studio", label:"Design", icon:"◉", children:groupPages("studio")},
+      {id:"system", label:"System", icon:"◇", children:[...groupPages("windows"),...groupPages("integrations"),...groupPages("system").filter(c=>c.id!=="profiles")]},
+      {id:"presets", label:"Verwaltung", icon:"▤", children:[...groupPages("presets"),...groupPages("system").filter(c=>c.id==="profiles"),...groupPages("help")]}
+    ];
+    const modeLabel = document.createElement("label"); modeLabel.className="settings-clean-mode";
+    const modeInput = document.createElement("input"); modeInput.type="checkbox"; modeInput.checked=false;
+    const modeText = document.createElement("span"); modeText.textContent=translated("settings.clean.expert", "Expertenmodus");
+    modeInput.setAttribute("aria-label",modeText.textContent);
+    modeLabel.append(modeInput,modeText);
+    modeInput.addEventListener("change",()=>{
+      modal.dataset.settingsMode=modeInput.checked?"expert":"standard";
+      syncZoneMode();
+      if(!modeInput.checked) {
+        const direct=modal.querySelector(".settings-zone-direct"); if(direct)direct.open=true;
+        modal.__layoutPreview?.resetView?.();
+      }
+      filterSettingsNavigation();
+      activateSettingsSubmenu?.(activeSettingsPage);
+    });
+    const syncZoneMode=()=>{
+      const standard=modal.dataset.settingsMode!=="expert";
+      const table=rowTables.get("edge-zone");
+      if(table)panels.get(standard?"scale-zone":"edge-zone").querySelector(".settings-view-panel-body").append(table);
+      const scale=menuEntries.get("scale-zone")?.button;
+      if(scale){scale.dataset.i18n=standard?"settings.clean.zones":"settings.nav.scaleZone";scale.textContent=translated(scale.dataset.i18n,standard?"Skalierzone & Randzone":"Skalierzone");}
+      zoneLink.hidden=standard;
+    };
     const workspace = document.createElement("div");
     workspace.className = "settings-workspace";
     const sidebar = document.createElement("aside");
@@ -7460,6 +8062,9 @@ function openSettings(focusPanel = "") {
     search.dataset.i18nPlaceholder = "settings.search";
     search.setAttribute("aria-label", "Einstellungen suchen");
     searchLabel.append(search);
+    const searchFeedback = document.createElement("p");
+    searchFeedback.className = "settings-search-feedback";
+    searchFeedback.setAttribute("role", "status"); searchFeedback.hidden = true;
     const navigation = document.createElement("nav");
     navigation.className = "settings-navigation";
     navigation.setAttribute("aria-label", "Einstellungskategorien");
@@ -7479,7 +8084,7 @@ function openSettings(focusPanel = "") {
       icon.textContent = category.icon;
       const label = document.createElement("span");
       label.dataset.i18n = `settings.category.${category.id}`;
-      label.textContent = window.edexI18n?.t?.(label.dataset.i18n) || category.label;
+      label.textContent = translated(label.dataset.i18n, category.label);
       const caret = document.createElement("span");
       caret.className = "settings-category-caret";
       caret.setAttribute("aria-hidden", "true");
@@ -7494,8 +8099,8 @@ function openSettings(focusPanel = "") {
         button.type = "button";
         button.className = "settings-submenu";
         button.dataset.submenu = child.id;
-        button.dataset.i18n = ({"language":"settings.nav.language","presets":"settings.nav.presets","startup":"settings.nav.startup","tours":"settings.nav.tours","layout":"settings.nav.layout","background":"settings.nav.background","panels":"settings.nav.panels","extensions":"settings.nav.extensions","theme-library":"settings.nav.library","studio-colors":"settings.nav.colors","studio-panels":"settings.nav.design","windows-style":"settings.nav.windowsStyle","windows-sync":"settings.nav.sync","profiles":"settings.nav.profiles"})[child.id];
-        button.textContent = window.edexI18n?.t?.(button.dataset.i18n) || child.label;
+        button.dataset.i18n = child.key ? `settings.nav.${child.key}` : ({"language":"settings.nav.language","presets":"settings.nav.presets","startup":"settings.nav.startup","tours":"settings.nav.tours","layout":"settings.nav.layout","background":"settings.nav.background","panels":"settings.nav.panels","extensions":"settings.nav.extensions","theme-library":"settings.nav.library","studio-colors":"settings.nav.colors","studio-panels":"settings.nav.design","windows-style":"settings.nav.windowsStyle","windows-sync":"settings.nav.sync","profiles":"settings.nav.profiles"})[child.id];
+        button.textContent = translated(button.dataset.i18n, child.label);
         button.setAttribute("aria-current", "false");
         children.append(button);
         menuEntries.set(child.id, { ...child, category, group, button });
@@ -7515,14 +8120,88 @@ function openSettings(focusPanel = "") {
     viewHeader.className = "settings-view-header";
     const breadcrumb = document.createElement("div");
     breadcrumb.className = "settings-breadcrumb";
+    const viewScope = document.createElement("p");
+    viewScope.className = "settings-view-scope";
     const viewTitle = document.createElement("h2");
     viewTitle.className = "settings-view-title";
-    viewHeader.append(breadcrumb, viewTitle);
+    viewTitle.setAttribute("tabindex", "-1");
+    const smartActions = document.createElement("div"); smartActions.className = "settings-smart-actions";
+    const home = document.createElement("button"); home.type="button"; home.textContent=translated("settings.smart.home", "Control Center"); home.dataset.smartHome="";
+    home.addEventListener("click",()=>activateSettingsSubmenu?.("overview"));
+    const reset = document.createElement("button"); reset.type="button"; reset.textContent=translated("settings.smart.reset", "Bereich zurücksetzen"); reset.dataset.smartReset=""; reset.hidden=true;
+    reset.addEventListener("click",()=>modal.__resetSettingsPage?.(activeSettingsPage));
+    const dirtyLabel=document.createElement("span"); dirtyLabel.className="settings-smart-page-state";
+    smartActions.append(home, reset, dirtyLabel);
+    viewHeader.append(breadcrumb, viewTitle, viewScope, smartActions);
     const viewBody = document.createElement("div");
     viewBody.className = "settings-view-body";
     panels.forEach((panel) => viewBody.append(panel));
     main.append(viewHeader, viewBody);
-    sidebar.append(searchLabel, navigation);
+    // Reuse the actual monitor selector and existing IPC; no duplicate inputs.
+    const monitorSelect = modal.querySelector("#set-monitor-target");
+    const monitorOpen = modal.querySelector("#set-monitor-open");
+    if (monitorSelect?.parentElement && monitorOpen?.parentElement) {
+      const monitorBar = document.createElement("div");
+      monitorBar.className = "settings-monitor-bar";
+      monitorBar.append(monitorSelect.parentElement, monitorOpen);
+      viewHeader.append(monitorBar);
+    }
+    const livePreview = window.edexSettingsPreview?.attach?.({ modal, main, state,
+      gridSize, layoutFitScale, workspaceRect, pxFromBox, panelDisplayTitle,
+      isPanelVisible: id => Boolean(PANEL_META[id] && id !== "status" && document.getElementById(`card_${id}`)),
+      centralZoneRect: window.edexDesktopLayout.centralZoneRect, translate: translated, onPanelResize: renderClock,
+      onEdit: () => { viewTitle.focus?.({preventScroll:true}); viewBody.scrollTop=0; },
+      navigate: id => activateSettingsSubmenu?.(id),
+      zonePadHosts: Object.fromEntries(["scale-zone", "edge-zone"].map(id => [id, panels.get(id)?.querySelector(".settings-view-panel-body")])) });
+    modal.__layoutPreview = livePreview;
+    const performanceManager = window.edexPerformanceManager?.attach?.({ host: performanceBody, previewHost: livePreview?.slots?.performance, state, translate: translated,
+      onDirty: dirty => {
+        const footer = modal.querySelector("#settings-save-status");
+        if (footer) footer.dataset.performanceDirty = String(dirty);
+        modal.__refreshGeneralDraftStatus?.();
+      },
+      read: () => window.edex.getResourceStatus(),
+      runtime: () => window.edexEffects?.performanceStatus?.(),
+      save: async (draft, expected) => {
+        const result = await window.edex.savePerformanceProfile(draft, expected);
+        state.settings = { ...state.settings, displayPerformanceProfiles: result.displayPerformanceProfiles };
+        try { window.edexEffects?.setPerformanceProfile?.(result.profile); }
+        catch (error) { console.error("[Settings] Leistungsprofil gespeichert, Anwendung fehlgeschlagen:", error); toast(`Leistungsprofil gespeichert, Anwendung fehlgeschlagen: ${error.message || error}`); }
+        return result.profile;
+      }
+    });
+    modal.__performanceManager = performanceManager;
+    const connectManager = window.edexConnectManager?.attach?.({ host: connectBody, previewHost: livePreview?.slots?.connect, translate: translated,
+      read: () => window.edex.getConnectManagerStatus(), enable: value => window.edex.setConnectManagerEnabled(value),
+      copy: () => window.edex.copyConnectManagerToken(), test: () => window.edex.testConnectManager(), preview: () => window.edex.getConnectPreview() });
+    modal.__connectManager = connectManager;
+    const overview = window.edexSettingsPreview?.attachOverview?.({host:overviewBody,state,workspaceRect,gridSize,
+      isPanelVisible: id => Boolean(PANEL_META[id] && id !== "status" && document.getElementById(`card_${id}`)),
+      translate:translated,navigate:id=>activateSettingsSubmenu?.(id)});
+    smartStatus = () => {
+      const draft=modal.__smartDraft?.(); if(!draft)return;
+      const counts=draft.counts;
+      const entries=[];
+      menuEntries.forEach(({button,id,group,label})=>{
+        const combined=modal.dataset.settingsMode!=="expert";
+        const count=(counts.get(id)||0)+(combined&&id==="scale-zone"?(counts.get("edge-zone")||0):0);
+        const pending=!(combined&&id==="edge-zone")&&(count>0||(id==='theme-library'&&draft.theme)||(id==='performance'&&draft.performance));
+        button.classList.toggle('has-settings-draft',pending);
+        const name=translated(button.dataset.i18n,label);
+        button.dataset.pending=String(pending);
+        button.setAttribute('aria-label',pending?`${name} · ${translated('settings.smart.managerPending','Entwurf offen')}`:name);
+        if(pending)entries.push({page:id,label:name,count});
+      });
+      for(const category of navigationTree){const group=navigation.querySelector(`[data-category="${category.id}"]`);group?.classList.toggle('has-settings-draft',category.children.some(child=>entries.some(entry=>entry.page===child.id)));}
+      overview?.updateChanges?.(entries);
+      home.hidden=activeSettingsPage==='overview';
+      const resetCount=draft.resetCount(activeSettingsPage);
+      reset.hidden=resetCount===0;
+      reset.disabled=!!modal.__settingsSaving;
+      reset.title=translated(['layout','scale-zone','edge-zone'].includes(activeSettingsPage)?'settings.smart.resetZonesHint':'settings.smart.resetHint','Nur offene Entwurfswerte zurücksetzen.');
+      dirtyLabel.textContent=resetCount?translated(resetCount===1?'settings.smart.oneField':'settings.smart.fieldCount','{count} geänderte Felder').replace('{count}',String(resetCount)):entries.some(entry=>entry.page===activeSettingsPage)||(['studio-colors','studio-panels'].includes(activeSettingsPage)&&draft.theme)?translated('settings.smart.managerPending','Entwurf offen'):'';
+    };
+    sidebar.append(searchLabel, searchFeedback, navigation, modeLabel);
     workspace.append(sidebar, main);
     modal.querySelector("h1")?.after(workspace);
     if (settingsFooter) {
@@ -7530,13 +8209,23 @@ function openSettings(focusPanel = "") {
       modal.append(settingsFooter);
     }
 
+    const ensureStudio = () => {
+      if (studioHost.dataset.mounted) return;
+      window.BockisThemeStudio?.mount?.(studioHost, {
+        embedded: true, externalNavigation: true, runtimeThemeName: state.themeName,
+        runtimeTheme: state.theme, runtimeSettings: state.settings, previewSlots: livePreview?.slots,
+        navigate: id => activateSettingsSubmenu?.(id)
+      });
+    };
     activateSettingsSubmenu = (id) => {
+      if(id==="edge-zone"&&modal.dataset.settingsMode!=="expert")id="scale-zone";
       const entry = menuEntries.get(id);
       if (!entry) return;
       if (search.value.trim() && (entry.group.hidden || entry.button.hidden)) {
         search.value = "";
         filterSettingsNavigation();
       }
+      activeSettingsPage=id;
       accordion.setExpandedGroup(entry.group);
       menuEntries.forEach(({ button }) => {
         const active = button === entry.button;
@@ -7545,13 +8234,27 @@ function openSettings(focusPanel = "") {
       });
       panels.forEach((panel) => { panel.hidden = panel.dataset.settingsPanel !== entry.panel; });
       viewBody.scrollTop = 0;
-      breadcrumb.textContent = `Einstellungen / ${entry.category.label}`;
-      viewTitle.textContent = entry.label;
+      breadcrumb.textContent = `Einstellungen / ${translated(`settings.category.${entry.category.id}`, entry.category.label)}`;
+      viewTitle.textContent = translated(entry.button.dataset.i18n, entry.label);
+      const local = ["layout","scale-zone","edge-zone","grid","performance"].includes(id);
+      const global = ["language","startup","interface","theme-library","studio-colors","studio-panels"].includes(id);
+      viewScope.textContent = local ? translated("settings.ux.scopeMonitor", "Monitorbezogen · Änderungen an diesem Monitor prüfen")
+        : global ? translated("settings.ux.scopeGlobal", "Anwendungsweit · Auswirkungen auf andere Monitore beachten")
+        : translated("settings.ux.scopeMixed", "Geltungsbereich je Einstellung beachten");
+      livePreview?.show(entry.id, viewTitle.textContent);
+      if(id==='background')modal.__refreshDesignTheme?.();
+      performanceManager?.show(entry.panel === "performance");
+      connectManager?.show(entry.panel === "connect");
+      if (entry.panel === "overview") overview?.refresh();
+      smartStatus();
       if (entry.section) {
+        ensureStudio();
         window.BockisThemeStudio?.selectSection?.(studioHost, entry.section, entry.anchor);
       }
     };
 
+    modal.__navigateSettings = activateSettingsSubmenu;
+    modal.querySelector("#set-windows-sync-open")?.addEventListener("click", () => activateSettingsSubmenu("windows-style"));
     menuEntries.forEach(({ button, id }) => {
       button.addEventListener("click", () => activateSettingsSubmenu(id));
     });
@@ -7617,7 +8320,7 @@ function openSettings(focusPanel = "") {
           });
           return;
         }
-        activateSettingsSubmenu(action === "windows" ? "windhawk" : "studio-colors");
+        activateSettingsSubmenu(action === "windows" ? "windows-style" : "studio-colors");
         if (!window.BockisThemeStudio?.startTour?.(studioHost, action)) {
           showTourMessage(tourText("settings.tours.unavailable"), true);
         }
@@ -7644,8 +8347,16 @@ function openSettings(focusPanel = "") {
           const entry = menuEntries.get(child.id);
           // Studio subsections share one DOM host; searching its entire text would
           // incorrectly mark every Studio submenu as a match.
-          const panelText = child.panel === "studio" ? "" : (panels.get(child.panel)?.textContent || "");
-          const isMatch = !query || `${category.label} ${child.label} ${panelText}`.toLocaleLowerCase().includes(query);
+          const studioTerms = {
+            "theme-library": "Theme Bibliothek importieren exportieren speichern aktivieren library import export save activate 主題 匯入 匯出",
+            "studio-colors": "Akzentfarbe Akzent Primärfarbe Sekundärfarbe Textfarbe Hintergrundfarbe Farbpalette accent color primary secondary text background 色彩 強調色",
+            "studio-panels": "Panel Design Rahmen Schrift Typografie Schriftgröße Transparenz Leuchteffekt frame font typography opacity glow 面板 字體 邊框",
+            "windows-style": "Windows Akzentfarbe Taskleiste Explorer Startmenü Windhawk dark mode Farbmanager taskbar accent Windows 深色",
+            "profiles": "Backup Sicherung Wiederherstellung Profile restore recovery 備份 還原"
+          };
+          const panelText = child.panel === "overview" ? "" : child.panel === "studio" ? (studioTerms[child.id] || "") : (panels.get(child.panel)?.textContent || "");
+          const synonyms = {"scale-zone":"Arbeitsfläche Nutzfläche work area", "edge-zone":"Randabstand Ränder margin border", "background":"Wallpaper Hintergrundbild Code-Regen Matrix", "performance":"Leistung FPS CPU RAM Energie", "dock":"Taskleiste Leiste Rahmen", "grid":"Gitter Rasterzellen"};
+          const isMatch = !(modal.dataset.settingsMode!=="expert"&&child.id==="edge-zone") && (!query || `${synonyms[child.id] || ""} ${category.label} ${translated(`settings.category.${category.id}`, category.label)} ${child.label} ${entry.button.textContent} ${panelText}`.toLocaleLowerCase().includes(query));
           entry.button.hidden = !isMatch;
           if (isMatch) {
             visibleCount += 1;
@@ -7654,6 +8365,8 @@ function openSettings(focusPanel = "") {
         });
         group.hidden = visibleCount === 0;
       });
+      searchFeedback.hidden = !query;
+      searchFeedback.textContent = matches.length ? translated("settings.ux.searchMatches", "Treffer: {count}").replace("{count}", String(matches.length)) : translated("settings.ux.noResults", "Keine passenden Einstellungen. Anderen Suchbegriff versuchen.");
       const active = navigation.querySelector(".settings-submenu.active");
       if (query && active?.hidden && matches.length) {
         activateSettingsSubmenu(matches[0]);
@@ -7665,15 +8378,17 @@ function openSettings(focusPanel = "") {
       }
     }
     search.addEventListener("input", filterSettingsNavigation);
-
-    activateSettingsSubmenu("language");
-    window.BockisThemeStudio?.mount(studioHost, {
-      embedded: true,
-      externalNavigation: true,
-      runtimeThemeName: state.themeName,
-      runtimeTheme: state.theme,
-      runtimeSettings: state.settings
+    search.addEventListener("keydown",event=>{
+      if(event.key==='Escape'&&search.value){event.preventDefault();event.stopPropagation();search.value='';filterSettingsNavigation();}
+      if(event.key==='Enter'&&search.value.trim()){
+        const matches=[...menuEntries.values()].filter(entry=>!entry.button.hidden&&!entry.group.hidden);
+        if(matches.length){event.preventDefault();const match=matches.find(entry=>entry.id===activeSettingsPage)||matches[0];activateSettingsSubmenu(match.id);match.button.focus?.();}
+      }
     });
+
+    syncZoneMode();
+    filterSettingsNavigation();
+    activateSettingsSubmenu("overview");
     // A shared studio draft survives submenu changes. Mark its menu group when dirty.
     studioHost.addEventListener("bockis-theme-dirty", (event) => {
       const category = navigation.querySelector('[data-category="studio"] .settings-category');
@@ -7687,9 +8402,10 @@ function openSettings(focusPanel = "") {
         if (event.detail?.dirty) {
           footerStatus.textContent = themeMessage;
           footerStatus.dataset.themeDirty = "true";
+          modal.__refreshGeneralDraftStatus?.();
         } else if (footerStatus.dataset.themeDirty === "true") {
           footerStatus.dataset.themeDirty = "false";
-          footerStatus.textContent = "Theme gespeichert – allgemeine Einstellungen separat speichern";
+          modal.__refreshGeneralDraftStatus?.();
         }
       }
     });
@@ -7743,6 +8459,8 @@ function openSettings(focusPanel = "") {
           ? (result.updateAvailable ? `Neue Version ${result.latestVersion} verfügbar` : "Keine neue Version verfügbar")
           : `Prüfung fehlgeschlagen: ${result.error}`;
       }
+    } catch (error) {
+      if (status) status.textContent = `Prüfung fehlgeschlagen: ${error.message || error}`;
     } finally {
       button.disabled = false;
     }
@@ -7753,32 +8471,162 @@ function openSettings(focusPanel = "") {
     saveStatus.textContent = message;
     saveStatus.dataset.state = dirty ? "dirty" : "saved";
   };
-  modal.querySelectorAll(".settings-section input, .settings-section select, .settings-section textarea")
-    .forEach((control) => {
-      control.addEventListener("input", () => setSaveStatus("Ungespeicherte Änderungen", true));
-      control.addEventListener("change", () => setSaveStatus("Ungespeicherte Änderungen", true));
-    });
+  // The form has independent managers, preview controls and selection-only inputs.
+  // Only controls actually committed by the general Save button belong to its draft.
+  const generalIds = ["icon-view", "theme", "keep-theme-wallpaper", "rainmeter", "wall", "windows-wallpaper",
+    "ui-scale", "layout-mode", "desktop-mouse-mode", "grid", "clock-panel", "rain-font", "rain-speed",
+    "search-font", "dock", "taskbar-integration", "dock-frame", "dock-position", "dock-label-color-mode",
+    "dock-label-color", "start-with-windows", "window-zone-enabled", "edge-zone-enabled", "zone-left",
+    "zone-top", "zone-right", "zone-bottom", "locale", "snap", "live-grid-drag", "live-grid-opacity",
+    "live-grid-compact", "settings-width", "settings-height", "preview-width", "preview-height",
+    "startup-preset", "layout-all-displays"];
+  const generalControls = new Map(generalIds.map(id => [id, modal.querySelector(`#set-${id}`)]).filter(([,control])=>control));
+  const controlValue = control => typeof control.checked === "boolean" && (control.type === "checkbox" || !control.type)
+    ? control.checked : control.value;
+  const baseline = new Map([...generalControls].map(([id,control]) => [id,controlValue(control)]));
+  // The main process receives a complete general form. Reject a stale form rather
+  // than overwriting a setting committed elsewhere while this dialog was open.
+  // Exclude separate manager data, telemetry, and preset collection metadata.
+  const runtimeSnapshot = () => {
+    const keys = ["snapWidgets", "taskbarIntegrationEnabled", "dockLabelColor", "gridSize", "liveGridOnDrag", "liveGridOpacity", "liveGridCompact",
+      "clockPanelFrame", "rainFontSize", "rainSpeed", "searchFontSize", "settingsModalWidth", "settingsModalHeight", "previewModalWidth", "previewModalHeight",
+      "desktopMouseMode", "keepThemeWallpaper", "rainmeterEnabled", "startWithWindows", "wallpaper", "windowsWallpaper", "windowZoneEnabled", "edgeZoneEnabled",
+      "windowZoneUnit", "locale"];
+    return JSON.stringify([...keys.map(key => state.settings[key]), layoutMode(), displayUiScale(), dockEnabled(),
+      state.displayDockSettings?.position, state.displayDockSettings?.frameStyle, state.iconView,
+      ...["left", "right", "top", "bottom"].map(side => state.settings.windowZoneMargins?.[side])]);
+  };
+  let openingRuntime = runtimeSnapshot();
+  // Compare theme independently: explicit Theme Studio activation synchronizes
+  // the selection without accepting unrelated external changes as a new baseline.
+  let openingTheme = state.themeName;
+  const startupSnapshot = () => JSON.stringify([state.settings.startupPreset, state.settings.startupPresetMode]);
+  let openingStartup = startupSnapshot();
+  const fieldChanged = id => generalControls.has(id) && controlValue(generalControls.get(id)) !== baseline.get(id);
+  const generalDirty = () => [...generalControls.keys()].some(fieldChanged);
+  const uxText = (key, fallback) => window.edexI18n?.t?.(`settings.ux.${key}`) || fallback;
+  const pendingPerformance = () => modal.__performanceManager?.isDirty?.() === true;
+  const pendingTheme = () => saveStatus?.dataset.themeDirty === "true";
+  const smartApi=window.edexSettingsPreview;
+  const fieldPages=new Map([...generalControls].map(([id,control])=>[id,["edge-zone-enabled","zone-left","zone-right","zone-top","zone-bottom"].includes(id)?"edge-zone":control.closest?.("[data-settings-panel]")?.dataset.settingsPanel]).filter(([,page])=>page));
+  const fieldsFor=page=>smartApi?.resetFields?.(page,fieldPages)||[];
+  modal.__smartDraft=()=>({counts:smartApi?.changedPages?.(fieldPages,fieldChanged)||new Map(),theme:pendingTheme(),performance:pendingPerformance(),resetCount:page=>fieldsFor(page).filter(fieldChanged).length});
+  modal.__resetSettingsPage=page=>{
+    if(modal.__settingsSaving)return;
+    const ids=fieldsFor(page).filter(fieldChanged);if(!ids.length)return;
+    const zones=['layout','scale-zone','edge-zone'].includes(page);
+    if(!window.confirm(uxText(zones?'smartResetZones':'smartReset',zones?'Offene Änderungen an Layout-Modus und beiden Zonen zurücksetzen?':'Offene Änderungen dieses Bereichs zurücksetzen?')))return;
+    // Set every field before invoking dependent UI handlers. No persistence or system actions.
+    for(const id of ids){const control=generalControls.get(id),value=baseline.get(id);if(typeof value==='boolean')control.checked=value;else control.value=value;}
+    for(const id of ids)generalControls.get(id).dispatchEvent(new Event('input',{bubbles:true}));
+    if(zones){
+      const profile=modal.querySelector('#set-layout-profile');
+      if(profile){profile.value=!windowZoneCheckbox?.checked?'full-grid':edgeZoneCheckbox?.checked?'standard':'protected';syncLayoutProfileControls();}
+    }
+    if(ids.some(id=>id.startsWith('dock'))){for(const id of ['dock','dock-label-color-mode'])generalControls.get(id)?.dispatchEvent(new Event('change',{bubbles:true}));}
+    if(ids.includes('theme'))modal.__refreshDesignTheme?.();
+    if(ids.includes('grid'))modal.__refreshDesignGrid?.();
+    if(ids.includes('windows-wallpaper')){const field=generalControls.get('windows-wallpaper');field.title=field.value;}
+    modal.__layoutPreview?.refresh();refreshGeneralDraftStatus();
+  };
+  const refreshGeneralDraftStatus = () => {
+    if (modal.__settingsSaving) return;
+    const dirty = generalDirty();
+    const message = dirty ? (window.edexI18n?.t?.("settings.generalDirty") || "Ungespeicherte Änderungen")
+      : (window.edexI18n?.t?.("settings.noChanges") || "Keine ungespeicherten Änderungen");
+    const pending = [];
+    if (dirty) pending.push(message);
+    if (pendingTheme()) pending.push(uxText("themePending", "Theme-Entwurf offen"));
+    if (saveStatus?.dataset.performanceDirty === "true") pending.push(uxText("performancePending", "Leistungsprofil offen"));
+    setSaveStatus(pending.length ? pending.join(" · ") : message, pending.length > 0);
+    smartStatus();
+  };
+  modal.__confirmGeneralDraftClose = () => !generalDirty() || window.confirm(
+    window.edexI18n?.t?.("settings.generalDiscard") || "Ungespeicherte allgemeine Einstellungen verwerfen?");
+  // A committed Theme Studio selection or async OS status is not a new edit.
+  modal.__syncGeneralTheme = (name, force = false) => {
+    const control = generalControls.get("theme");
+    if (control && (force || !fieldChanged("theme"))) { control.value = name; baseline.set("theme", controlValue(control)); openingTheme = name; }
+    modal.__refreshDesignTheme?.();
+    refreshGeneralDraftStatus();
+  };
+  for (const control of generalControls.values()) {
+    control.addEventListener("input", refreshGeneralDraftStatus);
+    control.addEventListener("change", refreshGeneralDraftStatus);
+  }
+  modal.__refreshGeneralDraftStatus = refreshGeneralDraftStatus;
+  refreshGeneralDraftStatus();
   window.edexI18n?.translatePage?.(modal);
+  for (const [index, row] of [...modal.querySelectorAll(".settings-section-table tr")].entries()) {
+    const cells = row.querySelectorAll("td");
+    if (cells.length !== 3) continue;
+    cells[0].id = `settings-field-title-${index}`;
+    cells[1].id = `settings-field-help-${index}`;
+    for (const control of cells[2].querySelectorAll("input,select")) {
+      if (control.labels?.length || control.getAttribute("aria-label") || control.getAttribute("aria-labelledby")) continue;
+      control.setAttribute("aria-labelledby", cells[0].id);
+      control.setAttribute("aria-describedby", cells[1].id);
+    }
+  }
+  // The visual pickers wrap existing selects, so the existing draft, reset and save paths stay authoritative.
+  const pickerApi = window.edexDesignPicker;
+  if (pickerApi && window.edexBackgroundDesigns) {
+    const translateDesign=(key,fallback)=>window.edexI18n?.t?.(key)||fallback;
+    let pickerTheme=state.theme, pickerThemeTicket=0;
+    const hoverFor=id=>value=>{
+      if(value===null){if(modal.__designHover?.id===id)delete modal.__designHover;else return;}
+      else modal.__designHover={id,value};
+      modal.__layoutPreview?.refresh();
+    };
+    const backgroundPicker=pickerApi.attach({select:modal.querySelector('#set-wall'),modal,translate:translateDesign,onHover:hoverFor('set-wall'),render:(node,value)=>pickerApi.wallpaperSample(node,value,pickerTheme?.colors||{},Number(modal.querySelector('#set-grid')?.value)||32)});
+    const dockPicker=pickerApi.attach({select:modal.querySelector('#set-dock-frame'),modal,translate:translateDesign,onHover:hoverFor('set-dock-frame'),render:pickerApi.dockSample});
+    modal.__clearDesignHover=()=>{backgroundPicker?.clear();dockPicker?.clear();modal.querySelector(".theme-studio-in-settings")?.__bockisClearDesignHover?.();delete modal.__designHover;};
+    modal.__disposeDesignPickers=()=>{pickerThemeTicket++;backgroundPicker?.dispose();dockPicker?.dispose();};
+    modal.querySelector('#set-grid')?.addEventListener('change',()=>backgroundPicker?.refresh());
+    async function refreshPickerTheme(){
+      const ticket=++pickerThemeTicket,name=modal.querySelector('#set-theme')?.value;
+      let theme=state.theme;
+      if(name&&name!==state.themeName){try{theme=await window.edex?.themeStudioLoad?.(name)||theme;}catch{ /* same fallback as central preview */ }}
+      if(ticket!==pickerThemeTicket||!modal.isConnected)return;pickerTheme=theme;backgroundPicker?.refresh();
+    }
+    modal.__refreshDesignTheme=refreshPickerTheme;
+    modal.__refreshDesignGrid=()=>backgroundPicker?.refresh();
+    modal.querySelector('#set-theme')?.addEventListener('change',refreshPickerTheme);
+  }
   // Settings needs more room than standard dialogs, especially for Theme Studio.
   placeCentered(modal, { width: Math.min(1420, window.innerWidth * 0.94) });
-  applySettingsModalDimensions(modal, state.settings);
+  applySettingsModalDimensions(state.settings);
   const resizeSetting = () => {
-    applySettingsModalDimensions(modal, {
+    applySettingsModalDimensions({
       settingsModalWidth: modal.querySelector("#set-settings-width")?.value || state.settings.settingsModalWidth,
       settingsModalHeight: modal.querySelector("#set-settings-height")?.value || state.settings.settingsModalHeight
     });
-    setSaveStatus("Ungespeicherte Änderungen", true);
+    refreshGeneralDraftStatus();
     modal.dispatchEvent(new CustomEvent("settings-preview-size-changed"));
   };
   modal.querySelector("#set-settings-width")?.addEventListener("input", resizeSetting);
   modal.querySelector("#set-settings-height")?.addEventListener("input", resizeSetting);
-  modal.querySelector("#set-preview-width")?.addEventListener("input", resizeSetting);
-  modal.querySelector("#set-preview-height")?.addEventListener("input", resizeSetting);
+  const resizePreview = () => { modal.__layoutPreview?.refresh(); refreshGeneralDraftStatus(); };
+  modal.querySelector("#set-preview-width")?.addEventListener("input", resizePreview);
+  modal.querySelector("#set-preview-height")?.addEventListener("input", resizePreview);
   window.edex?.getStartWithWindows?.().then((enabled) => {
     const checkbox = modal.querySelector("#set-start-with-windows");
-    if (checkbox) checkbox.checked = Boolean(enabled);
+    if (checkbox && !fieldChanged("start-with-windows") && modal.isConnected !== false) {
+      checkbox.checked = Boolean(enabled);
+      baseline.set("start-with-windows", controlValue(checkbox));
+      refreshGeneralDraftStatus();
+    }
   }).catch(() => {});
-  const updateZonePreview = () => showWindowZonePreview(modal);
+  modal.querySelector("#set-monitor-open")?.addEventListener("click", async () => {
+    const id = Number(modal.querySelector("#set-monitor-target")?.value);
+    if (!Number.isSafeInteger(id) || id === Number(state.displayId)) return;
+    if (modal.__settingsSaving || !modal.__confirmGeneralDraftClose() || !confirmStudioDraftClose(modal)) return;
+    try {
+      await window.edex.openMonitorSettings(id);
+      closeSettings(true);
+    } catch (error) { toast(String(error.message || error)); }
+  });
+  const updateZonePreview = () => modal.__layoutPreview?.refresh();
   const layoutProfileSelect = modal.querySelector("#set-layout-profile");
   const windowZoneCheckbox = modal.querySelector("#set-window-zone-enabled");
   const edgeZoneCheckbox = modal.querySelector("#set-edge-zone-enabled");
@@ -7787,7 +8635,7 @@ function openSettings(focusPanel = "") {
     if (layoutProfileSelect) layoutProfileSelect.value = "custom";
     if (layoutProfileStatus) layoutProfileStatus.textContent = window.edexI18n?.t?.("settings.layoutProfile.custom") || "Benutzerdefiniert";
     updateZonePreview();
-    setSaveStatus("Ungespeicherte Änderungen", true);
+    refreshGeneralDraftStatus();
   };
   const syncLayoutProfileControls = () => {
     const profile = layoutProfileSelect?.value || "custom";
@@ -7811,7 +8659,7 @@ function openSettings(focusPanel = "") {
         || "Benutzerdefiniert";
     }
     updateZonePreview();
-    setSaveStatus("Ungespeicherte Änderungen", true);
+    refreshGeneralDraftStatus();
   };
   layoutProfileSelect?.addEventListener("change", syncLayoutProfileControls);
   windowZoneCheckbox?.addEventListener("change", () => {
@@ -7834,7 +8682,7 @@ function openSettings(focusPanel = "") {
       modal.querySelector(selector)?.addEventListener("change", isMargin ? markCustomLayout : updateZonePreview);
     });
   updateZonePreview();
-  syncLayoutProfileControls();
+  if (edgeZoneCheckbox) edgeZoneCheckbox.disabled = windowZoneCheckbox?.checked === false;
   window.edex?.getRainmeterStatus?.().then((status) => {
     const statusEl = modal.querySelector("#rainmeter-status");
     if (!statusEl) return;
@@ -7857,127 +8705,161 @@ function openSettings(focusPanel = "") {
   });
   const focusSubmenu = menuEntries.has(focusPanel)
     ? focusPanel
+    : focusPanel === "windhawk" ? "windows-style"
     : focusPanel === "coderain"
-      ? "extensions"
+      ? "background"
       : focusPanel === "clock" || focusPanel === "desktop" ? "panels" : "";
   if (focusSubmenu) activateSettingsSubmenu?.(focusSubmenu);
 
   const presetSelect = modal.querySelector("#set-preset");
   const startupPresetSelect = modal.querySelector("#set-startup-preset");
-  startupPresetSelect?.addEventListener("change", () => setSaveStatus("Ungespeicherte Änderungen", true));
+  const presetThumbnail = presetSelect && window.edexSettingsPreview?.attachPresetThumbnail?.({
+    host: modal.__layoutPreview?.slots?.presets || presetSelect.closest(".preset-controls"), inline: Boolean(modal.__layoutPreview?.slots?.presets), select: presetSelect, state, workspaceRect, gridSize,
+    panelDisplayTitle: id => PANEL_META[id]?.title || id,
+    isPanelKnown: id => Boolean(PANEL_META[id] && !REMOVED_PANELS.has(id)),
+    translate: (key, fallback) => { const value = window.edexI18n?.t?.(key); return value && value !== key ? value : fallback; }
+  });
+  modal.__presetThumbnail = presetThumbnail;
+  startupPresetSelect?.addEventListener("change", refreshGeneralDraftStatus);
   const updatePresetButtons = () => {
+    presetThumbnail?.refresh();
     const active = Boolean(presetSelect?.value);
-    modal.querySelector("#set-preset-load")?.toggleAttribute("disabled", !active);
-    modal.querySelector("#set-preset-delete")?.toggleAttribute("disabled", !active);
+    for (const id of ["#set-preset-load", "#set-preset-update", "#set-preset-delete"]) modal.querySelector(id)?.toggleAttribute("disabled", !active);
   };
   presetSelect?.addEventListener("change", updatePresetButtons);
+  updatePresetButtons();
+  const presetText = (key, fallback, values = {}) => window.edexI18n?.t?.(`settings.presets.${key}`, values) || fallback;
+  let presetBusy = false;
+  const runPresetAction = async (type, name) => {
+    if (presetBusy) return;
+    presetBusy = true;
+    try {
+      const action = { type, name };
+      if (type === "create" || type === "update") action.layout = { ...currentDisplayLayout(), uiScale: state.displayUiScale };
+      const result = await window.edex.saveSettings({ presetAction: action });
+      state.settings = result.settings;
+      if (type === "apply") { location.reload(); return; } // also reload if broadcast delivery failed
+      const selectedStartup = startupPresetSelect?.value || "";
+      const startupWasChanged = fieldChanged("startup-preset");
+      for (const select of [presetSelect, startupPresetSelect]) {
+        if (!select) continue;
+        while (select.options.length > 1) select.remove(1);
+        for (const p of state.settings.presets || []) select.appendChild(new Option(select === startupPresetSelect ? `Start: ${p.name}` : p.name, p.name));
+        select.toggleAttribute("disabled", !(state.settings.presets || []).length);
+      }
+      if (presetSelect) presetSelect.value = type === "delete" ? "" : name;
+      if (startupPresetSelect) {
+        const committedStartup = state.settings.startupPresetMode === "preset" ? state.settings.startupPreset || "" : "";
+        startupPresetSelect.value = startupWasChanged ? (type === "delete" && selectedStartup === name ? "" : selectedStartup) : committedStartup;
+        if (!startupWasChanged) {
+          baseline.set("startup-preset", controlValue(startupPresetSelect));
+          openingStartup = startupSnapshot();
+        }
+      }
+      updatePresetButtons();
+      refreshGeneralDraftStatus();
+      toast(result.warning || presetText(type === "delete" ? "deleted" : "done", `Preset „${name}“ gespeichert`, { name }));
+    } catch (error) {
+      toast(presetText("failed", `Preset: ${error.message}`, { error: error.message }));
+    } finally { presetBusy = false; }
+  };
   modal.querySelector("#set-preset-save")?.addEventListener("click", async () => {
+    if (!confirmStudioDraftClose(modal)) return;
     const name = await requestPresetName(modal);
     if (!name) return;
-    await persistLayout();
-    const currentLayout = { ...currentDisplayLayout(), uiScale: state.displayUiScale };
-    const presetDisplayLayouts = {
-      ...(state.settings.displayLayouts || {}),
-      [String(state.displayId)]: currentLayout
-    };
-    const presets = (state.settings.presets || []).filter((preset) => preset.name !== name);
-    presets.push({
-      name: name.slice(0, 80),
-      createdAt: new Date().toISOString(),
-      settings: presetSettingsSnapshot(),
-      layout: currentLayout,
-      displayLayouts: presetDisplayLayouts
+    if ((state.settings.presets || []).some(p => p.name === name)) {
+      toast(presetText("exists", "Preset existiert bereits. Bitte ausdrücklich aktualisieren.")); return;
+    }
+    await runPresetAction("create", name);
+  });
+  modal.querySelector("#set-preset-update")?.addEventListener("click", async () => {
+    const name = presetSelect?.value;
+    if (!name || !confirmStudioDraftClose(modal)) return;
+    const accepted = await showThemedConfirmDialog({
+      title: presetText("title", "Preset verwalten"),
+      message: presetText("confirmUpdate", `Preset „${name}“ wirklich überschreiben?`, { name }),
+      confirmLabel: presetText("update", "Preset aktualisieren"),
+      cancelLabel: presetText("cancel", "Abbrechen"),
+      variant: 'warning'
     });
-    const result = await window.edex.saveSettings({ presets: presets.slice(-20) });
-    logUiAction("settings.save", "Einstellungen gespeichert", {
-      theme: state.themeName || state.settings.theme || "tron",
-      wallpaper: state.settings.wallpaper || "grid",
-      rainmeterEnabled: state.settings.rainmeterEnabled === true
-    });
-    state.settings = result.settings;
-    const option = document.createElement("option");
-    option.value = name;
-    option.textContent = name;
-    presetSelect?.appendChild(option);
-    if (presetSelect) presetSelect.value = name;
-    modal.querySelector("#set-preset-load")?.removeAttribute("disabled");
-    modal.querySelector("#set-preset-delete")?.removeAttribute("disabled");
-    toast(`Preset „${name}“ gespeichert`);
+    if (!accepted) return;
+    await runPresetAction("update", name);
   });
   modal.querySelector("#set-preset-load")?.addEventListener("click", async () => {
-    const preset = (state.settings.presets || []).find((item) => item.name === presetSelect?.value);
-    if (!preset) return;
-    await window.edex.saveSettings({
-      ...preset.settings,
-      displayLayouts: preset.displayLayouts || state.settings.displayLayouts,
-      presets: state.settings.presets
+    const name = presetSelect?.value;
+    if (!name || !modal.__confirmGeneralDraftClose() || !confirmStudioDraftClose(modal)) return;
+    const accepted = await showThemedConfirmDialog({
+      title: presetText("title", "Preset laden"),
+      message: presetText("confirmLoad", `Preset „${name}“ laden? Die aktuelle Arbeitskonfiguration wird ersetzt.`, { name }),
+      confirmLabel: presetText("load", "Preset laden"),
+      cancelLabel: presetText("cancel", "Abbrechen"),
+      variant: 'warning'
     });
-    await window.edex.saveDisplayLayout(preset.layout);
-    location.reload();
+    if (!accepted) return;
+    await runPresetAction("apply", name);
+  });
+  modal.querySelector("#set-preset-standard")?.addEventListener("click", async () => {
+    if (presetBusy || !modal.__confirmGeneralDraftClose() || !confirmStudioDraftClose(modal)) return;
+    if (!await showThemedConfirmDialog({title:presetText("standard", "BOCKIS Standard laden (schreibgeschützt)"),
+      message:presetText("standardConfirm", "Die aktuelle Desktop-Arbeitskonfiguration aller Monitore wird durch das Standard-Layout ersetzt. Benutzer-Presets bleiben erhalten."),
+      confirmLabel:presetText("load", "Preset laden"),cancelLabel:presetText("cancel","Abbrechen"),variant:"warning"})) return;
+    if (presetBusy) return;
+    presetBusy = true;
+    try {
+      const result = await window.edex.saveSettings({presetAction:{type:"apply-standard"}});
+      if (!result?.settings) throw new Error("Settings update failed");
+      location.reload();
+    } catch (error) {toast(presetText("failed", `Preset: ${error.message}`, {error:error.message}));}
+    finally {presetBusy=false;}
   });
   modal.querySelector("#set-preset-delete")?.addEventListener("click", async () => {
     const name = presetSelect?.value;
     if (!name) return;
-    const presets = (state.settings.presets || []).filter((preset) => preset.name !== name);
-    const result = await window.edex.saveSettings({ presets });
-    state.settings = result.settings;
-    presetSelect.querySelector(`option[value="${CSS.escape(name)}"]`)?.remove();
-    presetSelect.value = "";
-    updatePresetButtons();
-    toast(`Preset „${name}“ gelöscht`);
+    const accepted = await showThemedConfirmDialog({
+      title: presetText("title", "Preset löschen"),
+      message: presetText("confirmDelete", `Preset „${name}“ wirklich löschen?`, { name }),
+      confirmLabel: presetText("delete", "Preset löschen"),
+      cancelLabel: presetText("cancel", "Abbrechen"),
+      variant: 'warning'
+    });
+    if (!accepted) return;
+    await runPresetAction("delete", name);
   });
 
-  const previewRain = () => {
-    const fontRaw = Number(modal.querySelector("#set-rain-font")?.value);
-    const speedRaw = Number(modal.querySelector("#set-rain-speed")?.value);
-    state.settings = {
-      ...state.settings,
-      rainFontSize: Number.isFinite(fontRaw) ? Math.max(8, Math.min(72, Math.round(fontRaw))) : rainFontSize(),
-      rainSpeed: Number.isFinite(speedRaw) ? Math.max(0.1, Math.min(8, Math.round(speedRaw * 10) / 10)) : rainSpeed()
-    };
-    applyRainMetrics();
-  };
-  modal.querySelector("#set-rain-font")?.addEventListener("input", previewRain);
-  modal.querySelector("#set-rain-speed")?.addEventListener("input", previewRain);
-  modal.querySelector("#set-search-font")?.addEventListener("input", (event) => {
-    const next = Number(event.target.value);
-    if (!Number.isFinite(next)) return;
-    state.settings = { ...state.settings, searchFontSize: Math.max(8, Math.min(72, Math.round(next))) };
-    applyUiMetrics();
-  });
-
-  const prevLayoutMode = layoutMode();
-  const prevUiScale = displayUiScale();
+  // General settings remain a draft until Save; Theme Studio has its own explicit preview.
   modal.querySelector("#set-layout-mode")?.addEventListener("change", (event) => {
-    state.settings = { ...state.settings, layoutMode: event.target.value === "4k" ? "4k" : "2k" };
-    applyUiMetrics();
+    modal.__layoutPreview?.refresh();
   });
   modal.querySelector("#set-ui-scale")?.addEventListener("input", (event) => {
     const next = Number(event.target.value);
     if (!Number.isFinite(next)) return;
-    state.displayUiScale = Math.max(0.4, Math.min(1.5, next));
-    applyUiMetrics();
+    modal.__layoutPreview?.refresh();
   });
 
   modal.querySelector("#set-dock")?.addEventListener("change", (event) => {
-    setDockEnabled(event.target.checked);
-    const frameSel = modal.querySelector("#set-dock-frame");
-    if (frameSel) frameSel.disabled = !event.target.checked || !state.primary;
-  });
-  modal.querySelector("#set-dock-frame")?.addEventListener("change", (event) => {
-    window.dockPanel?.setFrameStyle?.(state, event.target.value);
+    // Stage dock changes until the explicit general settings save.
+    modal.__layoutPreview?.refresh();
+    for (const id of ["#set-dock-frame", "#set-dock-position", "#set-dock-label-color-mode"]) {
+      const control = modal.querySelector(id);
+      if (control) control.disabled = !event.target.checked;
+    }
+    const colorInput = modal.querySelector("#set-dock-label-color");
+    if (colorInput) colorInput.disabled = !event.target.checked || modal.querySelector("#set-dock-label-color-mode")?.value !== "custom";
   });
   modal.querySelector("#set-dock-label-color-mode")?.addEventListener("change", (event) => {
     const colorInput = modal.querySelector("#set-dock-label-color");
-    if (colorInput) colorInput.disabled = event.target.value !== "custom";
+    if (colorInput) colorInput.disabled = !modal.querySelector("#set-dock")?.checked || event.target.value !== "custom";
   });
   modal.querySelector("#set-pick-windows-wallpaper")?.addEventListener("click", async () => {
-    const selected = await window.edex.pickWindowsWallpaper?.();
-    if (!selected) return;
+    let selected;
+    try { selected = await window.edex.pickWindowsWallpaper?.(); } catch (error) { if (modal.isConnected) toast(String(error.message || error)); return; }
+    if (!selected || modal.isConnected === false) return;
     const input = modal.querySelector("#set-windows-wallpaper");
     if (input) {
       input.value = selected;
       input.title = selected;
+      refreshGeneralDraftStatus();
+      modal.__layoutPreview?.refresh();
     }
   });
   modal.querySelector("#set-clear-windows-wallpaper")?.addEventListener("click", () => {
@@ -7985,20 +8867,31 @@ function openSettings(focusPanel = "") {
     if (input) {
       input.value = "";
       input.title = "";
+      refreshGeneralDraftStatus();
+      modal.__layoutPreview?.refresh();
     }
   });
   modal.querySelector("#set-cancel").onclick = () => {
     if (!confirmStudioDraftClose(modal)) return;
-    state.settings = { ...state.settings, layoutMode: prevLayoutMode };
-    state.displayUiScale = prevUiScale;
-    applyUiMetrics();
+    if (modal.__settingsSaving || !modal.__confirmGeneralDraftClose()) return;
+    // The form has been draft-only since 3.0. Never restore stale runtime metrics.
     closeSettings(true);
   };
   modal.querySelector("#set-quit").onclick = () => {
-    if (window.confirm("Bockis-eDEX Desktop UI wirklich beenden?") && confirmStudioDraftClose(modal)) window.edex.quitApp();
+    if (!modal.__settingsSaving && modal.__confirmGeneralDraftClose() && confirmStudioDraftClose(modal)) openPowerMenu();
   };
-  async function saveGeneralSettings() {
-    state.iconView = modal.querySelector("#set-icon-view").value === "list" ? "list" : "grid";
+  async function saveGeneralSettings(performanceCommit) {
+    const allDisplays = Boolean(modal.querySelector("#set-layout-all-displays")?.checked);
+    const edgeNext = Boolean(modal.querySelector("#set-window-zone-enabled")?.checked && modal.querySelector("#set-edge-zone-enabled")?.checked);
+    const edgePanels = Object.entries(state.layout).filter(([,box])=>box?.zone === "edge").map(([id])=>panelDisplayTitle(id));
+    if (allDisplays && !window.confirm(window.edexI18n?.t?.("settings.layoutAllConfirm") || "Layout-Einstellungen auf alle verbundenen Monitore anwenden?")) { setSaveStatus("Ungespeicherte Änderungen", true); return; }
+    if (!edgeNext && (edgePanels.length || allDisplays) && !window.confirm((window.edexI18n?.t?.("settings.edgeMigrationConfirm") || "Die Randzone entfällt. Betroffene Panels werden ins Grid übernommen; ihre bisherigen Koordinaten bleiben gespeichert. Fortfahren?") + (edgePanels.length ? "\n\n" + edgePanels.join(", ") : ""))) { setSaveStatus("Ungespeicherte Änderungen", true); return; }
+    const restoreEdges = edgeNext && !window.edexMonitorLayout.edgeAvailable(state.settings)
+      && Object.values(state.layout).some(box=>box?.previousEdgePosition)
+      && window.confirm(window.edexI18n?.t?.("settings.edgeRestoreConfirm") || "Gesicherte Randzonenpositionen dieses Monitors wiederherstellen?");
+    const previousLayoutMode = layoutMode();
+    const previous = { settings: state.settings, layout: JSON.parse(JSON.stringify(state.layout)), desktopStage: state.desktopStage && JSON.parse(JSON.stringify(state.desktopStage)), pathCards: state.pathCards && JSON.parse(JSON.stringify(state.pathCards)), displayDockEnabled: state.displayDockEnabled, displayDockSettings: { ...state.displayDockSettings }, displayUiScale: state.displayUiScale, iconView: state.iconView, preservePresetGeometry: state.preservePresetGeometry, presetTaskDockFixed: state.presetTaskDockFixed };
+    const iconViewValue = modal.querySelector("#set-icon-view").value === "list" ? "list" : "grid";
     const themeName = modal.querySelector("#set-theme").value;
     const keepThemeWallpaper = Boolean(modal.querySelector("#set-keep-theme-wallpaper")?.checked);
     const rainmeterEnabled = Boolean(modal.querySelector("#set-rainmeter")?.checked);
@@ -8007,8 +8900,6 @@ function openSettings(focusPanel = "") {
     const uiScaleRaw = Number(modal.querySelector("#set-ui-scale").value);
     const uiScale = Number.isFinite(uiScaleRaw) ? Math.max(0.4, Math.min(1.5, uiScaleRaw)) : 1;
     const layoutModeValue = modal.querySelector("#set-layout-mode")?.value === "4k" ? "4k" : "2k";
-    state.settings = { ...state.settings, layoutMode: layoutModeValue };
-    state.displayUiScale = uiScale;
     const gridRaw = Number(modal.querySelector("#set-grid").value);
     const gridSizeValue = Number.isFinite(gridRaw) ? Math.max(12, Math.min(96, Math.round(gridRaw))) : 32;
     const clockPanelFrame = Boolean(modal.querySelector("#set-clock-panel")?.checked);
@@ -8016,7 +8907,12 @@ function openSettings(focusPanel = "") {
     const rainFontValue = Number.isFinite(rainFontRaw)
       ? Math.max(8, Math.min(72, Math.round(rainFontRaw)))
       : 14;
-    const rainSpeedRaw = Number(modal.querySelector("#set-rain-speed").value);
+    const rainSpeedInput = String(modal.querySelector("#set-rain-speed").value).trim();
+    const rainSpeedRaw = /^\d+(?:[.,]\d+)?$/.test(rainSpeedInput) ? Number(rainSpeedInput.replace(",", ".")) : NaN;
+    if (fieldChanged("rain-speed") && (!Number.isFinite(rainSpeedRaw) || rainSpeedRaw < 0.1 || rainSpeedRaw > 8)) {
+      activateSettingsSubmenu?.("background");
+      throw new Error(uxText("rainSpeedInvalid", "Code-Regen: Bitte eine Geschwindigkeit von 0,1 bis 8 eingeben."));
+    }
     const rainSpeedValue = Number.isFinite(rainSpeedRaw)
       ? Math.max(0.1, Math.min(8, Math.round(rainSpeedRaw * 10) / 10))
       : 1;
@@ -8042,7 +8938,8 @@ function openSettings(focusPanel = "") {
       : 720;
     const dockEnabledValue = Boolean(modal.querySelector("#set-dock")?.checked);
     const taskbarIntegrationEnabled = Boolean(modal.querySelector("#set-taskbar-integration")?.checked);
-    const dockFrameValue = String(modal.querySelector("#set-dock-frame")?.value || state.settings?.dockFrameStyle || "rounded");
+    const dockFrameValue = String(modal.querySelector("#set-dock-frame")?.value || state.displayDockSettings?.frameStyle || state.settings?.dockFrameStyle || "rounded");
+    const dockPositionValue = (modal.querySelector("#set-dock-position")?.value || state.displayDockSettings?.position) === "top" ? "top" : "bottom";
     const dockLabelColorMode = modal.querySelector("#set-dock-label-color-mode")?.value === "custom" ? "custom" : "theme";
     const dockLabelColorInput = modal.querySelector("#set-dock-label-color")?.value || "#00eaff";
     const dockLabelColorValue = dockLabelColorMode === "custom" && /^#[0-9a-f]{6}$/i.test(dockLabelColorInput)
@@ -8062,80 +8959,167 @@ function openSettings(focusPanel = "") {
       bottom: zoneRaster("#set-zone-bottom", 8)
     };
     const localeValue = window.edexI18n?.normalize?.(modal.querySelector("#set-locale")?.value) || "zh-Hant";
-    state.settings = {
-      ...state.settings,
-      dockEnabled: dockEnabledValue,
-      taskbarIntegrationEnabled,
-      dockFrameStyle: dockFrameValue,
-      dockLabelColor: dockLabelColorValue,
-      startWithWindows,
-      windowZoneEnabled,
-      edgeZoneEnabled,
-      windowZoneMargins
-    };
-    state.displayDockEnabled = dockEnabledValue;
-    syncDockLayout(dockEnabledValue);
-    window.dockPanel?.setFrameStyle?.(state, dockFrameValue);
-    const settingsPatch = {
-      snapWidgets: modal.querySelector("#set-snap").checked,
-      dockEnabled: dockEnabledValue,
-      taskbarIntegrationEnabled,
-      dockFrameStyle: dockFrameValue,
-      dockLabelColor: dockLabelColorValue,
-      gridSize: gridSizeValue,
-      clockPanelFrame,
-      rainFontSize: rainFontValue,
-      rainSpeed: rainSpeedValue,
-      searchFontSize: searchFontValue,
-      settingsModalWidth,
-      settingsModalHeight,
-      previewModalWidth,
-      previewModalHeight,
-      layoutMode: layoutModeValue,
-      theme: themeName,
-      keepThemeWallpaper,
-      rainmeterEnabled,
-      startWithWindows,
-      wallpaper,
-      windowsWallpaper,
-      iconView: state.iconView,
-      windowZoneEnabled,
-      edgeZoneEnabled,
-      windowZoneMargins,
-      locale: localeValue,
-      startupPreset: startupPresetSelect?.value || ""
-    };
-    if (!state.primary) delete settingsPatch.dockEnabled;
-    snapAllLayoutToGrid();
-    const startupPresetName = String(settingsPatch.startupPreset || "").trim();
-    const startupPreset = (state.settings.presets || []).find((preset) => preset.name === startupPresetName);
-    if (startupPreset) {
-      settingsPatch.refreshStartupPreset = startupPresetName;
+    const geometryChanged = gridSizeValue !== Number(previous.settings.gridSize || 32) || layoutModeValue !== previousLayoutMode
+        || windowZoneEnabled !== previous.settings.windowZoneEnabled || edgeZoneEnabled !== previous.settings.edgeZoneEnabled
+        || ["left", "right", "top", "bottom"].some(side => windowZoneMargins[side] !== Number(previous.settings.windowZoneMargins?.[side]));
+    // Do not commit a new zone that cannot contain even the minimum two grid cells.
+    if (windowZoneEnabled && (geometryChanged || allDisplays)) {
+      const ws = workspaceRect();
+      const pitch = Math.max(4, Math.round(gridSizeValue * layoutFitScale()));
+      const invalid = (width, height, grid) => windowZoneMargins.left + windowZoneMargins.right + 2 > Math.floor(width / grid)
+        || windowZoneMargins.top + windowZoneMargins.bottom + 2 > Math.floor(height / grid);
+      if (invalid(ws.width, ws.height, pitch)) throw new Error(window.edexI18n?.t?.("settings.invalidZoneSave") || "Die Skalierzone benötigt mindestens zwei Rasterzellen je Richtung.");
+      if (allDisplays) {
+        const primary = state.displays.find(d => d.primary) || state.displays[0];
+        const physical = primary?.physicalSize;
+        if (physical?.width > 0 && physical?.height > 0) {
+          for (const display of state.displays) {
+            if (Number(display.id) === Number(state.displayId)) continue;
+            const size = display.physicalSize;
+            if (!(size?.width > 0 && size?.height > 0)) continue;
+            const fit = Math.min(1, Math.min(size.width,size.height)/Math.min(physical.width,physical.height), Math.max(size.width,size.height)/Math.max(physical.width,physical.height));
+            if (invalid(size.width,size.height,Math.max(4,Math.round(gridSizeValue*fit)))) throw new Error((window.edexI18n?.t?.("settings.invalidZoneSave") || "Die Skalierzone benötigt mindestens zwei Rasterzellen je Richtung.") + ` (${display.label || display.id})`);
+          }
+        }
+      }
     }
-    const result = await window.edex.saveSettings({
-      ...settingsPatch,
-      displayLayout: { ...currentDisplayLayout(), uiScale: state.displayUiScale }
-    });
-    state.settings = result.settings;
-    if (!taskbarIntegrationEnabled && taskbarWindowTimer) {
-      clearInterval(taskbarWindowTimer);
-      taskbarWindowTimer = null;
+    const dockChanged = dockEnabled() !== dockEnabledValue;
+    // These controls already have dynamic runtime readers / CSS metrics. Saving
+    // only these options must not tear down terminals, native embeds or panels.
+    const nonStructural = new Set(["start-with-windows", "startup-preset", "settings-width", "settings-height", "preview-width", "preview-height",
+      "snap", "live-grid-drag", "live-grid-opacity", "live-grid-compact", "rain-font", "rain-speed", "search-font", "layout-all-displays"]);
+    const changedControls = generalIds.filter(fieldChanged);
+    const skipRebuild = changedControls.every(id=>nonStructural.has(id)) && !geometryChanged && !dockChanged && !restoreEdges
+      && themeName === state.themeName && iconViewValue === previous.iconView && uiScale === displayUiScale();
+    let result;
+    try {
+      state.iconView = iconViewValue;
+      state.displayUiScale = uiScale;
+      state.settings = {
+        ...state.settings,
+        layoutMode: layoutModeValue,
+        dockEnabled: dockEnabledValue,
+        taskbarIntegrationEnabled,
+        dockFrameStyle: dockFrameValue,
+        dockLabelColor: dockLabelColorValue,
+        startWithWindows,
+        windowZoneEnabled,
+        edgeZoneEnabled,
+        windowZoneMargins,
+        windowZoneUnit: "raster",
+        gridSize: gridSizeValue
+      };
+      state.displayDockEnabled = dockEnabledValue;
+      if (dockChanged) syncDockLayout(dockEnabledValue, true, false);
+      else if (!state.preservePresetGeometry) syncDockLayout(dockEnabledValue, false, false);
+      state.displayDockSettings = { ...state.displayDockSettings, frameStyle: dockFrameValue, position: dockPositionValue };
+      const settingsPatch = {
+        snapWidgets: modal.querySelector("#set-snap").checked,
+        dockEnabled: dockEnabledValue,
+        taskbarIntegrationEnabled,
+        dockFrameStyle: dockFrameValue,
+        dockLabelColor: dockLabelColorValue,
+        gridSize: gridSizeValue,
+        liveGridOnDrag: Boolean(modal.querySelector("#set-live-grid-drag")?.checked),
+        liveGridOpacity: Math.max(15,Math.min(80,Math.round(Number(modal.querySelector("#set-live-grid-opacity")?.value)||35))),
+        liveGridCompact: Boolean(modal.querySelector("#set-live-grid-compact")?.checked),
+        clockPanelFrame,
+        rainFontSize: rainFontValue,
+        rainSpeed: rainSpeedValue,
+        searchFontSize: searchFontValue,
+        settingsModalWidth,
+        settingsModalHeight,
+        previewModalWidth,
+        previewModalHeight,
+        layoutMode: layoutModeValue,
+        desktopMouseMode: modal.querySelector("#set-desktop-mouse-mode")?.value === "overlay" ? "overlay" : "desktop",
+        theme: themeName,
+        keepThemeWallpaper,
+        rainmeterEnabled,
+        startWithWindows,
+        wallpaper,
+        windowsWallpaper,
+        iconView: state.iconView,
+        windowZoneEnabled,
+        edgeZoneEnabled,
+        windowZoneMargins,
+        windowZoneUnit: "raster",
+        locale: localeValue,
+        startupPreset: startupPresetSelect?.value || "",
+        startupPresetMode: startupPresetSelect?.value ? "preset" : "last"
+      };
+      if (!state.primary) { delete settingsPatch.dockEnabled; delete settingsPatch.dockFrameStyle; }
+      if (geometryChanged) {
+        state.preservePresetGeometry = false;
+        state.presetTaskDockFixed = false;
+      }
+      if (!state.preservePresetGeometry && (geometryChanged || restoreEdges)) {
+        state.layout = window.edexMonitorLayout.normalizeLayout(state.layout, state.settings);
+        if (restoreEdges) state.layout = window.edexMonitorLayout.restoreEdgePositions(state.layout, state.settings);
+        snapAllLayoutToGrid();
+      }
+      result = await window.edex.saveSettings({
+        ...settingsPatch,
+        ...(performanceCommit ? { performanceCommit } : {}),
+        applyLayoutToAllDisplays: allDisplays,
+        displayLayout: { ...currentDisplayLayout(), uiScale: state.displayUiScale }
+      });
+    } catch (error) {
+      Object.assign(state, previous);
+      try { window.dockPanel?.refresh?.(state); applyUiMetrics(); }
+      catch (restoreError) { console.error("[Settings] Runtime rollback refresh failed:", restoreError); }
+      throw error;
     }
-    window.edexI18n?.setLocale?.(state.settings.locale);
+    state.settings = window.edexMonitorLayout.effective(result.settings, state.displayId);
+    if (performanceCommit) {
+      const profile = window.edexPerformanceProfile.effective(state.settings, state.displayId);
+      modal.__performanceManager.acceptCommitted(profile);
+    }
     state.themeName = result.themeName;
     if (result.displays) state.displays = result.displays;
-    applyTheme(result.theme, wallpaper);
-    applyClockMetrics();
-    applyRainMetrics();
-    closeSettings(true);
-    const successMessage = startupPreset
-      ? `Einstellungen, Desktop-Layout und Start-Preset „${startupPresetName}“ gespeichert`
-      : "Einstellungen und Desktop-Layout gespeichert";
-    toast(result.warning ? `${successMessage}. ${result.warning}` : successMessage);
-    rebuildWorkspace();
+    const warnings = result.warning ? [result.warning] : [];
+    try {
+      if (performanceCommit) window.edexEffects?.setPerformanceProfile?.(window.edexPerformanceProfile.effective(state.settings, state.displayId));
+      setupDesktopClickThrough(state.settings.desktopMouseMode);
+      if (!taskbarIntegrationEnabled && taskbarWindowTimer) {
+        clearInterval(taskbarWindowTimer);
+        taskbarWindowTimer = null;
+      }
+      window.edexI18n?.setLocale?.(state.settings.locale);
+      applyTheme(result.theme, wallpaper);
+      applyClockMetrics();
+      applyRainMetrics();
+      if (!skipRebuild) rebuildWorkspace();
+    } catch (error) {
+      console.error("[Settings] Gespeichert, aber Anzeigeaktualisierung fehlgeschlagen:", error);
+      warnings.push(`Anzeigeaktualisierung fehlgeschlagen: ${error.message || error}`);
+    }
+    const successMessage = "Einstellungen und Desktop-Layout gespeichert";
+    toast(warnings.length ? `${successMessage}. ${warnings.join(" ")}` : successMessage);
+    return true;
   }
   modal.querySelector("#set-save").onclick = async () => {
-    if (!confirmStudioDraftClose(modal)) return;
+    if (modal.__settingsSaving || modal.__performanceManager?.isSaving?.() || modal.querySelector(".theme-studio-in-settings")?.__bockisIsBusy?.()) return;
+    if (pendingTheme()) {
+      modal.__layoutPreview?.collapse?.();
+      if (fieldChanged("theme")) {
+        setSaveStatus(uxText("themeConflict", "Zwei Theme-Auswahlen offen. Bitte zuerst die Theme-Auswahl unter Theme & Hintergrund auf das aktive Theme zurücksetzen oder den Studio-Entwurf separat speichern."), true);
+        activateSettingsSubmenu?.("background");
+        return;
+      }
+      activateSettingsSubmenu?.("theme-library");
+      setSaveStatus(uxText("themeFirst", "Theme zuerst speichern oder aktivieren. Andere Entwürfe bleiben erhalten; anschließend erneut Einstellungen speichern."), true);
+      modal.querySelector('.theme-studio-in-settings [data-act="save"]')?.click();
+      return;
+    }
+    const needsGeneral = generalDirty();
+    if (needsGeneral && (runtimeSnapshot() !== openingRuntime || startupSnapshot() !== openingStartup || state.themeName !== openingTheme)) {
+      const message = window.edexI18n?.t?.("settings.generalStale") || "Einstellungen wurden an anderer Stelle geändert. Entwurf bleibt offen; bitte Einstellungen neu öffnen, bevor du speicherst.";
+      setSaveStatus(message, generalDirty());
+      toast(message);
+      return;
+    }
+    modal.__settingsSaving = true;
     const workspace = modal.querySelector(".settings-workspace");
     const wasInert = Boolean(workspace?.inert);
     const buttons = ["#set-save", "#set-cancel", "#set-quit"]
@@ -8145,7 +9129,21 @@ function openSettings(focusPanel = "") {
     buttons.forEach((button) => { button.disabled = true; });
     setSaveStatus(window.edexI18n?.t?.("settings.saving") || "Einstellungen werden gespeichert …", true);
     try {
-      await saveGeneralSettings();
+      if (needsGeneral) {
+        const performanceCommit = modal.__performanceManager?.pendingCommit?.();
+        if (pendingPerformance() && !performanceCommit) throw new Error("Leistungsprofil-Entwurf nicht verfügbar");
+        if (!await saveGeneralSettings(performanceCommit)) return;
+        for (const [id, control] of generalControls) baseline.set(id, controlValue(control));
+        openingRuntime = runtimeSnapshot(); openingStartup = startupSnapshot(); openingTheme = state.themeName;
+      }
+      if (pendingPerformance() && !await modal.__performanceManager.commit()) {
+        throw new Error(modal.__performanceManager.lastError?.() || uxText("performanceFailed", "Leistungsprofil nicht gespeichert. Bitte erneut versuchen."));
+      }
+      if (pendingTheme()) {
+        setSaveStatus(uxText("themeFirst", "Theme zuerst speichern oder aktivieren. Andere Entwürfe bleiben erhalten; anschließend erneut Einstellungen speichern."), true);
+        return;
+      }
+      closeSettings(true);
     } catch (error) {
       console.error("[Settings] Speichern fehlgeschlagen:", error);
       const detail = String(error?.message || error)
@@ -8155,30 +9153,30 @@ function openSettings(focusPanel = "") {
       setSaveStatus(message, true);
       toast(message);
     } finally {
+      modal.__settingsSaving = false;
       if (workspace) workspace.inert = wasInert;
       buttons.forEach((button, index) => { button.disabled = disabled[index]; });
+      smartStatus();
     }
   };
 }
 
 function rebuildWorkspace() {
+  state.layout = window.edexMonitorLayout.normalizeLayout(state.layout, state.settings);
   buildLayout();
   updateDisplayChip();
-  applyClockMetrics();
-  applyRainMetrics();
-  window.edexEffects?.start?.();
-  applyRainMetrics();
   renderPathCards();
   if (state.scan) renderStats();
   loadDesktopListing().then(() => arrangeDesktop());
-  fillDrivesStage();
   bindTerminal();
-  bindPluginPanels();
   window.edexI18n?.translatePage?.();
+  const settingsModal = document.getElementById("settingsEditor")?.closest?.(".settings-modal");
+  settingsModal?.__layoutPreview?.refresh();
+  settingsModal?.__presetThumbnail?.refresh();
 }
 
 function receivedPanelBox(widget) {
-  return findEmptyBox({
+  return findEmptyBox(window.edexMonitorLayout.normalizeBox({
     ...(widget.data?.box || {}),
     x: widget.x ?? PANEL_META[widget.id].box?.x ?? 2,
     y: widget.y ?? PANEL_META[widget.id].box?.y ?? 4,
@@ -8188,7 +9186,7 @@ function receivedPanelBox(widget) {
     gy: widget.gy,
     gw: widget.gw,
     gh: widget.gh
-  }, { panelId: widget.id });
+  }, state.settings), { panelId: widget.id });
 }
 
 let panelSetupTransferInProgress = false;
@@ -8429,7 +9427,7 @@ window.addEventListener("keydown", (event) => {
   state.displayIndex = state.bootstrap.displayIndex ?? window.edex.displayIndex ?? 0;
   state.primary = Boolean(state.bootstrap.primary ?? window.edex.isPrimary);
   if (state.primary) await window.edexDesktopCustomizations.init();
-  window.edex.onShutdownRequested?.(() => shutdown());
+  window.edex.onShutdownRequested?.(() => { if (state.primary) openPowerMenu(); });
   state.bounds = state.bootstrap.bounds || {
     x: 0,
     y: 0,
@@ -8445,28 +9443,11 @@ window.addEventListener("keydown", (event) => {
   state.themeName = state.bootstrap.themeName || "tron";
   state.includeFolders = Boolean(state.settings.includeFolders);
   let startupTheme = state.bootstrap.theme;
-  const configuredStartupPreset = String(state.settings.startupPreset || "").trim();
-  const startupPreset = (state.settings.presets || [])
-    .find((preset) => preset.name === configuredStartupPreset);
-  if (startupPreset) {
-    const preservedPresets = state.settings.presets;
-    state.settings = {
-      ...state.settings,
-      ...startupPreset.settings,
-      presets: preservedPresets,
-      startupPreset: configuredStartupPreset
-    };
-    const presetLayout = startupPreset.displayLayouts?.[String(state.displayId)] || startupPreset.layout;
-    if (presetLayout) state.bootstrap.displayLayout = presetLayout;
-    if (state.settings.theme && state.settings.theme !== state.bootstrap.themeName) {
-      startupTheme = await window.edex.getTheme(state.settings.theme);
-    }
-    state.themeName = state.settings.theme || state.themeName;
-  }
-
+  state.settings = window.edexMonitorLayout.effective(state.settings, state.displayId);
+  window.edexEffects?.setPerformanceProfile?.(window.edexPerformanceProfile?.effective(state.settings, state.displayId));
   // Prefer per-display layout; migrate legacy global layout onto primary once.
   let saved = state.bootstrap.displayLayout;
-  if (!saved && state.primary && (state.settings.layout || state.settings.pathCards)) {
+  if (!saved && !state.settings.presetLayoutRevision && state.primary && (state.settings.layout || state.settings.pathCards)) {
     saved = {
       layout: state.settings.layout,
       desktopStage: state.settings.desktopStage,
@@ -8475,6 +9456,8 @@ window.addEventListener("keydown", (event) => {
       iconView: state.settings.iconView
     };
   }
+  state.preservePresetGeometry = saved?.preservePresetGeometry === true;
+  state.presetTaskDockFixed = state.preservePresetGeometry && saved?.presetTaskDockFixed !== false;
   state.displayUiScale = Number.isFinite(Number(saved?.uiScale))
     ? Math.max(0.4, Math.min(1.5, Number(saved.uiScale)))
     : Math.max(0.4, Math.min(1.5, Number(state.settings.uiScale) || 1));
@@ -8503,12 +9486,11 @@ window.addEventListener("keydown", (event) => {
 
   await boot();
 
-  const defaults = defaultWidgets();
-  state.layout = defaults;
+  state.layout = {};
   const savedLayout = saved?.layout || null;
   state.displayDockEnabled = typeof saved?.dockEnabled === "boolean"
     ? saved.dockEnabled
-    : state.settings?.dockEnabled !== false;
+    : savedLayout ? Boolean(savedLayout.dock) : state.primary && state.settings?.dockEnabled !== false;
   state.displayDockSettings = {
     position: saved?.dockPosition === "top" ? "top" : String(saved?.dockPosition || state.settings?.dockPosition || "bottom"),
     width: Number(saved?.dockWidth) || Number(state.settings?.dockWidth) || 720,
@@ -8517,10 +9499,8 @@ window.addEventListener("keydown", (event) => {
       ? saved.dockFrameStyle
       : (state.settings?.dockFrameStyle || "rounded")
   };
-  const oldSecondaryMirror = !state.primary && savedLayout && Object.keys(savedLayout).length
-    && Object.keys(savedLayout).every((k) => ["clock", "status"].includes(k));
 
-  if (savedLayout && !oldSecondaryMirror) {
+  if (savedLayout) {
     // Trust saved layout exactly — missing keys mean the user closed those panels.
     state.layout = {};
     Object.keys(savedLayout).forEach((key) => {
@@ -8528,14 +9508,17 @@ window.addEventListener("keydown", (event) => {
       if (!PANEL_META[key]) return;
       state.layout[key] = { ...(PANEL_META[key].box || {}), ...savedLayout[key] };
     });
-  } else if (!state.primary) {
-    state.layout = {};
-  } else {
-    state.layout = defaults;
   }
 
-  // Dock is a primary-only backdrop driven by settings.dockEnabled (default on).
-  syncDockLayout(dockEnabled());
+  // A new display is planned once, after refit and raster migration.
+  const adaptive = !saved ? planAdaptiveStart() : null;
+  if (adaptive) {
+    state.layout = adaptive.layout;
+    if (dockEnabled()) state.layout.dock = { ...PANEL_META.dock.box, locked: true };
+    state.preservePresetGeometry = true;
+    state.presetTaskDockFixed = true;
+  } else if (!state.preservePresetGeometry) syncDockLayout(dockEnabled(), false);
+  state.layout = window.edexMonitorLayout.normalizeLayout(state.layout, state.settings);
 
   // Drop retired panels from memory + disk so they cannot reappear.
   let strippedRemoved = false;
@@ -8554,16 +9537,16 @@ window.addEventListener("keydown", (event) => {
 
   state.desktopStage = saved?.desktopStage
     ? { ...defaultDesktop(), ...saved.desktopStage }
-    : defaultDesktop();
+    : adaptive?.desktopStage || defaultDesktop();
   if (saved?.desktopBg && !state.desktopStage.bg) state.desktopStage.bg = saved.desktopBg;
   // 系統桌面 only on the primary monitor — force off on secondaries and persist.
   if (!state.primary) {
-    if (saved?.desktopEnabled !== false) {
+    if (saved && saved.desktopEnabled !== false) {
       queueMicrotask(() => persistLayout());
     }
     state.desktopEnabled = false;
   } else {
-    state.desktopEnabled = saved?.desktopEnabled !== false;
+    state.desktopEnabled = adaptive ? Boolean(adaptive.desktopStage) : saved?.desktopEnabled !== false;
   }
   state.desktopLocked = Boolean(saved?.desktopLocked);
   state.desktopGrouped = Boolean(saved?.desktopGrouped);
@@ -8608,6 +9591,7 @@ window.addEventListener("keydown", (event) => {
             id: String(tab.id),
             path: String(tab.path),
             name: String(tab.name || ""),
+            iconView: tab.iconView === "list" ? "list" : "grid",
             listing: null,
             scan: null,
             listingError: ""
@@ -8632,18 +9616,47 @@ window.addEventListener("keydown", (event) => {
   });
   state.activePathId = state.pathCards[0]?.id || null;
 
-  snapAllLayoutToGrid();
-  const savedLayoutChanged = normalizeSavedLayout();
+  if (!state.preservePresetGeometry) snapAllLayoutToGrid();
+  const savedLayoutChanged = !state.preservePresetGeometry && normalizeSavedLayout();
   if (savedLayoutChanged) {
     queueMicrotask(() => persistLayout());
   }
   buildLayout();
   bindTerminal();
+  if (adaptive) {
+    try { await persistLayout(); } catch (error) { logUiAction("layout.first_start.save_failed", String(error.message || error)); }
+  }
   window.edexI18n?.translatePage?.();
   setText("info_user", state.bootstrap.username);
   setText("info_host", state.bootstrap.hostname);
   updateDisplayChip();
   renderPathCards();
+  if (state.preservePresetGeometry && saved) {
+    const viewport = { width: workspaceRect().width, height: workspaceRect().height, grid: gridSize() };
+    const changedViewport = saved.presetViewport && Object.keys(viewport).some(key => viewport[key] !== saved.presetViewport[key]);
+    const differences = [];
+    const check = (id, box, actual, el, shouldShow = !box.minimized) => {
+      const fields = ["gx", "gy", "gw", "gh", "zone", "minimized", "locked"];
+      const stateMismatch = !actual || fields.some(key => (box[key] ?? null) !== (actual[key] ?? null));
+      const expected = boxToPx(box);
+      const rendered = el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null;
+      const renderMismatch = shouldShow !== Boolean(el) || (shouldShow && Object.keys(expected).some(key => Math.abs(expected[key] - rendered[key]) > 1));
+      if (stateMismatch || renderMismatch) differences.push({ id, stateMismatch, expected, rendered });
+    };
+    for (const [id, box] of Object.entries(saved.layout || {})) {
+      if (id === "dock" || id === "status" || !PANEL_META[id] || REMOVED_PANELS.has(id)) continue;
+      check(id, box, state.layout[id], document.getElementById(`card_${id}`));
+    }
+    for (const card of saved.pathCards || []) {
+      check(`path:${card.id}`, card, state.pathCards.find(item => item.id === card.id), document.getElementById(`path_${card.id}`));
+    }
+    if (state.primary && saved.desktopEnabled !== false && saved.desktopStage) {
+      check("desktop", saved.desktopStage, state.desktopStage, document.getElementById("card_desktop"));
+    }
+    logUiAction("preset.restore.geometry", "Preset-Layout nach Aufbau geprüft", { displayId: state.displayId, changedViewport: Boolean(changedViewport), differences });
+    if (changedViewport) toast("Preset: Bildschirmgröße oder Raster geändert. Positionen bitte im Live Grid prüfen.");
+    else if (differences.length) toast("Preset: Layout-Abweichungen im Protokoll prüfen.");
+  }
   if (state.primary && window.edexDesktopCustomizations.loadError) toast(window.edexDesktopCustomizations.loadError);
 
   window.edex.onDisplaysChanged((payload) => {
@@ -8657,6 +9670,9 @@ window.addEventListener("keydown", (event) => {
       if (payload.index != null) state.displayIndex = payload.index;
       if (payload.physicalSize) state.physicalSize = payload.physicalSize;
     }
+    applyUiMetrics();
+    document.getElementById("settingsEditor")?.closest(".settings-modal")?.__layoutPreview?.refresh();
+    document.getElementById("settingsEditor")?.closest(".settings-modal")?.__presetThumbnail?.refresh();
     updateDisplayChip();
   });
 
@@ -8686,7 +9702,10 @@ window.addEventListener("keydown", (event) => {
     }
   });
 
+  window.edex.onOpenMonitorSettings?.(page => openSettings(typeof page === "string" ? page : ""));
   window.edex.onSettingsUpdated((payload) => {
+    document.getElementById?.("settingsEditor")?.closest?.(".settings-modal")?.__layoutPreview?.stopProjection?.();
+    if (payload.presetApplied) { location.reload(); return; }
     const previousSettings = state.settings;
     const prevGrid = gridSize();
     const prevGridSetting = settingsGridSize();
@@ -8695,14 +9714,20 @@ window.addEventListener("keydown", (event) => {
     const prevUi = displayUiScale();
     const previousThemeName = state.themeName;
     const previousLocale = state.settings.locale || "de";
-    state.settings = payload.settings || state.settings;
+    state.settings = window.edexMonitorLayout.effective(payload.settings || state.settings, state.displayId);
+    window.edexEffects?.setPerformanceProfile?.(window.edexPerformanceProfile?.effective(state.settings, state.displayId));
+    if (previousSettings.desktopMouseMode !== state.settings.desktopMouseMode) setupDesktopClickThrough(state.settings.desktopMouseMode);
     if (JSON.stringify(previousSettings.hardwareDashboard) !== JSON.stringify(state.settings.hardwareDashboard))
       window.edexHardwareDashboard?.configure?.(state.settings.hardwareDashboard);
     window.edexI18n?.setLocale?.(state.settings.locale || "de");
     state.themeName = payload.themeName || state.themeName;
     if (payload.themeSelectionCommitted || state.themeName !== previousThemeName) {
       const select = document.querySelector("#set-theme");
-      if (select && state.themes.includes(state.themeName)) select.value = state.themeName;
+      if (select && state.themes.includes(state.themeName)) {
+        const settingsModal = select.closest?.(".settings-modal");
+        if (settingsModal?.__syncGeneralTheme) settingsModal.__syncGeneralTheme(state.themeName, payload.themeSelectionCommitted === true);
+        else select.value = state.themeName;
+      }
     }
     if (payload.displays) state.displays = payload.displays;
     if (previousSettings.ramGaugeMode !== state.settings.ramGaugeMode) {
@@ -8742,13 +9767,20 @@ window.addEventListener("keydown", (event) => {
       || gridSize() !== prevGrid
       || layoutMode() !== prevMode
       || displayUiScale() !== prevUi
+      || previousSettings.windowZoneEnabled !== state.settings.windowZoneEnabled
+      || previousSettings.edgeZoneEnabled !== state.settings.edgeZoneEnabled
+      || JSON.stringify(previousSettings.windowZoneMargins) !== JSON.stringify(state.settings.windowZoneMargins)
     ) {
+      state.preservePresetGeometry = false;
+      state.presetTaskDockFixed = false;
+      state.layout = window.edexMonitorLayout.normalizeLayout(state.layout, state.settings);
       snapAllLayoutToGrid();
       rebuildWorkspace();
     } else if (clockScale() !== prevClock) {
       applyClockMetrics();
       renderClock();
     }
+    document.getElementById?.("settingsEditor")?.closest(".settings-modal")?.__presetThumbnail?.refresh();
   });
 
   window.edex.onReceiveWidget((widget, transferId) => {
@@ -8761,18 +9793,28 @@ window.addEventListener("keydown", (event) => {
       (error) => window.edex.sendWidgetTransferReceipt(transferId, { ok: false, uncertain: true, message: error.message || String(error) })
     );
   });
-  setupDesktopClickThrough();
+  setupDesktopClickThrough(state.settings.desktopMouseMode);
   bindDesktopIconClicks();
 
   window.addEventListener("resize", () => {
     applyUiMetrics();
+    document.getElementById("settingsEditor")?.closest(".settings-modal")?.__layoutPreview?.refresh();
+    document.getElementById("settingsEditor")?.closest(".settings-modal")?.__presetThumbnail?.refresh();
     updateDisplayChip();
   });
 
   await loadDesktopListing();
   await arrangeDesktop();
   await doScan();
-  if (state.primary && state.settings.firstRun?.completed === false) {
+  if (state.primary && state.settings.releaseOnboarding?.tourPending && state.settings.releaseOnboarding.version === state.appVersion && state.settings.firstRun?.completed !== false) {
+    window.edexFirstRun?.showTour?.({
+      updateVersion: state.appVersion,
+      openSettings: destination => openSettings(destination),
+      onClose: () => window.edex.saveSettings({updateTourCompleted:state.appVersion}).then(result => {
+        if (result?.settings) state.settings = result.settings;
+      }).catch(error => toast(error.message || String(error)))
+    });
+  } else if (state.primary && state.settings.firstRun?.completed === false) {
     window.edexFirstRun?.open({
       state, previewTheme: applyTheme,
       launchTour: () => window.edexFirstRun?.showTour?.({

@@ -23,7 +23,7 @@ test("release:preflight refuses missing graphical installer build sources", () =
     const requiredFonts = ["press-start-2p.ttf", "rajdhani-500.ttf", "rajdhani-600.ttf", "rajdhani-700.ttf", "share-tech-mono.ttf"];
     const dest = path.join(dir,"assets/fonts");
     fs.mkdirSync(dest, {recursive:true});
-    for (const f of requiredFonts) fs.writeFileSync(path.join(dest,f), Buffer.from("placeholder"));
+    for (const f of requiredFonts) fs.writeFileSync(path.join(dest,f), Buffer.concat([Buffer.from("00010000", "hex"), Buffer.alloc(3500)]));
     assert.throws(() => verifySource(dir), /Installer-Quelldateien fehlen/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

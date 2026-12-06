@@ -315,7 +315,7 @@ test("The main process arms recovery before changing the desktop and restores it
   assert.equal(app.entries.size, 0);
 });
 
-test("Desktop wallpaper and Windhawk styling follow the active startup preset theme", async (t) => {
+test("Desktop wallpaper and Windhawk styling follow the committed theme, not a stored preset", async (t) => {
   const dir = directory(t);
   const app = memoryApp();
   const events = [];
@@ -338,7 +338,7 @@ test("Desktop wallpaper and Windhawk styling follow the active startup preset th
   main.runTimer();
   // Allow queued desktop updates to enter the running state before shutdown.
   await new Promise(setImmediate);
-  assert.deepEqual(loadedThemes, ["blade", "blade"]);
+  assert.deepEqual(loadedThemes, ["tron", "tron"]);
   await main.restoreDesktopStateOnExit();
   assert.equal(app.entries.size, 0);
 });

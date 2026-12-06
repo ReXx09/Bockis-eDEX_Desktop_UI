@@ -65,7 +65,7 @@ test("Layout classes exist for actual desktop cards, studio sample and preview",
   const studio=source("src/theme-studio.js");
   assert.match(studio,/data-theme-setting="frameLayout"/);
   assert.match(studio,/data-frame-toggle="tickMarks"/);
-  assert.match(studio,/designSample\.dataset\.frameLayout/);
+  assert.match(studio,/applyPreviewTheme\(designSample, visualTheme\)/);
   assert.match(studio,/window\.edexFrameLayouts\?\.applyVariables/);
   assert.match(source("src/renderer/desktop-layout.js"),/edexFrameLayouts\?\.decorate/);
   assert.match(source("src/renderer.js"),/el\.dataset\.frameLayout/);

@@ -1,18 +1,19 @@
 {
   "name": "bockis-edex-desktop-ui",
   "productName": "Bockis-eDEX Desktop UI",
-  "version": "1.2.8+1",
-  "displayVersion": "1.2.8.1",
-  "shortVersionWindows": "1.2.8.1",
+  "version": "1.2.8+2",
+  "displayVersion": "1.2.8.2",
+  "shortVersionWindows": "1.2.8.2",
+  "settingsVersion": "4.9.10",
   "description": "Desktop UI using the eDEX-UI sci-fi HUD layout",
   "main": "main.js",
-  "author": "bananamax9113",
+  "author": "ReXx09",
   "repository": {
     "type": "git",
     "url": "https://github.com/ReXx09/Bockis-eDEX_Desktop_UI.git"
   },
   "scripts": {
-    "test": "node --test test/organizer.test.js test/i18n.test.js test/i18n-modules.test.js test/i18n-migration.test.js test/theme-studio.test.js test/update-checker.test.js test/system-desktop.test.js test/desktop-recovery.test.js test/desktop-layout.test.js test/settings-store.test.js test/windows-theme-registry.test.js test/windows-theme-importer.test.js test/windows-style-integration.test.js test/ssh-path.test.js test/cpu-live-metrics.test.js test/hardware-monitor.test.js test/hardware-dashboard-layout.test.js test/release-tools.test.js test/first-run.test.js test/desktop-tour.test.js test/panel-tour.test.js test/panel-tour-controls.test.js test/panel-tour-learning.test.js test/panel-tour-live-preview.test.js test/panel-tour-mouse-hotfix.test.js test/settings-navigation-regression.test.js test/settings-responsive-layout.test.js test/theme-studio-preview-reliability.test.js test/windows-style-preview.test.js test/windows-color-windhawk-hotfix.test.js test/windhawk-mod-manager.test.js test/windhawk-runtime-installer.test.js test/windows-style-manager-3.test.js test/build-batch.test.js test/windows-style-wizard-hotfix.test.js test/typography-frame-pack.test.js test/frame-layouts-11.test.js test/edge-panel-focus.test.js test/desktop-customizations.test.js test/core-fonts.test.js",
+    "test": "node --test",
     "prepare-assets": "node scripts/prepare-assets.js",
     "prepare-rainmeter": "node scripts/prepare-rainmeter.js",
     "prepare-windhawk": "node scripts/prepare-windhawk.js",
@@ -20,9 +21,9 @@
     "prestart": "node scripts/prepare-assets.js && npm run build-hardware-monitor",
     "start": "electron .",
     "rebuild-native": "electron-rebuild -f -w node-pty",
-    "predist": "npm run i18n:check && npm run panel-tour:check && npm run rebuild-native && node scripts/prepare-assets.js && node scripts/prepare-rainmeter.js && node scripts/prepare-windhawk.js && npm run build-hardware-monitor",
+    "predist": "npm run fonts:core && npm run release:preflight && npm run i18n:check && npm run panel-tour:check && npm run rebuild-native && node scripts/prepare-assets.js && node scripts/prepare-rainmeter.js && node scripts/prepare-windhawk.js && npm run build-hardware-monitor",
     "dist": "electron-builder --win nsis --x64",
-    "predist:dir": "npm run build-hardware-monitor",
+    "predist:dir": "npm run fonts:core && npm run release:preflight && npm run build-hardware-monitor",
     "postdist": "node scripts/build-tron-installer.js",
     "dist:dir": "electron-builder --win dir --x64",
     "i18n:build": "node scripts/i18n-build.js && node scripts/i18n-installer-build.js",
@@ -35,7 +36,8 @@
     "panel-tour:check": "node scripts/panel-tour-build.js --check",
     "fonts:install": "node scripts/install-optional-fonts.js",
     "fonts:core": "node scripts/ensure-core-fonts.js install",
-    "fonts:core:check": "node scripts/ensure-core-fonts.js check"
+    "fonts:core:check": "node scripts/ensure-core-fonts.js check",
+    "size:report": "node scripts/install-size-report.js"
   },
   "license": "GPL-3.0",
   "devDependencies": {
@@ -44,7 +46,7 @@
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "buildVersion": "1.2.8.1",
+    "buildVersion": "1.2.8.2",
     "appId": "com.bockis.edex-desktop-ui",
     "productName": "Bockis-eDEX Desktop UI",
     "copyright": "Copyright © Bockis-eDEX Desktop UI",
@@ -57,7 +59,12 @@
       "lib/**/*",
       "src/**/*",
       "assets/**/*",
-      "package.json"
+      "package.json",
+      "!lib/settings-preview-window.js",
+      "!src/settings-preview-window.*",
+      "!src/settings-preview-preload.js",
+      "!src/theme-studio.html",
+      "!src/connect-preview.html"
     ],
     "extraResources": [
       {
@@ -103,7 +110,7 @@
         }
       ],
       "icon": "assets/icons/branding/app.ico",
-      "verifyUpdateCodeSignature": false
+      "verifyUpdateCodeSignature": true
     },
     "nsis": {
       "oneClick": false,
@@ -129,7 +136,7 @@
     ]
   },
   "allowScripts": {
-    "electron@44.7.0": true,
+    "electron@44.9.1": true,
     "node-pty@1.1.0": true,
     "electron-winstaller@5.4.0": true
   },

@@ -20,7 +20,7 @@ test('Windows build helper validates prerequisites and performs verified local p
   for (const command of [
     'where node', 'where npm', 'where dotnet',
     'csc.exe', 'npm run release:preflight', 'npm ci', 'npm test',
-    'npm run dist -- --publish never', 'npm run release:verify',
+    'node scripts/build-windows-local.js', 'npm run release:verify',
     'npm run release:checksums'
   ]) {
     assert.ok(script.includes(command), `${command} missing from batch script`);

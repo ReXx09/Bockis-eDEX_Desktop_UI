@@ -17,7 +17,9 @@
     terminal: { fontFamily: "Fira Mono", cursorStyle: "block", foreground: "#00eaff", background: "#05080d" }
   });
 
-  function mount(root, { embedded = false, externalNavigation = false, runtimeThemeName = "", runtimeTheme = null, runtimeSettings = null } = {}) {
+  const scrollPreviewMarkup = () => `<div class="studio-scroll-demo"><div class="studio-demo-title"><span>▣ <span data-i18n="studio.preview.files">Dateicontainer</span></span><span class="studio-demo-controls" aria-hidden="true"><i>−</i><i>↗</i><i>⚙</i><i>⋯</i></span></div><div class="studio-demo-tabs"><span>C:\\BOCKIS</span><span>THEMES</span></div><div class="studio-demo-scroll" tabindex="0" role="region" aria-label="Scroll preview"><div class="studio-demo-file-list">${["Documents", "Downloads", "Pictures", "Themes", "Presets", "Hardware", "Touch Portal", "Logs", "Backups", "System"].map((name, i) => `<div${i === 1 ? ' class="is-selected"' : ''}><span>▱ ${name}</span><small>DIR · BOCKIS / Desktop / ${name}</small></div>`).join("")}</div></div></div>`;
+
+  function mount(root, { embedded = false, externalNavigation = false, runtimeThemeName = "", runtimeTheme = null, runtimeSettings = null, previewSlots = null, navigate = null } = {}) {
     if (!root || root.dataset.mounted) return;
     root.dataset.mounted = "1";
     root.classList.add("bockis-studio");
@@ -25,7 +27,7 @@
     if (embedded && externalNavigation) root.classList.add("studio-external-navigation");
     root.innerHTML = `
       <div class="studio-header"><div><strong data-i18n="studio.header">BOCKIS // THEME STUDIO 2.0</strong><small data-i18n="studio.subtitle">Theme-, Windows- und Desktop-Manager</small></div>
-      <span class="studio-guide-actions"><button type="button" data-act="guide-theme" data-i18n="studio.tour.theme">Theme-Tour</button><button type="button" data-act="guide-windows" data-i18n="studio.tour.windows">Windows-Tour</button>${embedded ? '<button data-act="popout" data-i18n="studio.popout">↗ Eigenes Fenster öffnen</button>' : '<span class="studio-version">2.0</span>'}<button type="button" data-act="save" class="studio-primary" data-i18n="studio.save">Speichern</button><button type="button" class="studio-preview-toggle" data-act="toggle-studio-preview" data-i18n="studio.preview.toggle.open" aria-expanded="false">Vorschau öffnen</button></span></div>
+      <span class="studio-guide-actions"><button type="button" data-act="guide-theme" data-i18n="studio.tour.theme">Theme-Tour</button><button type="button" data-act="guide-windows" data-i18n="studio.tour.windows">Windows-Tour</button>${embedded ? '<button data-act="popout" data-i18n="studio.popout">↗ Eigenes Fenster öffnen</button>' : '<span class="studio-version">2.0</span>'}<button type="button" data-act="save" class="studio-primary" data-i18n="studio.saveMenu.button">Speichern / übernehmen …</button><button type="button" class="studio-preview-toggle" data-act="toggle-studio-preview" data-i18n="studio.preview.toggle.open" aria-expanded="false">Vorschau öffnen</button></span></div>
       <nav class="studio-nav" aria-label="Theme-Studio-Bereiche">
         <button type="button" class="is-active" data-section="edex" aria-pressed="true"><span>▣</span><span data-i18n="studio.nav.edex">eDEX Design</span></button>
         <button type="button" data-section="windows" aria-pressed="false"><span>▱</span><span data-i18n="studio.nav.windows">Windows 11</span></button>
@@ -47,7 +49,7 @@
           <label class="studio-color"><span data-i18n="studio.colors.terminalBackground">Terminal-Hintergrund</span><input data-color="terminalBackground" type="color"><input data-hex="terminalBackground" maxlength="7" spellcheck="false"></label>
           </div>
           <h3 data-i18n="studio.panels.heading" data-studio-anchor="panel-design">Panel-Design und Rahmen</h3>
-          <label class="studio-setting"><span data-i18n="studio.panels.font">Panel-Schrift</span><select data-theme-setting="font_main"><option>United Sans Medium</option><option>Rajdhani</option><option>Orbitron</option><option>Oxanium</option><option>Exo 2</option><option>Chakra Petch</option><option>Electrolize</option><option>Titillium Web</option><option>Segoe UI</option><option>Consolas</option></select></label>
+          <label class="studio-setting"><span data-i18n="studio.panels.font">Panel-Schrift</span><select data-theme-setting="font_main"><option>United Sans Medium</option><option>Rajdhani</option><option>Orbitron</option><option>Oxanium</option><option>Exo 2</option><option>Chakra Petch</option><option>Electrolize</option><option>Titillium Web</option><option>Segoe UI</option><option>Share Tech Mono</option><option>Consolas</option></select></label>
           <label class="studio-setting"><span data-i18n="studio.panels.border">Rahmenstil</span><select data-theme-setting="panelStyle"><option value="square" data-i18n="studio.panels.square">Eckig</option><option value="rounded" data-i18n="studio.panels.rounded">Abgerundet</option><option value="glass" data-i18n="studio.panels.glass">Glas</option><option value="chamfer" data-i18n="studio.panels.chamfer">Abgeschrägt</option><option value="double" data-i18n="studio.panels.double">Doppelrahmen</option><option value="brackets" data-i18n="studio.panels.brackets">Eckmarker</option><option value="minimal" data-i18n="studio.panels.minimal">Minimal-Linien</option><option value="glow" data-i18n="studio.panels.glow">Neon-Glow</option><option value="heavy" data-i18n="studio.panels.heavy">Terminal Heavy</option></select></label>
           <div class="studio-scrollbar-settings"><h3>Scrollbalken</h3><div class="studio-frame-controls"><label class="studio-setting"><span>Variante</span><select data-theme-setting="scrollbarVariant"><option value="neon">eDEX Neon</option><option value="square">Terminal eckig</option><option value="minimal">Minimal</option><option value="glass">Glass Glow</option></select></label><label class="studio-color"><span>Farbe</span><input data-color="scrollbar" type="color"><input data-hex="scrollbar" maxlength="7" spellcheck="false"></label></div><p class="studio-help">Der Scrollbalken wird in Panels, Menüs und langen Einstellungen sichtbar.</p></div>
           <h3 data-i18n="studio.frame.heading">Innenrahmen und HUD-Struktur</h3>
@@ -64,19 +66,19 @@
             <label><input type="checkbox" data-frame-toggle="sectionBorders"><span data-i18n="studio.frame.sectionToggle">Abschnittsrahmen</span></label>
           </div>
           <h3 data-i18n="studio.panels.terminalFont">Terminal-Schrift</h3>
-          <label class="studio-setting"><span data-i18n="studio.panels.fontFamily">Schriftfamilie</span><select data-theme-setting="terminalFont"><option>Fira Mono</option><option>Share Tech Mono</option><option>JetBrains Mono</option><option>IBM Plex Mono</option><option>Source Code Pro</option><option>Space Mono</option><option>Cascadia Mono</option><option>Consolas</option></select></label>
+          <label class="studio-setting"><span data-i18n="studio.panels.fontFamily">Schriftfamilie</span><select data-theme-setting="terminalFont"><option>Fira Mono</option><option>Fira Code</option><option>Share Tech Mono</option><option>JetBrains Mono</option><option>IBM Plex Mono</option><option>Source Code Pro</option><option>Space Mono</option><option>Cascadia Mono</option><option>Consolas</option></select></label>
           <label class="studio-setting"><span data-i18n="studio.panels.cursor">Cursor</span><select data-theme-setting="terminalCursor"><option value="block" data-i18n="studio.panels.block">Block</option><option value="underline" data-i18n="studio.panels.underline">Unterstrich</option><option value="bar" data-i18n="studio.panels.bar">Balken</option></select></label>
           <div class="studio-design-sample" data-id="design-sample" data-panel-style="square" aria-label="Panel-Darstellung">
             <div class="studio-design-sample-head">BOCKIS // SYSTEM <span>● ONLINE</span></div>
             <div class="studio-design-sample-body">CPU 18% · RAM 42% · 29.11.2026</div>
             <div class="studio-frame-metrics"><div><small>CPU / STATUS</small><b>18%</b></div><div><small>NETWORK</small><b>3.6 MB/s</b></div><div><small>MEMORY</small><b>42%</b></div></div>
-            <div class="studio-design-sample-terminal">&gt; echo READY_01 <span>█</span></div>
+            ${scrollPreviewMarkup()}<div class="studio-design-sample-terminal">&gt; echo READY_01 <i class="studio-demo-cursor" aria-hidden="true"></i></div>
           </div>
           <p class="studio-help" data-i18n="studio.panels.fontPackHelp">Weitere Schriften können optional mit npm run fonts:install installiert werden. Ohne Installation verwendet BOCKIS eine passende Ersatzschrift.</p>
         </section><section class="studio-right"><h3>HUD, Widgets und Hintergrund</h3><div class="studio-preview">
           <div class="studio-preview-top"><span>BOCKIS // SYSTEM</span><span>● ONLINE</span></div>
           <div class="studio-preview-grid"><div><b>CPU / STATUS</b><svg viewBox="0 0 160 40"><polyline points="0,30 20,28 30,5 45,32 60,12 80,24 95,10 110,18 130,6 160,20"/></svg></div><div><b>NETWORK</b><svg viewBox="0 0 160 40"><polyline points="0,30 25,22 45,27 70,10 95,22 120,6 145,14 160,8"/></svg></div></div>
-          <div class="studio-preview-color-types"><strong>Überschrift / Heading</strong><span>Nebeninformation / Secondary</span><button type="button" data-act="compare" data-i18n="studio.compare">Vorher / Nachher</button></div><div class="studio-preview-terminal">&gt; theme preview --live<br><span>Theme Engine online.</span><br>_</div>
+          ${scrollPreviewMarkup()}<div class="studio-preview-color-types"><strong>Überschrift / Heading</strong><span>Nebeninformation / Secondary</span><button type="button" data-act="compare" data-i18n="studio.compare">Vorher / Nachher</button></div><div class="studio-preview-terminal">&gt; theme preview --live<br><span>Theme Engine online.</span><br><i class="studio-demo-cursor" aria-hidden="true"></i></div>
         </div><div class="studio-actions" data-studio-anchor="live-preview"><label class="studio-live-toggle"><input data-id="live-preview-toggle" type="checkbox"><span class="studio-switch" aria-hidden="true"></span><span data-i18n="studio.edexPreview.live">eDEX live auf Desktop anzeigen</span></label><button data-act="apply" class="studio-primary" data-i18n="studio.activate">Theme aktivieren</button></div>
         <p class="studio-preview-source" data-id="preview-source" role="status"></p>
         <button type="button" class="studio-use-desktop" data-act="use-desktop-theme" data-i18n="studio.preview.useDesktop" hidden>Aktuelle Desktop-Farben in den Entwurf übernehmen</button>
@@ -227,6 +229,11 @@
     while (controls.firstChild) panelsPage.append(controls.firstChild);
     const right = legacyEdex.querySelector(".studio-right");
     while (right.firstChild) previewPage.append(right.firstChild);
+    const designHoverNote = document.createElement("p");
+    designHoverNote.className = "studio-design-hover-note";
+    designHoverNote.setAttribute("role", "status");
+    designHoverNote.hidden = true;
+    previewPage.prepend(designHoverNote);
     const windowsPage = createPage("windows", "Windows Style", "Vorschau, echte Windows-Anpassungen und optionale Windhawk-Erweiterungen an einem Ort.");
     const windowsPreviewPage = createPage("windowsPreview", "Windows-11-Vorschau", "Explorer, Einstellungen, Start und Taskleiste ohne Registry-Änderung simulieren.");
     const windowsPreviewHost = document.createElement("div");
@@ -279,14 +286,20 @@
       ["desktop", root.querySelector('[data-section-panel="desktop"]')],
       ["profiles", root.querySelector('[data-section-panel="profiles"]')]
     ]);
+    const central = Boolean(embedded && previewSlots?.theme && previewSlots?.windows);
+    // Bind controls before moving their original DOM nodes into the shared shell.
+    const centralTheme = central ? previewSlots.theme : null;
+    const centralWindows = central ? previewSlots.windows : null;
+    const centralPages = new Set(["preview", "windowsPreview"]);
     const pageSections = { library: "edex", colors: "edex", panels: "edex", preview: "edex", windows: "windows", windowsPreview: "windows", desktop: "desktop", profiles: "profiles" };
     const pageAliases = { windhawk: "windows" };
     const showPage = (pageName) => {
+      root.__bockisClearDesignHover?.();
       const requestedPage = pageAliases[pageName] || pageName;
-      const page = pages.get(requestedPage) ? requestedPage : "library";
+      const page = central && requestedPage === "windowsPreview" ? "windows" : central && requestedPage === "preview" ? (root.dataset.activeStudioPage || "library") : pages.get(requestedPage) ? requestedPage : "library";
       root.dataset.activeStudioPage = page;
       pages.forEach((element, name) => {
-        element.hidden = name !== page;
+        element.hidden = central && centralPages.has(name) ? false : name !== page;
         element.classList.toggle("is-active", name === page);
       });
       const section = pageSections[page];
@@ -305,8 +318,9 @@
       return true;
     };
     root.__bockisShowPage = showPage;
-    Promise.resolve().then(() => showPage("library"));
-    const get = (selector) => root.querySelector(selector);
+    Promise.resolve().then(() => { if (!root.dataset.activeStudioPage) showPage("library"); });
+    const get = (selector) => root.querySelector(selector) || centralTheme?.querySelector(selector) || centralWindows?.querySelector(selector);
+    function translateStudio(){window.edexI18n?.translatePage?.(root);if(central){window.edexI18n?.translatePage?.(centralTheme);window.edexI18n?.translatePage?.(centralWindows);}}
     function updateSelectedThemeIndicator() {
       const indicator = get('[data-id="selected-theme"]');
       if (!indicator) return;
@@ -328,7 +342,7 @@
         : [
           {page:"library", selector:'[data-id="themes"]', key:"themeLibrary"},
           {page:"colors", selector:'[data-color="accent"]', key:"themeColors"},
-          {page:"panels", selector:'[data-theme-setting="panelStyle"]', key:"themePanels"},
+          {page:"panels", selector:'[data-studio-picker="panelStyle"]', key:"themePanels"},
         ];
       let index = 0;
       const previousFocus = document.activeElement;
@@ -409,7 +423,7 @@
       }
       function render() {
         if (!overlay.isConnected) return;
-        showPage(steps[index].page);
+        if(central&&navigate){const target={library:"theme-library",colors:"studio-colors",panels:"studio-panels",windows:"windows-style",windhawk:"windows-style",profiles:"profiles"}[steps[index].page];if(target)navigate(target);else showPage(steps[index].page);}else showPage(steps[index].page);
         const step = steps[index];
         card.innerHTML = `<div class="studio-tour-kicker">BOCKIS // ${escapeHtml(local(windows ? "windowsTitle" : "themeTitle"))}<span>${index+1} / ${steps.length}</span></div><h3>${escapeHtml(local(`${step.key}.title`))}</h3><p>${escapeHtml(local(`${step.key}.body`))}</p><div class="studio-tour-actions"><button type="button" data-skip>${escapeHtml(local("skip"))}</button><span>${index ? `<button type="button" data-back>${escapeHtml(local("back"))}</button>` : ""}<button type="button" data-next>${escapeHtml(local(index === steps.length-1 ? "done" : "next"))}</button></span></div>`;
         card.querySelector("[data-skip]").addEventListener("click", () => close(false));
@@ -434,6 +448,7 @@
     let selected = "tron";
     let favoriteThemes = new Set(Array.isArray(runtimeSettings?.favoriteThemes) ? runtimeSettings.favoriteThemes : []);
     let inProgress = false;
+    root.__bockisIsBusy = () => inProgress;
     let originalTheme = JSON.parse(JSON.stringify(theme));
     let studioBootstrap = null;
     let desktopSettings = {};
@@ -445,6 +460,8 @@
     let currentRuntimeTheme = runtimeTheme && typeof runtimeTheme === "object"
       ? JSON.parse(JSON.stringify(runtimeTheme)) : null;
     let previewClosed = false;
+    let designHover = null;
+    const designPickers = [];
     const previewQueue = window.BockisThemePreviewQueue.create(
       (draft) => api().themeStudioPreview(draft),
       () => api().themeStudioResetPreview()
@@ -461,6 +478,7 @@
       const nameMismatch = Boolean(activeDesktopThemeName && activeDesktopThemeName !== selected);
       source.textContent = previewText("preview.source", { active, draft: draftName, color })
         + (paletteMismatch ? ` · ${previewText("preview.paletteMismatch", { actual: actualAccent })}` : "");
+      if (designHover) source.textContent += ` · ${window.edexI18n?.t?.("studio.design.hover") || "Unverbindliche Vorschau"}: ${designHover.label}`;
       source.dataset.mismatch = String(paletteMismatch || nameMismatch);
       source.title = activeDesktopPreset
         ? previewText("preview.presetHint", { preset: activeDesktopPreset })
@@ -555,92 +573,102 @@
       panel.style.setProperty("--studio-warning", colors.yellow);
       panel.style.setProperty("--studio-font", `"${sample.cssvars?.font_main || "United Sans Medium"}", "Rajdhani", "Segoe UI", sans-serif`);
       panel.dataset.panelStyle = sample.panelStyle || "square";
+      panel.dataset.scrollbarStyle = ["neon", "square", "minimal", "glass"].includes(sample.scrollbar?.variant) ? sample.scrollbar.variant : "neon";
+      panel.style.setProperty("--scrollbar-thumb", validHex(sample.scrollbar?.color) ? sample.scrollbar.color : toHex(colors));
+      panel.style.setProperty("--scrollbar-track", colors.light_black || "#05080d");
+      panel.style.setProperty("--studio-main-font", `"${sample.cssvars?.font_main || "United Sans Medium"}", "Rajdhani", "Segoe UI", sans-serif`);
+      panel.style.setProperty("--studio-terminal-font", `"${sample.terminal?.fontFamily || "Fira Mono"}", "Share Tech Mono", Consolas, monospace`);
+      panel.dataset.cursorStyle = ["block", "underline", "bar"].includes(sample.terminal?.cursorStyle) ? sample.terminal.cursorStyle : "block";
+      panel.style.setProperty("--studio-cursor", sample.terminal?.cursor || sample.terminal?.foreground || toHex(colors));
       // The studio sample uses a CPU panel when the automatic profile is selected.
       window.edexFrameLayouts?.applyVariables?.(panel, sample);
       panel.dataset.frameLayout = window.edexFrameLayouts?.resolve?.(sample, "cpu") || "standard";
-      const terminalPreview = panel.querySelector(".studio-preview-terminal");
-      terminalPreview.style.color = sample.terminal?.foreground || toHex(colors);
-      terminalPreview.style.backgroundColor = sample.terminal?.background || colors.light_black;
+      const terminalPreview = panel.querySelector(".studio-preview-terminal, .studio-design-sample-terminal");
+      if (terminalPreview) {
+        terminalPreview.style.color = sample.terminal?.foreground || toHex(colors);
+        terminalPreview.style.backgroundColor = sample.terminal?.background || colors.light_black;
+      }
+    }
+    // A hover is a separate, ephemeral sample, never the editable draft or IPC payload.
+    function designSampleTheme(key, value) {
+      switch (key) {
+        case "panelStyle": return { ...theme, panelStyle: value };
+        case "frameLayout": return { ...theme, frameLayout: value };
+        case "scrollbarVariant": return { ...theme, scrollbar: { ...theme.scrollbar, variant: value } };
+        case "font_main": return { ...theme, cssvars: { ...theme.cssvars, font_main: value } };
+        case "terminalFont": return { ...theme, terminal: { ...theme.terminal, fontFamily: value } };
+        default: return theme;
+      }
     }
     function updatePreview() {
-      const panel = get(".studio-preview");
-      applyPreviewTheme(panel, theme);
+      const visualTheme = designHover ? designSampleTheme(designHover.key, designHover.value) : theme;
+      const panel = get(".studio-preview:not(.studio-compare-preview)");
+      applyPreviewTheme(panel, visualTheme);
       root.style.setProperty("--studio-main-font", `"${theme.cssvars?.font_main || "United Sans Medium"}", "Rajdhani", "Segoe UI", sans-serif`);
       root.style.setProperty("--studio-terminal-font", `"${theme.terminal?.fontFamily || "Fira Mono"}", "Share Tech Mono", Consolas, monospace`);
       const designSample = get('[data-id="design-sample"]');
-      if (designSample) {
-        designSample.dataset.panelStyle = theme.panelStyle || "square";
-        designSample.dataset.frameLayout = window.edexFrameLayouts?.resolve?.(theme, "cpu") || "standard";
-        window.edexFrameLayouts?.applyVariables?.(designSample, theme);
-        designSample.style.setProperty("--studio-accent", toHex(theme.colors));
-        designSample.style.setProperty("--studio-bg", theme.colors.black);
-        designSample.style.setProperty("--studio-surface", theme.colors.light_black);
-        designSample.style.setProperty("--studio-text", theme.colors.text || toHex(theme.colors));
-      }
+      if (designSample) applyPreviewTheme(designSample, visualTheme);
+      const afterPreview = get(".studio-compare-preview-after");
+      if (afterPreview) applyPreviewTheme(afterPreview, theme);
+      designHoverNote.hidden = !designHover;
+      designHoverNote.textContent = designHover ? `${window.edexI18n?.t?.("studio.design.hover") || "Unverbindliche Vorschau"}: ${designHover.label}` : "";
       updatePreviewSource();
     }
-    function setStudioPreviewOpen(open) {
-      root.dataset.previewOpen = String(open);
-      const settingsModal = root.closest(".settings-modal");
-      if (settingsModal) {
-        settingsModal.classList.toggle("settings-with-external-preview", open);
-        if (open) {
-          if (!settingsModal.dataset.previewPosition) {
-            settingsModal.dataset.previewPosition = JSON.stringify({
-              left: settingsModal.style.left || "",
-              top: settingsModal.style.top || ""
-            });
-          }
-          const previewDrawer = root.querySelector(".studio-preview-drawer");
-          const syncExternalPreviewPosition = (event) => {
-            if (root.dataset.previewOpen !== "true" || !previewDrawer) return;
-            const widthValue = Number(settingsModal.querySelector("#set-preview-width")?.value || runtimeSettings?.previewModalWidth || 520);
-            const heightValue = Number(settingsModal.querySelector("#set-preview-height")?.value || runtimeSettings?.previewModalHeight || 720);
-            const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1;
-            const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 1;
-            const previewWidth = Math.min(Math.max(360, Math.round(widthValue)), Math.max(320, viewportWidth - 32));
-            const previewHeight = Math.min(Math.max(360, Math.round(heightValue)), Math.max(320, viewportHeight - 32));
-            previewDrawer.style.setProperty("width", `${previewWidth}px`, "important");
-            previewDrawer.style.setProperty("height", `${previewHeight}px`, "important");
-            previewDrawer.style.setProperty("max-width", `${previewWidth}px`, "important");
-            previewDrawer.style.setProperty("max-height", `${previewHeight}px`, "important");
-            const settingsRect = settingsModal.getBoundingClientRect();
-            const previewRect = previewDrawer.getBoundingClientRect();
-            const gap = 16;
-            const preserveSettingsPosition = event?.type === "settings-modal-moved";
-            const left = preserveSettingsPosition
-              ? Math.max(8, Math.min(viewportWidth - settingsRect.width - 8, Math.round(settingsRect.left)))
-              : Math.max(8, Math.round((viewportWidth - settingsRect.width - previewRect.width - gap) / 2));
-            const top = preserveSettingsPosition
-              ? Math.max(8, Math.min(viewportHeight - settingsRect.height - 8, Math.round(settingsRect.top)))
-              : Math.max(8, Math.round((viewportHeight - settingsRect.height) / 2));
-            settingsModal.style.setProperty("left", `${left}px`, "important");
-            settingsModal.style.setProperty("top", `${top}px`, "important");
-            const previewLeft = Math.min(left + settingsRect.width + gap, Math.max(8, viewportWidth - previewWidth - 8));
-            previewDrawer.style.setProperty("left", `${previewLeft}px`, "important");
-            previewDrawer.style.setProperty("right", "auto", "important");
-            previewDrawer.style.setProperty("top", `${top}px`, "important");
-          };
-          if (!settingsModal.dataset.externalPreviewSyncBound) {
-            settingsModal.dataset.externalPreviewSyncBound = "1";
-            window.addEventListener("resize", syncExternalPreviewPosition);
-            settingsModal.addEventListener("settings-modal-moved", syncExternalPreviewPosition);
-            settingsModal.addEventListener("settings-preview-size-changed", syncExternalPreviewPosition);
-          }
-          syncExternalPreviewPosition();
-        } else if (settingsModal.dataset.previewPosition) {
-          const position = JSON.parse(settingsModal.dataset.previewPosition);
-          if (position.left) settingsModal.style.setProperty("left", position.left, "important");
-          else settingsModal.style.removeProperty("left");
-          if (position.top) settingsModal.style.setProperty("top", position.top, "important");
-          else settingsModal.style.removeProperty("top");
-          const previewDrawer = root.querySelector(".studio-preview-drawer");
-          previewDrawer?.style.removeProperty("left");
-          previewDrawer?.style.removeProperty("right");
-          previewDrawer?.style.removeProperty("top");
-          delete settingsModal.dataset.previewPosition;
-        }
+    function clearDesignHover() {
+      designPickers.forEach(picker => picker.clear());
+      if (designHover) { designHover = null; updatePreview(); }
+    }
+    root.__bockisClearDesignHover = () => { clearDesignHover(); designPickers.forEach(picker => picker.collapse()); };
+    function refreshDesignPickers() { designPickers.forEach(picker => picker.refresh()); }
+    function mountDesignPickers() {
+      if (!window.edexDesignPicker) return;
+      for (const key of ["panelStyle", "frameLayout", "scrollbarVariant", "font_main", "terminalFont"]) {
+        const select = get(`[data-theme-setting="${key}"]`);
+        if (!select) continue;
+        const label = select.parentElement;
+        // A disclosure contains buttons, so it must not be nested in a native label.
+        const wrapper = document.createElement("div");
+        wrapper.className = label.className;
+        wrapper.classList.add("studio-visual-field");
+        wrapper.dataset.studioPicker = key;
+        label.replaceWith(wrapper);
+        wrapper.append(...label.childNodes);
+        const caption = wrapper.querySelector("span");
+        if (caption) { caption.id = `studio-picker-label-${key}`; select.setAttribute("aria-labelledby", caption.id); }
+        const isFont = key === "font_main" || key === "terminalFont";
+        const picker = window.edexDesignPicker.attach({select,modal:root,mode:isFont?"fonts":"tiles",closeOnSelect:isFont,fontStack:value=>JSON.stringify(value)+(key==="terminalFont"?', "Share Tech Mono", Consolas, monospace':', "Rajdhani", "Segoe UI", sans-serif'),onOpen:()=>designPickers.forEach(other=>{if(other!==picker)other.collapse();}),
+          translate:(k,f)=>{const t=window.edexI18n?.t?.(k);return t&&t!==k?t:f;},
+          render:(node,value)=>{
+            const sample=designSampleTheme(key,value);
+            if(isFont){
+              const text=document.createElement("span");text.className="studio-font-sample";text.textContent="Aa 0123";
+              text.style.fontFamily=JSON.stringify(value)+(key==="terminalFont"?', "Share Tech Mono", Consolas, monospace':', "Rajdhani", "Segoe UI", sans-serif');
+              node.append(text);return;
+            }
+            // Reuse the production Studio sample styles, not independent mock screenshots.
+            const miniature=document.createElement("div");
+            miniature.className="studio-design-sample studio-picker-mini";
+            miniature.setAttribute("aria-hidden","true");
+            miniature.innerHTML='<span class="studio-design-sample-head">SYSTEM <span>●</span></span><span class="studio-frame-metrics"><div><small>CPU</small><b>18%</b></div><div><small>RAM</small><b>42%</b></div></span>';
+            if(key==="scrollbarVariant"){
+              miniature.innerHTML='<span class="studio-design-sample-head">FILES</span><span class="studio-picker-scroll"><span></span><span></span><span></span><i></i></span>';
+            }
+            if(key==="panelStyle") sample.frameLayout="standard";
+            if(key==="frameLayout") sample.panelStyle="square";
+            applyPreviewTheme(miniature,sample);node.append(miniature);
+          },
+          onHover:value=>{
+            if(value!==null && (!root.isConnected || inProgress || get('[data-id="compare"]')?.hidden===false))return;
+            if(value===null && designHover?.key!==key)return;
+            designHover=value===null?null:{key,value,label:[...select.options].find(o=>o.value===value)?.textContent||value};
+            updatePreview();
+          }});
+        if(picker)designPickers.push(picker);
       }
+    }
+    function setStudioPreviewOpen(open) {
+      if(central)return;
+      root.dataset.previewOpen = String(open);
       const previewToggle = get('[data-act="toggle-studio-preview"]');
       previewToggle?.setAttribute("aria-expanded", String(open));
       if (previewToggle) {
@@ -668,6 +696,8 @@
     root.__bockisStopDesktopPreview = () => {
       if (previewClosed) return Promise.resolve(false);
       previewClosed = true;
+      root.__bockisClearDesignHover?.();
+      designPickers.forEach(picker => picker.dispose());
       clearTimeout(livePreviewTimer);
       livePreviewTimer = null;
       livePreviewActive = false;
@@ -731,6 +761,8 @@
         get(`[data-frame-toggle="${key}"]`).checked = theme.frameDetails?.[key] !== false;
       }
       get('[data-theme-setting="terminalCursor"]').value = theme.terminal?.cursorStyle || "block";
+      clearDesignHover();
+      refreshDesignPickers();
       updatePreview();
       updateDraftStatus();
     }
@@ -1390,8 +1422,9 @@
       return status(window.edexI18n?.t?.(`studio.windhawk.beta.${key}`), Boolean(result.contrastFallback));
     }
     function renderComparison() {
+      clearDesignHover();
       const container = get('[data-id="compare"]');
-      const sourcePreview = get(".studio-preview");
+      const sourcePreview = get(".studio-preview:not(.studio-compare-preview)");
       const sourceHeight = Math.max(360, Math.round(sourcePreview.getBoundingClientRect().height || sourcePreview.offsetHeight || 360));
       sourcePreview.hidden = true;
       container.replaceChildren();
@@ -1424,8 +1457,8 @@
       const afterPreview = sourcePreview.cloneNode(true);
       beforePreview.hidden = false;
       afterPreview.hidden = false;
-      beforePreview.className = "studio-compare-preview studio-compare-preview-before";
-      afterPreview.className = "studio-compare-preview studio-compare-preview-after";
+      beforePreview.className = "studio-preview studio-compare-preview studio-compare-preview-before";
+      afterPreview.className = "studio-preview studio-compare-preview studio-compare-preview-after";
       applyPreviewTheme(beforePreview, currentRuntimeTheme || originalTheme);
       applyPreviewTheme(afterPreview, theme);
       viewport.append(afterPreview);
@@ -1611,7 +1644,7 @@
             }
             if (rowAction === "edit") {
               await loadSelection(entry.name, true);
-              showPage("colors");
+              if(central&&navigate)navigate("studio-colors");else showPage("colors");
               return;
             }
             if (rowAction === "delete") {
@@ -1671,7 +1704,7 @@
       const comparison = get('[data-id="compare"]');
       if (comparison && !comparison.hidden) {
         comparison.hidden = true;
-        get(".studio-preview").hidden = false;
+        get(".studio-preview:not(.studio-compare-preview)").hidden = false;
       }
       selected = name;
       importedDesktop = null;
@@ -1727,29 +1760,63 @@
       });
     }
     function requestSaveAction() {
-      if (typeof document === "undefined") return Promise.resolve("save");
       return new Promise((resolve) => {
         const dialog = document.createElement("dialog");
         dialog.className = "studio-save-dialog";
+        dialog.setAttribute("aria-labelledby", "studio-save-dialog-title");
+        dialog.setAttribute("aria-describedby", "studio-save-dialog-hint");
         dialog.innerHTML = `
           <form method="dialog">
-            <h2>Theme speichern</h2>
-            <p>Wie soll der aktuelle Entwurf gespeichert werden?</p>
+            <div class="studio-save-kicker">BOCKIS // THEME STUDIO</div>
+            <h2 id="studio-save-dialog-title" data-i18n="studio.saveMenu.title">Theme speichern</h2>
+            <p id="studio-save-dialog-hint" data-i18n="studio.saveMenu.hint">Wie möchtest du mit diesem Theme fortfahren?</p>
             <div class="studio-save-options">
-              <button value="save" type="submit"><strong>Nur speichern</strong><small>Im Theme Studio sichern</small></button>
-              <button value="export" type="submit"><strong>Speichern und exportieren</strong><small>Zusätzlich als Theme-Paket exportieren</small></button>
+              <button value="apply" type="submit" class="studio-save-apply"><strong data-i18n="studio.saveMenu.apply">Speichern und übernehmen</strong><small data-i18n="studio.saveMenu.applyHint">Theme speichern und auf allen eDEX-Monitoren aktivieren.</small></button>
+              <button value="save" type="submit"><strong data-i18n="studio.saveMenu.only">Nur speichern</strong><small data-i18n="studio.saveMenu.onlyHint">Theme-Datei sichern, ohne die Theme-Auswahl zu wechseln.</small></button>
+              <button value="export" type="submit"><strong data-i18n="studio.saveMenu.export">Speichern und exportieren</strong><small data-i18n="studio.saveMenu.exportHint">Zusätzlich als Theme-Paket exportieren.</small></button>
             </div>
-            <div class="settings-footer"><button value="cancel" type="submit">Abbrechen</button></div>
+            <p data-i18n="studio.saveMenu.importHint" data-save-import-note hidden>Beim Übernehmen eines importierten Pakets werden auch dessen Desktop-Einstellungen angewendet.</p>
+            <div class="settings-footer"><button value="cancel" type="submit" data-i18n="studio.saveMenu.cancel" autofocus>Abbrechen</button></div>
           </form>`;
+        dialog.querySelector('[data-save-import-note]').hidden = !importedDesktop;
         root.appendChild(dialog);
-        const finish = () => {
-          const value = ["save", "export"].includes(dialog.returnValue) ? dialog.returnValue : "";
+        window.edexI18n?.translatePage?.(dialog);
+        dialog.addEventListener("close", () => {
+          const value = ["apply", "save", "export"].includes(dialog.returnValue) ? dialog.returnValue : "";
           dialog.remove();
           resolve(value);
-        };
-        dialog.addEventListener("close", finish, { once: true });
+        }, { once: true });
         dialog.showModal();
       });
+    }
+
+    // Both entry points activate the exact saved name, never an unsaved draft.
+    async function activateSavedTheme(saveWarning = "") {
+      if (importedDesktop) {
+        const patch = {};
+        for (const key of [
+          "wallpaper", "displayWallpapers", "desktopSyncAcrossDisplays", "gridSize",
+          "desktopIconPack", "desktopCursorPack", "panelOpacity", "contrastMode",
+          "windowsThemeFeatures", "windowsTaskbarAlignment", "windowsTaskbarSize"
+        ]) {
+          if (importedDesktop[key] !== undefined) patch[key] = importedDesktop[key];
+        }
+        if (Object.keys(patch).length) await api().saveSettings(patch);
+      }
+      await resetDesktopPreview();
+      const activation = await api().themeStudioActivate(selected);
+      importedDesktop = null;
+      activeDesktopThemeName = selected;
+      activeDesktopPreset = "";
+      currentRuntimeTheme = JSON.parse(JSON.stringify(theme));
+      updatePreviewSource();
+      const warning = await refreshHistoryAfterCommit([saveWarning, activation?.warning].filter(Boolean).join(" "));
+      if (warning) {
+        return status(window.edexI18n?.t?.("studio.activatedWithWarning", { name: selected, warning })
+          || `Theme „${selected}“ aktiviert. ${warning}`, true);
+      }
+      return status(window.edexI18n?.t?.("studio.saveMenu.activated", { name: selected })
+        || `Theme „${selected}“ aktiviert – alle eDEX-Monitore synchronisiert.`);
     }
     async function lockThemeFields(fn) {
       if (inProgress) return;
@@ -1786,12 +1853,16 @@
         if (key === "frameLineWidth") theme.frameDetails = { ...(theme.frameDetails || {}), lineWidth: Number(input.value) };
         if (key === "terminalFont") theme.terminal = { ...(theme.terminal || {}), fontFamily: input.value };
         if (key === "terminalCursor") theme.terminal = { ...(theme.terminal || {}), cursorStyle: input.value };
+        clearDesignHover();
+        refreshDesignPickers();
         updatePreview();
         updateDraftStatus();
         scheduleDesktopPreview();
     }));
     root.querySelectorAll("[data-frame-toggle]").forEach((input) => input.addEventListener("change", () => {
       theme.frameDetails = { ...(theme.frameDetails || {}), [input.dataset.frameToggle]: input.checked };
+      clearDesignHover();
+      refreshDesignPickers();
       updatePreview();
       updateDraftStatus();
       scheduleDesktopPreview();
@@ -1835,7 +1906,7 @@
         setStudioPreviewOpen(open);
         return;
       }
-      if (action === "show-windows-preview") return showPage("windowsPreview");
+      if (action === "show-windows-preview") {if(central){centralWindows.scrollIntoView?.({block:"nearest"});return;}return showPage("windowsPreview");}
       if (action === "scroll-windows-apply") {
         const target = get('[data-studio-anchor="windows-manager"]');
         const native = target?.closest?.(".studio-windows-native");
@@ -1966,7 +2037,7 @@
           const comparison = get('[data-id="compare"]');
           if (!comparison.hidden) {
             comparison.hidden = true;
-            get(".studio-preview").hidden = false;
+            get(".studio-preview:not(.studio-compare-preview)").hidden = false;
             return;
           }
           renderComparison();
@@ -2057,9 +2128,7 @@
         return status("Neues Theme erstellt. Bitte benennen und speichern.");
       }
       if (action === "save") {
-        const saveAction = typeof requestSaveAction === "function"
-          ? await requestSaveAction()
-          : "save";
+        const saveAction = await requestSaveAction();
         if (!saveAction) return;
         const shouldExport = saveAction === "export";
         let name = get('[data-id="name"]').value.trim() || selected;
@@ -2089,7 +2158,19 @@
           selectedIndicator.dataset.selected = "true";
         }
         setThemeOptions(saved.themes, selected);
+        if (typeof themeCatalog !== "undefined") {
+          const builtin = themeCatalog.builtin.filter((item) => saved.themes.includes(item) && item !== selected);
+          themeCatalog = { all: saved.themes, builtin, custom: saved.themes.filter((item) => !builtin.includes(item)) };
+        }
         refreshInputs();
+        if (saveAction === "apply") {
+          try { return await activateSavedTheme(saved.warning); }
+          catch (error) {
+            const message = errorMessage(error);
+            return status(window.edexI18n?.t?.("studio.saveMenu.applyFailed", { name: selected, error: message })
+              || `Theme „${selected}“ gespeichert, aber Übernahme fehlgeschlagen: ${message}`, true);
+          }
+        }
         const exportResult = shouldExport ? await api().themeStudioExport?.(selected) : null;
         const warning = await refreshHistoryAfterCommit(saved.warning);
         if (warning) {
@@ -2132,54 +2213,45 @@
         if (!name || name !== selected || isDraftDirty()) {
           return status(window.edexI18n?.t?.("studio.saveBeforeActivate") || "Bitte zuerst die Theme-Änderungen speichern.", true);
         }
-        if (importedDesktop) {
-          const patch = {};
-          for (const key of [
-            "wallpaper", "displayWallpapers", "desktopSyncAcrossDisplays", "gridSize",
-            "desktopIconPack", "desktopCursorPack", "panelOpacity", "contrastMode",
-            "windowsThemeFeatures", "windowsTaskbarAlignment", "windowsTaskbarSize"
-          ]) {
-            if (importedDesktop[key] !== undefined) patch[key] = importedDesktop[key];
-          }
-          if (Object.keys(patch).length) await api().saveSettings(patch);
-          importedDesktop = null;
-        }
-        await resetDesktopPreview();
-        const activation = await api().themeStudioActivate(selected);
-        activeDesktopThemeName = selected;
-        activeDesktopPreset = "";
-        currentRuntimeTheme = JSON.parse(JSON.stringify(theme));
-        updatePreviewSource();
-        const warning = await refreshHistoryAfterCommit(activation?.warning);
-        if (warning) {
-          return status(window.edexI18n?.t?.("studio.activatedWithWarning", { name: selected, warning })
-            || `Theme „${selected}“ aktiviert. ${warning}`, true);
-        }
-        return status(`Theme „${selected}“ aktiviert – alle eDEX-Monitore synchronisiert.`);
+        return activateSavedTheme();
       }
     }));
     });
+    if(central){
+      centralTheme.classList.add("bockis-studio","settings-central-studio");centralWindows.classList.add("bockis-studio","settings-central-studio");
+      previewPage.classList.remove("studio-preview-drawer");
+      centralTheme.append(previewPage);centralWindows.append(windowsPreviewPage);
+      previewPage.hidden=false;windowsPreviewPage.hidden=false;
+      const sample=get('[data-id="design-sample"]');if(sample)previewPage.append(sample);
+      // A single Settings preview is always visible; the standalone editor retains its own controls.
+      get('[data-act="toggle-studio-preview"]')?.remove();get('[data-act="popout"]')?.remove();
+      for(const button of root.querySelectorAll('[data-act="show-windows-preview"]'))button.remove();
+    }
     // The stand-alone editor receives shared settings changes from the main process.
     // Re-translate the existing elements without rebuilding its unsaved theme draft.
     if (!embedded) {
       api()?.onSettingsUpdated?.((payload) => {
         const next = payload?.settings?.locale;
         if (next) window.edexI18n?.setLocale?.(next);
-        window.edexI18n?.translatePage?.(root);
+        translateStudio();
       });
       api()?.onThemesUpdated?.((themes) => root.__bockisSetThemeList(themes));
     }
     // Localize once after the DOM is assembled; preserve the current theme draft.
-    window.edexI18n?.translatePage?.(root);
+    translateStudio();
+    mountDesignPickers();
     if (typeof window.addEventListener === "function") {
-      window.addEventListener("edex:locale-changed", () => {
+      const localeChanged = () => {
         if (root.isConnected) {
-          window.edexI18n?.translatePage?.(root);
+          translateStudio();
+          refreshDesignPickers();
           if (studioBootstrap) renderWindowsFeatures(activeWindowsFeatures);
           if (windowsStyleIntegration) renderWindowsStyleStatus(windowsStyleIntegration);
           windowsStylePreview?.refreshLocale();
         }
-      });
+      };
+      window.addEventListener("edex:locale-changed", localeChanged);
+      root.__bockisDisposeLocale = () => window.removeEventListener("edex:locale-changed", localeChanged);
     }
     (async () => {
       try {
@@ -2188,12 +2260,13 @@
           await load(result.active || "tron");
         });
         const bootstrap = await api().bootstrap();
+        if(!root.isConnected)return;
         studioBootstrap = bootstrap;
         desktopSettings = bootstrap?.settings || {};
         favoriteThemes = new Set(Array.isArray(desktopSettings.favoriteThemes) ? desktopSettings.favoriteThemes : []);
         await renderThemeLibrary(filteredThemeNames());
         window.edexI18n?.setLocale?.(desktopSettings.locale || "en");
-        window.edexI18n?.translatePage?.(root);
+        translateStudio();
         if (taskbarAlignmentInput) taskbarAlignmentInput.value = desktopSettings.windowsTaskbarAlignment || "center";
         if (taskbarSizeInput) taskbarSizeInput.value = desktopSettings.windowsTaskbarSize || "medium";
         renderDesktopSettings(desktopSettings);
@@ -2206,8 +2279,8 @@
         windowsStylePreview = window.BockisWindowsStylePreview?.mount(windowsPreviewHost, {
           initial: {
             accent: systemColors?.accent,
-            appsDarkMode: managedFeatures.appsDarkMode || Boolean(systemColors?.dark),
-            systemDarkMode: managedFeatures.systemDarkMode || Boolean(systemColors?.dark),
+            appsDarkMode: managedFeatures.appsDarkMode ?? Boolean(systemColors?.dark),
+            systemDarkMode: managedFeatures.systemDarkMode ?? Boolean(systemColors?.dark),
             startTaskbarAccent: managedFeatures.startTaskbarAccent === true,
             windowTitleAccent: managedFeatures.windowTitleAccent === true,
             transparencyEffects: managedFeatures.transparencyEffects !== false,
@@ -2217,10 +2290,16 @@
           t: (key) => window.edexI18n?.t?.(key) || key,
           getEdexAccent: () => toHex(theme.colors),
           onAccentChange: (accent) => { if (managerAccentInput) managerAccentInput.value = accent; },
-          openManager: () => showPage("windows")
+          openManager: () => {
+            showPage("windows");
+            const target = get('[data-studio-anchor="windows-manager"]');
+            const native = target?.closest?.(".studio-windows-native");
+            if (native) native.open = true;
+            target?.scrollIntoView?.({block:"start"});
+          }
         });
         if (managerAccentInput) managerAccentInput.value = windowsStylePreview?.model.draft().accent || "#0078d4";
-        window.edexI18n?.translatePage?.(root);
+        translateStudio();
         renderWindowsFeatures(managedFeatures);
         await refreshProfileHistory();
         await refreshWindowsRecovery();

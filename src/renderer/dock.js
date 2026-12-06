@@ -164,8 +164,9 @@
     const { w, h, pageW, pageH } = placed;
     const left = (pageW - w) / 2;
     const top = position === "top" ? 0 : pageH - h;
+    const {gx,gy,gw,gh,...previous} = state.layout.dock;
     state.layout.dock = {
-      ...state.layout.dock,
+      ...previous,
       x: (left / pageW) * 100,
       y: (top / pageH) * 100,
       w: (w / pageW) * 100,
@@ -372,10 +373,10 @@
   function setFrameStyle(state, style) {
     const next = FRAME_STYLES.includes(style) ? style : "rounded";
     state.displayDockSettings = { ...(state.displayDockSettings || {}), frameStyle: next };
-    state.settings = { ...state.settings, dockFrameStyle: next };
+
     applyFrameClass(state);
     paintBorderFx(state, performance.now());
-    window.edex?.saveSettings?.({ dockFrameStyle: next }).catch?.(() => {});
+
   }
 
   function setSize(state, { width, height } = {}) {
@@ -393,20 +394,19 @@
     }
     if (!Object.keys(patch).length) return;
     state.displayDockSettings = displayPatch;
-    state.settings = { ...state.settings, ...patch };
     applyGeometry(state);
     paintBorderFx(state, performance.now());
-    window.edex?.saveSettings?.(patch).catch?.(() => {});
+    syncEmbedBounds(state);
   }
 
   function setPosition(state, position) {
     const next = String(position || "bottom").toLowerCase() === "top" ? "top" : "bottom";
     state.displayDockSettings = { ...(state.displayDockSettings || {}), position: next };
-    state.settings = { ...state.settings, dockPosition: next };
+    // Position belongs to this display; caller persists the display layout.
     applyFrameClass(state);
     applyGeometry(state);
     paintBorderFx(state, performance.now());
-    window.edex?.saveSettings?.({ dockPosition: next }).catch?.(() => {});
+    syncEmbedBounds(state);
   }
 
   window.dockPanel = {

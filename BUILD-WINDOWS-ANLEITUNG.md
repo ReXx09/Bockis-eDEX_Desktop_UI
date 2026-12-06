@@ -6,17 +6,36 @@ Im Hauptordner des vollstaendigen Quellprojekts befindet sich `Build-BOCKIS.bat`
 Die Batch-Datei kann unter Windows 11 per Doppelklick ausgefuehrt werden und erstellt
 nach Pruefungen die grafische BOCKIS-Setup-EXE. Kenntnisse in npm-Befehlen sind nicht erforderlich.
 
-## Einmalige Voraussetzungen
+## Einmalige Voraussetzungen (nur Build-PC)
 
-- Windows 11 (Buildziel Windows x64; kein Linux- oder macOS-Build).
-- **Node.js 22 oder neuer inklusive npm**: https://nodejs.org/
-- **.NET 8 SDK** fuer den BOCKIS-Hardware-Monitor: https://dotnet.microsoft.com/download/dotnet/8.0
-- **.NET Framework 4.x C#-Compiler** (`csc.exe`), Bestandteil der Windows-.NET-Framework-Installation.
-- Internetverbindung, insbesondere beim ersten Build fuer npm, NuGet und gepruefte optionale Installer-Downloads.
-- Genuegend freier Speicherplatz fuer Node-Abhaengigkeiten, Electron und die Windows-Installer.
+- Windows x64, Windows PowerShell, Internetverbindung und ausreichend Speicherplatz.
+- Node.js x64 **22.12 oder neuer** mit npm, .NET **8 SDK** x64, Python 3.10–3.13 (bevorzugt 3.12), Visual Studio 2022 mit C++-Build-Werkzeugen, Windows SDK und passenden MSVC-v143-Spectre-Bibliotheken (x64/x86).
+- .NET Framework 4.x C#-Compiler (`csc.exe`), Bestandteil von Windows.
 
-Keine Administratorrechte fuer die Batch-Datei erforderlich. Ein Windows-Installer
-kann beim spaeteren **Ausfuehren** je nach Installationsmodus Berechtigungen benoetigen.
+`Build-BOCKIS.bat` startet den neuen Assistenten `scripts/prepare-windows-build.ps1`.
+Er erkennt installierte Werkzeuge und bietet fehlende Komponenten über WinGet nach
+jeweils ausdrücklicher Zustimmung zur Installation an. Anschließend prüft er jede
+Komponente erneut und übernimmt die aktualisierten Pfade in einen neuen Build-Prozess.
+WinGet selbst muss verfügbar sein; andernfalls zeigt der Assistent offizielle Downloadlinks.
+Ein nicht reparierbares .NET Framework, verweigerte Installation, fehlende C++-Workload
+oder ein erforderlicher Neustart können eine manuelle Korrektur erfordern.
+Die BAT verändert keine systemweite PowerShell-Ausführungsrichtlinie. Der Aufruf
+mit `-ExecutionPolicy Bypass` gilt nur für den lokalen Assistentenprozess.
+
+Die BAT muss nicht grundsätzlich als Administrator gestartet werden; einzelne
+Entwicklerwerkzeug-Installer können eine Windows-UAC-Abfrage anzeigen.
+
+## Voraussetzungen (nur Ziel-PC)
+
+Der fertige Setup-Installer enthält Electron, die Node-Module und den selbständigen
+.NET-8-Hardware-Helfer. Node.js, npm, SDK, Python und Visual Studio werden dort **nicht**
+benötigt. Setup prüft Windows-Build und Visual C++ x64 Laufzeit-DLLs. Fehlt die Laufzeit,
+fragt es nach Zustimmung und lädt sie direkt von Microsoft, prüft die Authenticode-Signatur
+und installiert sie. Kein WinGet auf dem Ziel-PC nötig. Bei Ablehnung, Fehler oder
+notwendigem Neustart stoppt Setup vor der eigentlichen BOCKIS-Installation.
+Im Silent-Modus erfolgt kein automatischer Laufzeitdownload ohne Zustimmung.
+PawnIO ist optional; Dienststatus wird geprüft und ein offizieller Download angeboten.
+Windhawk, Rainmeter und HWiNFO bleiben optional. Kein automatischer Kernel-Treiber-Install.
 
 ## Vorgehen
 
@@ -41,25 +60,30 @@ npm run fonts:core
 npm run release:preflight
 npm ci
 npm test
-npm run dist -- --publish never
+node scripts/build-windows-local.js
 npm run release:verify
 npm run release:checksums
 ```
 
-`npm run dist` startet durch die Skripte `predist`/`postdist` automatisch die
-Sprach- und Panel-Tour-Pruefung, das native Rebuild, den Hardware-Monitor-Build,
-die Beschaffung gepruefter optionaler Komponenten und den abschliessenden
-**grafischen BOCKIS-Bootstrapper**. Die BAT startet den Installer nicht.
+Der lokale Build-Runner startet die bisherigen Build-Schritte einzeln und prueft jeden
+Exitcode. Er protokolliert die native Kompilierung in `BOCKIS-Build.log`, fuehrt
+anschliessend einen Ladetest von `node-pty` in der installierten Electron-Version aus
+und erstellt erst danach den Installer. Ein gemeldeter Rebuild-Fehler stoppt den
+Build auch bei einem unerwarteten Exitcode 0. Vorhandene Release-Dateien werden in
+`dist/previous-build-*/` gesichert und nicht als aktueller Build verifiziert.
+Der lokale Runner ueberspringt die zweite automatische native Kompilierung durch
+Electron Builder, nachdem der explizite Rebuild und Ladetest erfolgreich waren.
+`npm run dist` bleibt fuer die bisherigen CI-Workflows erhalten. Die BAT startet den Installer nicht.
 
 ## Fehlerbehebung
 
 - **Installer-Quelldateien fehlen:** Die `build/`-Dateien `tron_bootstrap.cs`, `tron_bootstrap.manifest`, `installer.nsh` und `installer-language.generated.cs` muessen im Repository vorhanden sein. Sie sind kein temporaerer Build-Output und duerfen beim Packen des Quellcodes nicht ausgeschlossen werden.
-- **Node.js / npm fehlt:** Node.js installieren; danach die BAT in einem neuen Fenster starten.
-- **.NET 8 SDK fehlt:** Das **SDK**, nicht nur die Runtime, installieren.
+- **Node.js / npm fehlt:** Den angebotenen WinGet-Schritt bestätigen oder Node.js manuell installieren.
+- **.NET 8 SDK fehlt:** Den angebotenen WinGet-Schritt bestätigen; das **SDK**, nicht nur die Runtime, wird benötigt.
 - **csc.exe fehlt:** Die .NET-Framework-Installation von Windows pruefen.
 - **Schriftdateien fehlen:** Die BAT fragt vor der Vorpruefung, ob sie die fuenf Basisfonts aus dem offiziellen Google-Fonts-Repository laden soll. Nach Zustimmung werden Dateiformat, angepinnter Quell-Hash und Lizenztexte geprueft. Alternativ `npm run fonts:core` ausfuehren oder eigene rechtmaessig vorhandene Font-Dateien in `assets/fonts/` wiederherstellen. Bei Ablehnung stoppt der Build weiterhin sicher.
 - **Netzwerk-/Downloadfehler:** Internetzugang, Firewall/Proxy und GitHub-Zugriff pruefen.
-- **Native Module / C++ Build Tools:** Gegebenenfalls Visual Studio Build Tools mit C++-Workload installieren. Die erforderlichen Werkzeuge haengen von der lokalen Node/Electron-Umgebung ab.
+- **Native Module / C++ Build Tools:** Der Assistent prueft die Bibliotheken des Standard-MSVC-Toolsets, inklusive Spectre. Vorhandene VS-2022-Installationen werden nach Zustimmung ergaenzt. Bei MSB8040 im Visual Studio Installer die Komponente MSVC v143 x64/x86 Spectre-mitigated libs (Latest) installieren. Bei anderen Fehlern `BOCKIS-Build.log` bereitstellen; die erste konkrete Compiler-/MSBuild-/node-gyp-Meldung ist entscheidend.
 - **Build fehlgeschlagen:** Die exakte Fehlermeldung im offenbleibenden Fenster lesen. Nach Behebung erneut doppelklicken.
 
 ## Datenschutz und Sicherheit

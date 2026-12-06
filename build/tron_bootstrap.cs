@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Drawing;
 using System.Windows.Forms;
+using System.ServiceProcess;
 
 internal static class TronBootstrap
 {
@@ -412,7 +413,7 @@ internal static class TronBootstrap
         Beep(880, 110);
         WriteLine("  [LINK] NSIS installation channel ready", ConsoleColor.DarkCyan);
         WriteLine("  [INFO] Architecture: " + (Environment.Is64BitOperatingSystem ? "x64" : "x86"), ConsoleColor.DarkGray);
-        WriteLine("  [INFO] PowerShell: " + Environment.Version, ConsoleColor.DarkGray);
+        WriteLine("  [INFO] .NET Framework CLR: " + Environment.Version, ConsoleColor.DarkGray);
 
         string defaultPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -440,13 +441,12 @@ internal static class TronBootstrap
         WriteLine("  [ OK ] Rainmeter: " + (installRainmeter ? "enabled" : "disabled"), ConsoleColor.DarkCyan);
         WriteLine("  [INFO] Bootstrap: " + Process.GetCurrentProcess().ProcessName + ".exe", ConsoleColor.DarkGray);
 
-        WriteSection("Runtime diagnostics");
-        RunDependencyScan(silent);
-
         string payloadPath = Path.Combine(Path.GetTempPath(), "Bockis-eDEX-Setup-Payload-" + Guid.NewGuid().ToString("N") + ".exe");
         string logPath = Path.Combine(Path.GetTempPath(), "Bockis-eDEX-Setup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log");
         try
         {
+            WriteSection("Runtime diagnostics");
+            RunDependencyScan(silent);
             using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadResource))
             {
                 if (source == null) throw new InvalidOperationException("TRON payload resource is missing.");
@@ -511,10 +511,14 @@ internal static class TronBootstrap
                 WriteSection("Installation verification");
                 WriteLine("  [PROC] Installation process finished", ConsoleColor.Cyan);
                 string installedExe = Path.Combine(installPath, "Bockis-eDEX Desktop UI.exe");
-                if (installer.ExitCode != 0 || !File.Exists(installedExe))
+                string installedHelper = Path.Combine(installPath, "resources", "hardware-monitor", "BockisHardwareMonitor.exe");
+                string installedAsar = Path.Combine(installPath, "resources", "app.asar");
+                if (installer.ExitCode != 0 || !File.Exists(installedExe) || !File.Exists(installedHelper) || !File.Exists(installedAsar))
                 {
                     WriteLine("  [FAIL] Installation incomplete. NSIS exit code: " + installer.ExitCode, ConsoleColor.Red);
                     WriteLine("  [FAIL] Expected application file: " + installedExe, ConsoleColor.Red);
+                    if (!File.Exists(installedHelper)) WriteLine("  [FAIL] Missing hardware helper: " + installedHelper, ConsoleColor.Red);
+                    if (!File.Exists(installedAsar)) WriteLine("  [FAIL] Missing application resources: " + installedAsar, ConsoleColor.Red);
                     WriteLine("  [LOG ] Saved installer log: " + logPath, ConsoleColor.DarkYellow);
                     ShowLogTail(logPath);
                     WaitForClose(silent);
@@ -524,6 +528,7 @@ internal static class TronBootstrap
                 WriteLine("  [ OK ] Payload size: " + FormatSize(new FileInfo(installedExe).Length), ConsoleColor.DarkCyan);
             }
 
+            ReportPawnIO(silent);
             if (!silent)
             {
                 if (choice.Windhawk && choice.WindhawkChannel == "beta" && !HasCompatibleWindhawkCli(FindWindhawkExecutable()))
@@ -596,93 +601,84 @@ internal static class TronBootstrap
         }
     }
 
-    private static void RunDependencyScan(bool silent)
+    private const string VcDownloadUrl = "https://aka.ms/vc14/vc_redist.x64.exe";
+
+    private static bool HasVcRuntime(string systemDirectory)
     {
-        WriteLine("", ConsoleColor.DarkGray);
-        WriteLine("  [SCAN] Checking Windows runtime dependencies", ConsoleColor.Cyan);
-
-        if (!Environment.Is64BitOperatingSystem)
-        {
-            WriteLine("  [FAIL] A 64-bit Windows installation is required.", ConsoleColor.Red);
-            throw new InvalidOperationException("64-bit Windows is required.");
-        }
-        WriteLine("  [DEP ] Windows x64 detected", ConsoleColor.DarkCyan);
-
-        string systemDirectory = Environment.GetFolderPath(Environment.SpecialFolder.System);
-        string powershell = Path.Combine(systemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-        if (File.Exists(powershell))
-        {
-            WriteLine("  [DEP ] Windows PowerShell detected", ConsoleColor.DarkCyan);
-        }
-        else
-        {
-            WriteLine("  [WARN] Windows PowerShell was not found; terminal features may be limited.", ConsoleColor.DarkYellow);
-        }
-
-        int build = GetWindowsBuildNumber();
-        if (build >= 17763)
-        {
-            WriteLine("  [DEP ] ConPTY-compatible Windows build detected: " + build, ConsoleColor.DarkCyan);
-        }
-        else
-        {
-            WriteLine("  [WARN] Windows build " + build + " is older than the supported ConPTY baseline.", ConsoleColor.DarkYellow);
-        }
-
-        string vcRuntime = Path.Combine(systemDirectory, "VCRUNTIME140.dll");
-        string vcRuntimeUwp = Path.Combine(systemDirectory, "VCRUNTIME140_1.dll");
-        if (File.Exists(vcRuntime) && File.Exists(vcRuntimeUwp))
-        {
-            WriteLine("  [DEP ] Microsoft Visual C++ runtime detected", ConsoleColor.DarkCyan);
-            return;
-        }
-
-        WriteLine("  [WARN] Microsoft Visual C++ runtime is missing", ConsoleColor.DarkYellow);
-        string winget = FindExecutable("winget.exe");
-        if (winget.Length == 0)
-        {
-            WriteLine("  [WARN] winget is unavailable; continuing without runtime installation", ConsoleColor.DarkYellow);
-            return;
-        }
-
-        if (silent)
-        {
-            WriteLine("  [WARN] Silent setup will not install the Visual C++ runtime without user consent", ConsoleColor.DarkYellow);
-            return;
-        }
-        if (MessageBox.Show(
-            "Der Microsoft Visual C++ Runtime fehlt. Möchtest du sie jetzt über winget installieren?",
-            "BOCKIS Setup",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Question,
-            MessageBoxDefaultButton.Button2) != DialogResult.Yes)
-        {
-            WriteLine("  [WARN] Visual C++ runtime installation declined", ConsoleColor.DarkYellow);
-            return;
-        }
-        WriteLine("  [DEP ] Installing Microsoft Visual C++ runtime via winget", ConsoleColor.Cyan);
-        int exitCode = RunDependencyInstaller(winget,
-            "install --id Microsoft.VCRedist.2015+.x64 --exact --silent --accept-source-agreements --accept-package-agreements");
-        if (exitCode == 0 && File.Exists(vcRuntime) && File.Exists(vcRuntimeUwp))
-        {
-            WriteLine("  [ OK ] Microsoft Visual C++ runtime installed", ConsoleColor.DarkCyan);
-        }
-        else
-        {
-            WriteLine("  [WARN] VC++ runtime installation could not be confirmed; continuing", ConsoleColor.DarkYellow);
-        }
+        return File.Exists(Path.Combine(systemDirectory, "VCRUNTIME140.dll"))
+            && File.Exists(Path.Combine(systemDirectory, "VCRUNTIME140_1.dll"))
+            && File.Exists(Path.Combine(systemDirectory, "MSVCP140.dll"));
     }
 
-    private static string FindExecutable(string name)
+    private static void RunDependencyScan(bool silent)
     {
-        string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        foreach (string directory in path.Split(Path.PathSeparator))
+        WriteLine("  [SCAN] Checking Windows runtime dependencies", ConsoleColor.Cyan);
+        if (!Environment.Is64BitOperatingSystem)
+            throw new InvalidOperationException("64-bit Windows is required.");
+        int build = GetWindowsBuildNumber();
+        if (build < 17763)
+            throw new InvalidOperationException("Windows build " + build + " is below the ConPTY baseline (17763). Update Windows first.");
+        WriteLine("  [DEP ] 64-bit Windows, build " + build, ConsoleColor.DarkCyan);
+        WriteLine("  [DEP ] Electron and self-contained .NET 8 hardware helper bundled. No Node.js, npm, .NET SDK or C++ build tools required.", ConsoleColor.DarkCyan);
+        string systemDirectory = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        string powershell = Path.Combine(systemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        bool hasPowerShell = File.Exists(powershell);
+        WriteLine(hasPowerShell ? "  [DEP ] Windows PowerShell detected" : "  [WARN] Windows PowerShell missing. Some BOCKIS system functions may be limited.", hasPowerShell ? ConsoleColor.DarkCyan : ConsoleColor.DarkYellow);
+        if (HasVcRuntime(systemDirectory))
         {
-            if (directory.Length == 0) continue;
-            string candidate = Path.Combine(directory.Trim(), name);
-            if (File.Exists(candidate)) return candidate;
+            WriteLine("  [DEP ] Microsoft Visual C++ runtime DLLs detected", ConsoleColor.DarkCyan);
+            return;
         }
-        return string.Empty;
+        WriteLine("  [WARN] Microsoft Visual C++ x64 runtime is missing", ConsoleColor.DarkYellow);
+        WriteLine("  [INFO] Official download: " + VcDownloadUrl, ConsoleColor.Cyan);
+        if (silent)
+            throw new InvalidOperationException("Visual C++ runtime missing. Silent setup does not download prerequisites without consent. Install it first: " + VcDownloadUrl);
+        if (!hasPowerShell)
+            throw new InvalidOperationException("Windows PowerShell is unavailable. Install Microsoft Visual C++ x64 manually: " + VcDownloadUrl);
+        if (MessageBox.Show(
+            "Microsoft Visual C++ x64 fehlt. Jetzt direkt von Microsoft herunterladen, die digitale Signatur prüfen und installieren? Ohne diese Laufzeit kann BOCKIS nicht zuverlässig starten.",
+            "BOCKIS Setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+            MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            throw new InvalidOperationException("Visual C++ runtime installation declined. Setup has not installed BOCKIS. Manual download: " + VcDownloadUrl);
+        // Use the system PowerShell, not a potentially untrusted PATH entry.
+        // Require a valid Microsoft Authenticode signature on the official download.
+        string script = "$ErrorActionPreference='Stop'; " +
+            "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; " +
+            "$dir=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) ('Bockis-vcredist-'+[Guid]::NewGuid().ToString('N')); " +
+            "$acl=[Security.AccessControl.DirectorySecurity]::new(); $acl.SetAccessRuleProtection($true,$false); " +
+            "foreach($sid in @('S-1-5-32-544','S-1-5-18')) { $identity=[Security.Principal.SecurityIdentifier]::new($sid); " +
+            "$rule=[Security.AccessControl.FileSystemAccessRule]::new($identity,[Security.AccessControl.FileSystemRights]::FullControl,([Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit),[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow); $acl.AddAccessRule($rule) }; " +
+            "[void][IO.Directory]::CreateDirectory($dir,$acl); $file=Join-Path $dir 'vc_redist.x64.exe'; " +
+            "try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri '" + VcDownloadUrl + "' -OutFile $file; " +
+            "$sig=Get-AuthenticodeSignature -LiteralPath $file; " +
+            "if ($sig.Status -ne 'Valid' -or !$sig.SignerCertificate -or $sig.SignerCertificate.Subject -notmatch '(^|,\\s*)O=Microsoft Corporation(,|$)') { throw 'Microsoft Authenticode signature verification failed.' }; " +
+            "$p=Start-Process -FilePath $file -ArgumentList '/install','/quiet','/norestart' -Wait -PassThru; exit $p.ExitCode " +
+            "} finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }";
+        string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        WriteLine("  [DEP ] Downloading and verifying Microsoft VC++ x64 runtime", ConsoleColor.Cyan);
+        int exitCode = RunDependencyInstaller(powershell, "-NoProfile -NonInteractive -EncodedCommand " + encoded);
+        if (exitCode == 3010 || exitCode == 1641)
+            throw new InvalidOperationException("Visual C++ runtime requires a Windows restart. Restart Windows and run BOCKIS Setup again.");
+        if ((exitCode != 0 && exitCode != 1638) || !HasVcRuntime(systemDirectory))
+            throw new InvalidOperationException("Visual C++ installation could not be verified (exit " + exitCode + "). Install manually: " + VcDownloadUrl);
+        WriteLine("  [ OK ] Microsoft Visual C++ runtime verified", ConsoleColor.DarkCyan);
+    }
+
+    private static void ReportPawnIO(bool silent)
+    {
+        string status = "unknown";
+        try
+        {
+            using (ServiceController service = new ServiceController("PawnIO")) status = service.Status.ToString();
+        }
+        catch (InvalidOperationException) { status = "not-found or unavailable"; }
+        catch (Exception error) { WriteLine("  [WARN] PawnIO service query: " + error.Message, ConsoleColor.DarkYellow); }
+        bool running = string.Equals(status, "Running", StringComparison.OrdinalIgnoreCase);
+        WriteLine("  [DEP ] Optional PawnIO service: " + status, running ? ConsoleColor.DarkCyan : ConsoleColor.DarkYellow);
+        if (running) return;
+        WriteLine("  [WARN] CPU/mainboard/storage sensors may be limited. No kernel driver is installed automatically.", ConsoleColor.DarkYellow);
+        if (!silent && MessageBox.Show("PawnIO läuft nicht oder wurde nicht erkannt. Einige Hardware-Temperaturen können fehlen. Möchtest du die offizielle Downloadseite öffnen? BOCKIS installiert keine Kernel-Treiber automatisch.", "BOCKIS Setup", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+            OpenModPage("https://github.com/namazso/PawnIO/releases");
     }
 
     private static int GetWindowsBuildNumber()
@@ -720,11 +716,11 @@ internal static class TronBootstrap
         {
             process.OutputDataReceived += (_, eventArgs) =>
             {
-                if (!string.IsNullOrWhiteSpace(eventArgs.Data)) WriteLine("  [WINGET] " + eventArgs.Data, ConsoleColor.DarkGray);
+                if (!string.IsNullOrWhiteSpace(eventArgs.Data)) WriteLine("  [DEP ] " + eventArgs.Data, ConsoleColor.DarkGray);
             };
             process.ErrorDataReceived += (_, eventArgs) =>
             {
-                if (!string.IsNullOrWhiteSpace(eventArgs.Data)) WriteLine("  [WINGET] " + eventArgs.Data, ConsoleColor.DarkYellow);
+                if (!string.IsNullOrWhiteSpace(eventArgs.Data)) WriteLine("  [DEP ] " + eventArgs.Data, ConsoleColor.DarkYellow);
             };
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();

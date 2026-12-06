@@ -1,0 +1,21 @@
+name: Windows File Preview Regression
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview-tests:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # These tests use built-in Node modules and need no fonts or native addons.
+      - name: Run file preview and security regressions
+        run: node --test test/core-security494.test.js test/windows-preview-hotfix.test.js

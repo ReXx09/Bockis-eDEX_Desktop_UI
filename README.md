@@ -3,9 +3,25 @@
 Ein auf [eDEX-UI](https://github.com/GitSquared/edex-ui) basierendes **Windows-Desktop-UI für mehrere Monitore**.
 Es übernimmt die futuristische Terminal- und Hacker-Ästhetik von eDEX (fast schwarzer Hintergrund, Cyan-Weiß-Farben, Raster-Hintergrund und HUD-Container) und macht aus der ursprünglichen Vollbildoberfläche eine dauerhaft über dem Systemdesktop nutzbare Arbeitsoberfläche.
 
+## Release-Trailer und Screenshot
+
+Die aktuelle Oberfläche kombiniert Terminal, Systemdesktop, Überwachungs-Panels,
+Laufwerke, Datei-Container und Plugin-Module in einer frei anpassbaren
+Mehrmonitor-Ansicht.
+
+[![Bockis-eDEX Desktop UI – Release-Trailer ansehen](docs/screenshots/Screenshot%20Display-UI.png)](BOCKIS-v1.2.8.2-Release-Trailer.mp4)
+
+**[▶ Release-Trailer v1.2.8.2 ansehen](BOCKIS-v1.2.8.2-Release-Trailer.mp4)** (MP4, ca. 23 MB)
+
+## Version 1.2.8.2 – Unified Settings 4.9.10
+
+Visual Theme Studio: aufklappbare Auswahl für 9 Panel-Rahmen, 7 HUD-Innenlayouts und 4 Scrollleistenstile. Panel- und Terminal-Schriften werden in einer visuellen Liste dargestellt; fehlende Schriften verwenden eine Ersatzschrift. Unverbindliche Hover-Vorschau ohne Änderung des Entwurfs. Alle 22 Standard-Themes, Clean Settings und zentrale gelbe Live-Vorschau bleiben erhalten. Siehe [`BOCKIS-4.9.10-Visual-Theme-Studio-Report.md`](docs/development-reports/audits-and-releases/BOCKIS-4.9.10-Visual-Theme-Studio-Report.md).
+
+Die öffentliche Version v1.2.8.2 bündelt die internen Meilensteine 4.0–4.9.10. Vollständige Historie: [CHANGELOG.md](CHANGELOG.md); Neuerungen für Benutzer: [release-notes.md](release-notes.md). Die internen Testbuilds mit höheren Versionsnummern gelten bei der Updateprüfung weiterhin als neuer.
+
 ## Windows-Installer per Doppelklick erstellen
 
-Wer mit npm-Befehlen nicht vertraut ist, kann im Projekt-Hauptordner **`Build-BOCKIS.bat` doppelt anklicken**. Das Skript prueft Node.js (mindestens 22), das .NET 8 SDK und den .NET-Framework-C#-Compiler, fuehrt danach `npm run release:preflight`, **`npm ci`**, **`npm test`** und **`npm run dist -- --publish never`** aus und kontrolliert die fertige Setup-EXE mit SHA-256-Pruefsumme. Der Ordner `dist/` wird nach einem erfolgreichen Build automatisch geoeffnet. Es wird kein Installer automatisch ausgefuehrt und nichts auf GitHub veroeffentlicht. Eine Internetverbindung ist beim ersten Build erforderlich; Windhawk wird lediglich als optionaler Bestandteil des Installers bezogen, **nicht auf dem Entwickler-PC installiert**.
+Wer mit npm-Befehlen nicht vertraut ist, kann im Projekt-Hauptordner **`Build-BOCKIS.bat` doppelt anklicken**. Das Skript prueft Node.js (mindestens 22.12), das .NET 8 SDK, Python, C++-Build-Tools, Windows SDK und den .NET-Framework-C#-Compiler. Fehlende Build-Werkzeuge koennen nach Zustimmung ueber WinGet installiert werden. Danach fuehrt sie `npm run release:preflight`, **`npm ci`**, **`npm test`** und **`npm run dist -- --publish never`** aus und kontrolliert die fertige Setup-EXE mit SHA-256-Pruefsumme. Der Ordner `dist/` wird nach einem erfolgreichen Build automatisch geoeffnet. Es wird kein Installer automatisch ausgefuehrt und nichts auf GitHub veroeffentlicht. Eine Internetverbindung ist beim ersten Build erforderlich; Windhawk wird lediglich als optionaler Bestandteil des Installers bezogen, **nicht auf dem Entwickler-PC installiert**.
 
 **Build ohne mitgelieferte Fonts:** Fehlen die fuenf eDEX-Basis-Schriftdateien in `assets/fonts/`, bietet `Build-BOCKIS.bat` einen einmaligen, bestaetigungspflichtigen Download aus dem offiziellen Google-Fonts-Repository an. Die Dateien werden gegen festgelegte Quell-Hashes geprueft und nur im Projekt gespeichert. Alternativ: `npm run fonts:core`. Die GitHub-Actions-Pipeline laedt diese Basisfonts vor der Release-Vorabpruefung ebenfalls. Das optionale erweiterte Schriftpaket (`npm run fonts:install`) bleibt davon getrennt.
 
@@ -13,11 +29,11 @@ Eine Schritt-fuer-Schritt-Anleitung und Voraussetzungen findest du in [`BUILD-WI
 
 ## Randzonen-Panels: Fokus statt Snap-Grid
 
-Panels mit der Positionierungszone **Randzone** verwenden das ½-/¼-Snap-Grid nicht mehr, da es ihre Randposition überschreiben konnte. Die bisherige Snap-Schaltfläche **⤢** öffnet bei diesen Panels eine **temporäre Fokusansicht in der Skalierzone**. Mit **⤡**, Escape oder einem Klick außerhalb kehrt das Panel unverändert zur ursprünglichen Randposition zurück. Die normale Snap-Grid-Funktion bleibt bei Panels in der Skalierzone verfügbar. Details: [`EDGE-PANEL-FOCUS-1.0.md`](EDGE-PANEL-FOCUS-1.0.md).
+Panels mit der Positionierungszone **Randzone** verwenden das ½-/¼-Snap-Grid nicht mehr, da es ihre Randposition überschreiben konnte. Die bisherige Snap-Schaltfläche **⤢** öffnet bei diesen Panels eine **temporäre Fokusansicht in der Skalierzone**. Mit **⤡**, Escape oder einem Klick außerhalb kehrt das Panel unverändert zur ursprünglichen Randposition zurück. Die normale Snap-Grid-Funktion bleibt bei Panels in der Skalierzone verfügbar. Details: [`EDGE-PANEL-FOCUS-1.0.md`](docs/development-reports/desktop-and-system/EDGE-PANEL-FOCUS-1.0.md).
 
 ## BOCKIS Windows Style Manager 3.0 – zuerst gestalten, dann einrichten
 
-Unter **Theme Studio → Windows Style Integration** lassen sich Taskleiste, Startmenü und Datei-Explorer unabhängig voneinander gestalten und simulieren – auch ohne Windhawk. Erst wenn du ein Element anwenden möchtest, prüft BOCKIS die Voraussetzungen, bietet gegebenenfalls den SHA-256-geprüften Installer für Windhawk 2.0 Beta und anschließend **nur** das benötigte Styler-Mod an. Installation, Upgrades und Übernahme erfolgen ausschließlich nach ausdrücklicher Zustimmung; Abbrechen lässt den Entwurf erhalten. Die erweiterte Windhawk-Verwaltung bleibt separat zugänglich. Details: [`WINDOWS-STYLE-MANAGER-3.0.md`](WINDOWS-STYLE-MANAGER-3.0.md).
+Unter **Theme Studio → Windows Style Integration** lassen sich Taskleiste, Startmenü und Datei-Explorer unabhängig voneinander gestalten und simulieren – auch ohne Windhawk. Erst wenn du ein Element anwenden möchtest, prüft BOCKIS die Voraussetzungen, bietet gegebenenfalls den SHA-256-geprüften Installer für Windhawk 2.0 Beta und anschließend **nur** das benötigte Styler-Mod an. Installation, Upgrades und Übernahme erfolgen ausschließlich nach ausdrücklicher Zustimmung; Abbrechen lässt den Entwurf erhalten. Die erweiterte Windhawk-Verwaltung bleibt separat zugänglich. Details: [`WINDOWS-STYLE-MANAGER-3.0.md`](docs/development-reports/theme-studio-and-windows/WINDOWS-STYLE-MANAGER-3.0.md).
 
 ## Projektbeschreibung
 
@@ -36,14 +52,6 @@ Dieses Projekt ist kein Terminal-Emulator wie das originale eDEX, sondern:
 | Zentrale TERMINAL-Fläche | Systemdesktop und Pfad-Container mit Datei-Raster oder Listenansicht |
 | NETWORK-Seitenleiste | Lokale Laufwerke, Globusansicht, Code-Regen und Taschenrechner |
 | FILESYSTEM / KEYBOARD | Schnellsuche, Kalendereinträge, Container-Menüs und Einstellungen |
-
-## Screenshots
-
-Die aktuelle Oberfläche kombiniert Terminal, Systemdesktop, Überwachungs-Panels,
-Laufwerke, Datei-Container und Plugin-Module in einer frei anpassbaren
-Mehrmonitor-Ansicht.
-
-![Bockis-eDEX Desktop UI](docs/screenshots/Screenshot%20Display-UI.png)
 
 ## Hauptfunktionen
 
@@ -250,7 +258,7 @@ Im **Theme Studio → Windows-Farbmanager** nutzt die Akzentpalette jetzt die ko
 
 Unter **Theme Studio → Windows Style Integration** gibt es einen einfachen Editor für Taskleisten-, Startmenü- und Explorer-Farben (Hintergrund, Text, Rahmen/Akzent; eDEX-Farben übernehmen oder eigene Farben festlegen). Dies setzt eine vom Nutzer selbst installierte Windhawk-2.0.0-beta.1-CLI, die drei aktiven Styler-Mods und eine eigene Benutzerkonfiguration voraus. Es werden keine Mods ohne Zustimmung installiert, und bestehende fremde Windhawk-Regeln bleiben erhalten. Windhawk 1.x wird nicht direkt bearbeitet.
 
-Details, Risiken, Tests und Wiederherstellung: [`BOCKIS-WINDOWS-COLOR-WINDHAWK-HOTFIX.md`](BOCKIS-WINDOWS-COLOR-WINDHAWK-HOTFIX.md).
+Details, Risiken, Tests und Wiederherstellung: [`BOCKIS-WINDOWS-COLOR-WINDHAWK-HOTFIX.md`](docs/development-reports/theme-studio-and-windows/BOCKIS-WINDOWS-COLOR-WINDHAWK-HOTFIX.md).
 
 ## Windhawk-Mods freiwillig direkt in eDEX einrichten
 
@@ -262,7 +270,7 @@ im BOCKIS-Installer enthalten, unterstützt die direkte Mod-Einrichtung aber
 noch nicht. Keine automatische Umstellung von 1.x auf die Beta.
 
 Details, Sicherheitshinweise und aktuelle Grenzen:
-[WINDHAWK-INTEGRATION-MANAGER-2.0.md](WINDHAWK-INTEGRATION-MANAGER-2.0.md).
+[WINDHAWK-INTEGRATION-MANAGER-2.0.md](docs/development-reports/theme-studio-and-windows/WINDHAWK-INTEGRATION-MANAGER-2.0.md).
 
 
 ### Windhawk im BOCKIS-Installer (freiwillig)
@@ -277,23 +285,23 @@ Beta-Installer ist keine stabile Veröffentlichung.
 
 Der integrierte BOCKIS-Mod-Editor benötigt die passende 2.0-CLI; Mods werden
 weiterhin nur nach separater Bestätigung im Theme Studio installiert.
-Details: [Windhawk Runtime Installer 2.1](WINDHAWK-RUNTIME-INSTALLER-2.1.md).
+Details: [Windhawk Runtime Installer 2.1](docs/development-reports/theme-studio-and-windows/WINDHAWK-RUNTIME-INSTALLER-2.1.md).
 
 ## Typografie und Rahmenpaket 1.0
 
 Im **Theme Studio → Fenster & Panels** stehen sechs zusätzliche Sci-Fi-Rahmen (`Abgeschrägt`, `Doppelrahmen`, `Eckmarker`, `Minimal-Linien`, `Neon-Glow`, `Terminal Heavy`) und weitere Schriften für Panels und Terminal zur Auswahl. Die Vorschau erscheint direkt unter den Auswahlfeldern; die Einstellungen lassen sich im eigenen Theme speichern. Bereits vorhandene Themes bleiben kompatibel.
 
-Zusätzliche Open-Source-Fontdateien sind **nicht automatisch mitgeliefert**. Wer die optionalen Schriftfamilien lokal/offline bereitstellen möchte, kann **vor dem Erstellen der EXE** einmalig `npm run fonts:install` ausführen (alternativ unter Windows `Install-Theme-Fonts.bat` doppelklicken). Das Skript lädt ausschließlich die festgelegten Google-Fonts-Quellen samt SIL-OFL-Lizenztexten. Ohne diesen Schritt werden lokal verfügbare Schriftarten beziehungsweise gut lesbare Ersatzschriften verwendet. Die GitHub-Release-Pipeline führt diesen Schritt ausdrücklich aus, um das optionale Fontpaket für fertige Installer einzubinden. Siehe [TYPOGRAFIE-RAHMENPAKET-1.0.md](TYPOGRAFIE-RAHMENPAKET-1.0.md).
+Zusätzliche Open-Source-Fontdateien sind **nicht automatisch mitgeliefert**. Wer die optionalen Schriftfamilien lokal/offline bereitstellen möchte, kann **vor dem Erstellen der EXE** einmalig `npm run fonts:install` ausführen (alternativ unter Windows `Install-Theme-Fonts.bat` doppelklicken). Das Skript lädt ausschließlich die festgelegten Google-Fonts-Quellen samt SIL-OFL-Lizenztexten. Ohne diesen Schritt werden lokal verfügbare Schriftarten beziehungsweise gut lesbare Ersatzschriften verwendet. Die GitHub-Release-Pipeline führt diesen Schritt ausdrücklich aus, um das optionale Fontpaket für fertige Installer einzubinden. Siehe [TYPOGRAFIE-RAHMENPAKET-1.0.md](docs/development-reports/theme-studio-and-windows/TYPOGRAFIE-RAHMENPAKET-1.0.md).
 
 
 
 ### HUD-Innenrahmen (Rahmenpaket 1.1)
 
-Im Theme Studio unter **Fenster & Panels** sind Außenrahmen und Innenlayout jetzt getrennt einstellbar. Verfügbar sind HUD Divider, Tactical Grid, Instrument Panel, Terminal Divider, Scale/Ruler sowie eine paneltypabhängige Automatik. Alle Details in [`RAHMENPAKET-1.1-HUD-INNENLAYOUTS.md`](RAHMENPAKET-1.1-HUD-INNENLAYOUTS.md). Alte Themes behalten die bisherige Darstellung.
+Im Theme Studio unter **Fenster & Panels** sind Außenrahmen und Innenlayout jetzt getrennt einstellbar. Verfügbar sind HUD Divider, Tactical Grid, Instrument Panel, Terminal Divider, Scale/Ruler sowie eine paneltypabhängige Automatik. Alle Details in [`RAHMENPAKET-1.1-HUD-INNENLAYOUTS.md`](docs/development-reports/theme-studio-and-windows/RAHMENPAKET-1.1-HUD-INNENLAYOUTS.md). Alte Themes behalten die bisherige Darstellung.
 
 
 ### Desktop-Kategorien, Games-/Launcher-Filter und Kachelgestaltung
 
 Im **Systemdesktop** können unter **„Kategorien verwalten“** eigene Filter (z.B. *Games* und *Launcher*) angelegt werden. Per Rechtsklick auf eine Kachel lassen sich Kategorie, Hintergrundfarbe und eigenes Emoji/PNG/JPEG/WebP/ICO-Symbol festlegen. Die angezeigten Windows-Desktopdateien werden dabei nicht verschoben oder umbenannt.
 
-**Eigene Einstellungen sichern:** Im Kategorien-Dialog kann der Speicherordner der Datei `desktop-customizations.json` geändert werden. Über **Sicherung exportieren / importieren** können Kategorien, Icon-Bilder, Kachelfarben und Favoriten nach einer Neuinstallation wiederhergestellt werden. Normale Windows-Dateien, Spielstände, eDEX-Themes und Monitorlayouts sind **nicht** Bestandteil dieser speziellen Sicherung. Mehr Informationen: [`DESKTOP-KATEGORIEN-KACHELN-BACKUP-1.0.md`](DESKTOP-KATEGORIEN-KACHELN-BACKUP-1.0.md).
+**Eigene Einstellungen sichern:** Im Kategorien-Dialog kann der Speicherordner der Datei `desktop-customizations.json` geändert werden. Über **Sicherung exportieren / importieren** können Kategorien, Icon-Bilder, Kachelfarben und Favoriten nach einer Neuinstallation wiederhergestellt werden. Normale Windows-Dateien, Spielstände, eDEX-Themes und Monitorlayouts sind **nicht** Bestandteil dieser speziellen Sicherung. Mehr Informationen: [`DESKTOP-KATEGORIEN-KACHELN-BACKUP-1.0.md`](docs/development-reports/desktop-and-system/DESKTOP-KATEGORIEN-KACHELN-BACKUP-1.0.md).

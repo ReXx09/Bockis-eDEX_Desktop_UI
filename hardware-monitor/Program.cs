@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Runtime.Versioning;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
 using Microsoft.Win32;
 using LibreHardwareMonitor.Hardware;
 
@@ -46,6 +48,12 @@ internal static class Program
                     throw new InvalidOperationException("Unbekannter Hardware-Monitor-Befehl");
                 }
 
+                if (opened && type.GetString() == "scan")
+                {
+                    computer.Close();
+                    opened = false;
+                }
+
                 if (!opened)
                 {
                     computer.Open();
@@ -56,7 +64,8 @@ internal static class Program
                 computer.Accept(visitor);
                 var sensors = ReadSensors(computer);
                 var pawnIo = ReadPawnIoInstallation();
-                var state = sensors.Count > 0
+                var hwinfo = HwinfoGadgetTemperatures.Read();
+                var state = sensors.Any(sensor => sensor.Value.HasValue) || hwinfo.HasReadings
                     ? "ready"
                     : !pawnIo.Installed
                         ? "missing-driver"
@@ -69,23 +78,26 @@ internal static class Program
                     state,
                     pawnIo.Installed,
                     pawnIo.Version,
+                    IsElevated(),
                     DateTimeOffset.UtcNow,
                     sensors,
                     MergeErrors(pawnIo.Error, visitor.Errors),
-                    ReadDrives()));
+                    ReadDrives(), hwinfo, ReadPawnIoService()));
             }
             catch (Exception error)
             {
                 var pawnIo = ReadPawnIoInstallation();
+                var hwinfo = HwinfoGadgetTemperatures.Read();
                 WriteResponse(new HardwareSnapshot(
                     requestId,
-                    pawnIo.Installed ? "error" : "missing-driver",
+                    hwinfo.HasReadings ? "ready" : "error",
                     pawnIo.Installed,
                     pawnIo.Version,
+                    IsElevated(),
                     DateTimeOffset.UtcNow,
                     [],
                     MergeErrors(pawnIo.Error, [error.Message]),
-                    []));
+                    ReadDrives(), hwinfo, ReadPawnIoService()));
             }
         }
 
@@ -103,7 +115,6 @@ internal static class Program
         foreach (var hardware in computer.Hardware)
         {
             CollectSensors(hardware, hardware, sensors);
-            if (sensors.Count >= 500) break;
         }
 
         return sensors;
@@ -113,10 +124,7 @@ internal static class Program
     {
         foreach (var sensor in hardware.Sensors)
         {
-            if (sensor.Value is not float value || !float.IsFinite(value))
-            {
-                continue;
-            }
+            float? value = sensor.Value is float reading && float.IsFinite(reading) ? reading : null;
 
             var name = string.IsNullOrWhiteSpace(sensor.Name)
                 ? hardware.Name
@@ -134,19 +142,11 @@ internal static class Program
                 rootHardware.Identifier.ToString(),
                 rootHardware.Name,
                 rootHardware.HardwareType.ToString()));
-            if (sensors.Count >= 500)
-            {
-                return;
-            }
         }
 
         foreach (var subHardware in hardware.SubHardware)
         {
             CollectSensors(subHardware, rootHardware, sensors);
-            if (sensors.Count >= 500)
-            {
-                return;
-            }
         }
     }
 
@@ -171,7 +171,13 @@ internal static class Program
     private static List<DriveReading> ReadDrives()
     {
         var drives = new List<DriveReading>();
-        foreach (var drive in DriveInfo.GetDrives())
+        DriveInfo[] availableDrives;
+        try { availableDrives = DriveInfo.GetDrives(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return drives;
+        }
+        foreach (var drive in availableDrives)
         {
             if (drive.DriveType != DriveType.Fixed) continue;
             try
@@ -185,6 +191,17 @@ internal static class Program
             }
         }
         return drives;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool? IsElevated()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch { return null; }
     }
 
     [SupportedOSPlatform("windows")]
@@ -211,6 +228,42 @@ internal static class Program
         catch (Exception error)
         {
             return new PawnIoInstallation(false, null, $"PawnIO-Status konnte nicht gelesen werden: {error.Message}");
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ServiceStatus
+    {
+        public uint ServiceType, CurrentState, ControlsAccepted, Win32ExitCode,
+            ServiceSpecificExitCode, CheckPoint, WaitHint;
+    }
+    [DllImport("advapi32.dll", EntryPoint = "OpenSCManagerW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenSCManager(string? machine, string? database, uint access);
+    [DllImport("advapi32.dll", EntryPoint = "OpenServiceW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenService(IntPtr manager, string name, uint access);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryServiceStatus(IntPtr service, out ServiceStatus status);
+    [DllImport("advapi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseServiceHandle(IntPtr handle);
+    private static string ReadPawnIoService()
+    {
+        IntPtr manager = IntPtr.Zero, service = IntPtr.Zero;
+        try
+        {
+            manager = OpenSCManager(null, null, 1);
+            if (manager == IntPtr.Zero) return Marshal.GetLastWin32Error() == 5 ? "access-denied" : "unknown";
+            service = OpenService(manager, "PawnIO", 4);
+            if (service == IntPtr.Zero) return Marshal.GetLastWin32Error() switch { 1060 => "not-found", 5 => "access-denied", _ => "unknown" };
+            if (!QueryServiceStatus(service, out var status)) return Marshal.GetLastWin32Error() == 5 ? "access-denied" : "unknown";
+            return status.CurrentState switch { 1 => "stopped", 2 => "start-pending", 3 => "stop-pending", 4 => "running", 5 => "continue-pending", 6 => "pause-pending", 7 => "paused", _ => "unknown" };
+        }
+        catch { return "unknown"; }
+        finally
+        {
+            if (service != IntPtr.Zero) CloseServiceHandle(service);
+            if (manager != IntPtr.Zero) CloseServiceHandle(manager);
         }
     }
 
@@ -266,7 +319,7 @@ internal static class Program
 
     private sealed record PawnIoInstallation(bool Installed, string? Version, string? Error);
     private sealed record SensorReading(
-        string Name, float Value, string Unit,
+        string Name, float? Value, string Unit,
         string Id, string SensorName, string SensorType,
         string HardwareId, string HardwareName, string HardwareType,
         string RootHardwareId, string RootHardwareName, string RootHardwareType);
@@ -276,8 +329,10 @@ internal static class Program
         string State,
         bool PawnIoInstalled,
         string? PawnIoVersion,
+        bool? Elevated,
         DateTimeOffset SampleAt,
         IReadOnlyList<SensorReading> Sensors,
         string? Error,
-        IReadOnlyList<DriveReading> Drives);
+        IReadOnlyList<DriveReading> Drives,
+        HwinfoGadgetTemperatures.Snapshot Hwinfo, string PawnIoService);
 }

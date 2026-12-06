@@ -59,8 +59,15 @@ try {
     $runtimeLog = Join-Path $env:TEMP ('Bockis-eDEX-runtime-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
     $runtimeErrorLog = $runtimeLog + '.err'
     Write-Tron ('  [LOG ] Runtime output: ' + $runtimeLog) ([ConsoleColor]::DarkGray)
-    $process = Start-Process -FilePath $app -WorkingDirectory (Split-Path $app) -PassThru `
-        -RedirectStandardOutput $runtimeLog -RedirectStandardError $runtimeErrorLog
+    $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        $process = Start-Process -FilePath $app -WorkingDirectory (Split-Path $app) -PassThru `
+            -RedirectStandardOutput $runtimeLog -RedirectStandardError $runtimeErrorLog
+    } else {
+        # Shell elevation cannot be combined with stdout/stderr redirection.
+        Write-Tron '  [UAC ] Administrator approval required; see GUI application log.' ([ConsoleColor]::Yellow)
+        $process = Start-Process -FilePath $app -WorkingDirectory (Split-Path $app) -Verb RunAs -PassThru
+    }
     Write-Tron '  [ OK ] GUI process active' ([ConsoleColor]::Cyan)
     Write-Tron '  [WAIT] Console remains linked until GUI shutdown' ([ConsoleColor]::DarkGray)
     Wait-Process -Id $process.Id

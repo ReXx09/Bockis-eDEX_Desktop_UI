@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { loadSettings, refreshPresetForSave, saveSettings } = require("../lib/settings-store");
+const { loadSettings, saveSettings } = require("../lib/settings-store");
 
 test("Preserves analog clock mode when saving unrelated settings", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-settings-test-"));
@@ -161,28 +161,15 @@ test("Persists and normalizes the weather location", (t) => {
   assert.equal(loadSettings(dir).weatherLocation, "Traunreut");
 });
 
-test("Refreshes a startup preset with the latest layout from every display", () => {
-  const layoutA = { layout: { weather: { x: 10, y: 20, w: 30, h: 40 } }, uiScale: 1 };
-  const layoutB = { layout: { clock: { x: 50, y: 60, w: 20, h: 15 } }, uiScale: 0.9 };
-  const oldPreset = {
-    name: "Desktop",
-    settings: { theme: "old" },
-    layout: { layout: {} },
-    displayLayouts: { "1": { layout: {} } }
-  };
-  const settings = {
-    theme: "tron",
-    startupPreset: "Desktop",
-    displayLayouts: { "1": layoutA, "2": layoutB },
-    presets: [oldPreset, { ...oldPreset, name: "Other" }]
-  };
-
-  const updated = refreshPresetForSave(settings, "Desktop", { theme: "custom" }, 1);
-  const preset = updated.find((item) => item.name === "Desktop");
-
-  assert.deepEqual(preset.displayLayouts, { "1": layoutA, "2": layoutB });
-  assert.deepEqual(preset.layout, layoutA);
-  assert.equal(preset.settings.theme, "custom");
-  assert.equal("displayLayouts" in preset.settings, false);
-  assert.deepEqual(updated.find((item) => item.name === "Other"), settings.presets[1]);
+test("Normal saves never refresh an original preset, even with a legacy refresh flag", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-preset-test-"));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  const preset = { name:"Desktop", createdAt:"old", settings:{theme:"tron",gridSize:32}, layout:{layout:{}}, displayLayouts:{"1":{layout:{}}} };
+  saveSettings(dir,{presets:[preset],startupPreset:"Desktop",startupPresetMode:"preset"});
+  const saved = saveSettings(dir,{theme:"blade",gridSize:64,refreshStartupPreset:"Desktop",displayLayoutPatch:{displayId:1,layout:{layout:{clock:{x:10}}}}});
+  assert.deepEqual(saved.presets,[preset]);
+  assert.equal(saved.theme,"blade");
+  assert.equal(saved.gridSize,64);
+  assert.equal(Object.hasOwn(saved,"refreshStartupPreset"),false);
+  assert.deepEqual(loadSettings(dir).presets,[preset]);
 });

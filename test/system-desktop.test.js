@@ -36,7 +36,7 @@ childProcess.execFile = (_file, args, _options, callback) => {
   }
   setImmediate(() => callback(error, stdout, error ? "registry failure" : ""));
 };
-const { applyAppWallpaper, restoreDesktopIcons, restoreWallpaper } = require("../lib/system-desktop");
+const { applyAppWallpaper, restoreDesktopIcons, restoreWallpaper, setWindowsWallpaper } = require("../lib/system-desktop");
 
 test.beforeEach(() => {
   failRegistryWrite = false;
@@ -191,6 +191,19 @@ test("Restores an existing background with spaces and apostrophes in its path", 
   assert.equal(fs.existsSync(backup), false);
 });
 
+test("Applying and restoring wallpaper escapes typographic quotes", async (t) => {
+  const dir = directory(t);
+  const original = path.join(dir, "Max\u2019s wallpaper.png");
+  const escaped = original.replace(/\u2019/g, "\u2019\u2019");
+  fs.writeFileSync(original, "picture");
+  fs.writeFileSync(path.join(dir, "wallpaper-backup.json"), JSON.stringify({ Wallpaper: original }));
+
+  await setWindowsWallpaper(original);
+  await restoreWallpaper(dir);
+
+  assert.equal(commands.filter((command) => command.includes(`-Name Wallpaper -Value '${escaped}'`)).length, 2);
+});
+
 test("Retains an invalid wallpaper backup without changing Windows", async (t) => {
   const dir = directory(t);
   const backup = path.join(dir, "wallpaper-backup.json");
@@ -250,4 +263,16 @@ test("Does not mistake a missing original wallpaper value for a blank desktop", 
   await assert.rejects(applyAppWallpaper(dir, {}, "grid"), /Windows-Hintergrund ist ungültig/);
   assert.deepEqual(fs.readdirSync(dir), []);
   assert.equal(commands.some((command) => command.includes("Set-ItemProperty")), false);
+});
+
+test('visual wallpaper writes the real BMP with the shared pattern rather than grid fallback', async t=>{
+  const dir=directory(t);const original=path.join(dir,'original.png');fs.writeFileSync(original,'original');
+  fs.writeFileSync(path.join(dir,'wallpaper-backup.json'),JSON.stringify({Wallpaper:original}));
+  const colors={light_black:'#080d12',r:70,g:205,b:240};
+  const {paintFor}=require('../src/renderer/background-designs');
+  const out=await applyAppWallpaper(dir,{colors},'energy',32);const bmp=fs.readFileSync(out);
+  assert.equal(bmp.toString('ascii',0,2),'BM');assert.equal(bmp.readInt32LE(18),2560);assert.equal(bmp.readInt32LE(22),1440);
+  const x=1280,y=720,offset=54+(1439-y)*2560*3+x*3;
+  assert.deepEqual([bmp[offset+2],bmp[offset+1],bmp[offset]],paintFor('energy',colors)(x,y,2560,1440));
+  assert.notDeepEqual([bmp[offset+2],bmp[offset+1],bmp[offset]],[8,13,18]);
 });

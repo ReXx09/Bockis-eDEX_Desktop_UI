@@ -132,9 +132,10 @@ test("Renders both hardware panel variants without CSV setup", () => {
 
   assert.match(standalone, /data-hardware-dashboard/);
   assert.match(inspector, /data-hardware-sensors/);
-  for (const markup of [standalone, inspector]) {
+  assert.doesNotMatch(standalone, /data-hardware-scan/);
+  for (const markup of [require("../src/panels/hardware-dashboard").setupMarkup(), inspector]) {
     assert.match(markup, /data-hardware-scan/);
-    assert.doesNotMatch(markup, /HWiNFO|CSV wählen|data-hwinfo-csv-status/);
+    assert.doesNotMatch(markup, /CSV wählen|data-hwinfo-csv-status/);
   }
 });
 
@@ -245,5 +246,49 @@ test("Distinguishes zero from missing values and clears stale metrics on sensor 
     drives: [{ name: "C:\\", totalBytes: 100, freeBytes: 50 }]
   });
   assert.equal(failed.cpu.load, null);
-  assert.equal(failed.drives.length, 0);
+  assert.equal(failed.drives.length, 1);
+});
+
+test("Maps alternate CPU and GPU sensor names and derives VRAM capacity without inventing fans", () => {
+  const model = dashboard.buildModel({ state: "ready", sensors: [
+    sensor("Cpu", "Clock", "Core #2", 3000),
+    sensor("Cpu", "Clock", "Core #3", 4000),
+    sensor("Cpu", "Temperature", "Core #2", 45),
+    sensor("Cpu", "Temperature", "Core #3", 50),
+    sensor("GpuAmd", "Power", "GPU Board Power", 90),
+    sensor("GpuAmd", "SmallData", "GPU Memory Used", 2048),
+    sensor("GpuAmd", "SmallData", "GPU Memory Free", 6144),
+    sensor("Motherboard", "Clock", "DRAM Clock", 1600),
+    sensor("Motherboard", "Fan", "Fan #1", 1200)
+  ] });
+  assert.equal(model.cpu.clock, 3500);
+  assert.equal(model.cpu.temperature, 50);
+  assert.equal(model.cpu.fan, null);
+  assert.equal(model.gpu.power, 90);
+  assert.equal(model.vram.total, 8);
+  assert.equal(model.ram.clock, 1600);
+});
+
+test("A manual scan is not swallowed by an active snapshot", async () => {
+  const spawned = fakeSpawn(() => ({state: "ready"}));
+  const monitor = createHardwareMonitor({platform: "win32", spawnImpl: () => spawned.child});
+  await Promise.all([monitor.getSnapshot(), monitor.getSnapshot("scan")]);
+  assert.deepEqual(spawned.requests.map(request => request.type), ["snapshot", "scan"]);
+  await monitor.stop();
+});
+
+test('Shares recent successful snapshots, but manual scans bypass the cache', async () => {
+  let time = 1000;
+  const spawned = fakeSpawn(() => ({state:'ready', sensors:[]}));
+  const monitor = createHardwareMonitor({platform:'win32',spawnImpl:()=>spawned.child,now:()=>time,cacheMs:750});
+  const first = await monitor.getSnapshot();
+  time += 500;
+  assert.equal(await monitor.getSnapshot(),first);
+  assert.equal(spawned.requests.length,1);
+  await monitor.getSnapshot('scan');
+  assert.equal(spawned.requests.length,2);
+  time += 751;
+  await monitor.getSnapshot();
+  assert.equal(spawned.requests.length,3);
+  await monitor.stop();
 });

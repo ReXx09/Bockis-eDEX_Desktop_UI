@@ -1,30 +1,50 @@
 {
-    "colors": {
-        "r": 170,
-        "g": 207,
-        "b": 209,
-        "black": "#000000",
-        "light_black": "#05080d",
-        "grey": "#262828"
-    },
-    "cssvars": {
-        "font_main": "United Sans Medium",
-        "font_main_light": "United Sans Light"
-    },
-    "terminal": {
-        "fontFamily": "Fira Mono",
-        "cursorStyle": "block",
-        "foreground": "#aacfd1",
-        "background": "#05080d",
-        "cursor": "#aacfd1",
-        "cursorAccent": "#aacfd1",
-        "selection": "rgba(170,207,209,0.3)"
-    },
-    "globe": {
-        "base": "#000000",
-        "marker": "#aacfd1",
-        "pin": "#aacfd1",
-        "satellite": "#aacfd1"
-    },
-    "injectCSS": "section#keyboard{width: 100vw;} div.keyboard_key{margin: 0vh 0.8vh;} div.keyboard_key#keyboard_spacebar{width: 53.5vh;min-width: 53.5vh;} section#filesystem{display:none;}"
+  "colors": {
+    "r": 112,
+    "g": 240,
+    "b": 215,
+    "black": "#071a1a",
+    "light_black": "#112c2b",
+    "grey": "#2d554e",
+    "text": "#defcf6",
+    "heading": "#a5ffec",
+    "secondaryText": "#a8d7ce",
+    "buttonText": "#b2ffef",
+    "red": "#ff8b98",
+    "yellow": "#f7d27b"
+  },
+  "cssvars": {
+    "font_main": "Share Tech Mono",
+    "font_main_light": "Share Tech Mono"
+  },
+  "terminal": {
+    "fontFamily": "Share Tech Mono",
+    "cursorStyle": "block",
+    "foreground": "#defcf6",
+    "background": "#071a1a",
+    "cursor": "#70f0d7",
+    "cursorAccent": "#071a1a",
+    "selection": "rgba(112,240,215,0.3)"
+  },
+  "globe": {
+    "base": "#071a1a",
+    "marker": "#70f0d7",
+    "pin": "#a5ffec",
+    "satellite": "#70f0d7"
+  },
+  "injectCSS": "section#keyboard{width: 100vw;} div.keyboard_key{margin: 0vh 0.8vh;} div.keyboard_key#keyboard_spacebar{width: 53.5vh;min-width: 53.5vh;} section#filesystem{display:none;}",
+  "panelStyle": "heavy",
+  "frameLayout": "terminal-divider",
+  "frameDetails": {
+    "density": "compact",
+    "dividerStyle": "solid",
+    "lineWidth": 2,
+    "tickMarks": false,
+    "gridDots": false,
+    "sectionBorders": true
+  },
+  "scrollbar": {
+    "variant": "square",
+    "color": "#70f0d7"
+  }
 }

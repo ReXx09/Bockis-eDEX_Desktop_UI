@@ -1,5 +1,181 @@
 # Changelog
 
+## [1.2.8.2] – Unified Settings 4.9.10 · Consolidated release
+
+This release consolidates internal development milestones 4.0–4.9.10 since the 1.2.8.1 baseline. Internal build identifiers below are retained for traceability, not presented as additional public releases. The application version is 1.2.8.2 (npm SemVer `1.2.8+2`); the Settings version remains 4.9.10.
+
+### Added
+
+- One central, theme-independent amber live preview for layout, Theme Studio, Windows style, presets and Connect; contextual focus, object selection, geometry comparison, zoom and wallpaper thumbnails.
+- Raster-aligned D-pad and numeric zone editor; standard and expert modes with six main Settings categories.
+- Version-aware update onboarding, protected factory preset, user-preset choice, backup of the current configuration and update tour.
+- Eighteen background patterns, visual dock-frame selection, nine panel-frame styles, seven HUD layouts, four scrollbar styles and visual panel/terminal font lists with fallback guidance.
+- Twenty-two redesigned built-in themes with distinct accents, typography, frame and HUD styles; user themes remain editable and built-in originals protected.
+- Read-only installation-size report; bounded caches, log reading and improved recovery journals.
+
+### Changed
+
+- Simplify Settings navigation, search, labels, keyboard interaction, dirty-state display and per-section reset. Preserve explicit theme save/activation and system actions.
+- Commit general Settings, display layout and performance profiles in one atomic settings-file replacement; detect stale profile drafts and preserve data on failed writes.
+- Coordinate shutdown, monitor topology and DPI changes, terminal sessions, helpers and slow background polling.
+- Set publisher metadata to ReXx09 while preserving historical attribution and licenses.
+
+### Fixed and security
+
+- Escape ASCII and typographic apostrophes in PowerShell paths, and write generated PowerShell scripts with a UTF-8 BOM for Windows PowerShell.
+- Prevent regular-file overwrite races in imports and rename; preserve undo history and recover interrupted organizer operations.
+- Protect calendar data with atomic writes, backups, unique IDs and corruption handling; validate loaded Settings and avoid unchanged writes/rebuilds.
+- Harden directory identity, organizer plans, IPC sender/document validation, bounded file previews and update requests. Correct Windows file-preview identity handling without disabling security checks.
+- Remove active standalone Settings/Theme/Connect preview routes; exclude obsolete preview files from packages.
+- Strengthen release metadata, font integrity and installer verification. Enable update signature verification in build configuration; signing itself is still outstanding.
+
+### Release and compatibility notes
+
+- The public version advances from 1.2.8.1. Internal test installations with versions 1.2.9.0–1.2.19.0 compare as newer than 1.2.8.2; automatic update notification/onboarding will not treat this as an upgrade. Do not delete user data to force onboarding. Back up the configuration before manually installing over a higher development build.
+- Native Windows acceptance, actual installer creation/signing and online dependency audit remain outstanding in this source environment. Core fonts and license files must be restored by the existing build process. Hardlink-dependent operations remain restricted on unsupported filesystems. Theme and external Windows actions are not part of the atomic Settings-file transaction.
+- Detailed milestone reports and tests remain in the repository. See [release notes](release-notes.md) for user-facing highlights.
+
+## Internal development history (not public release numbers)
+
+### Internal build 1.2.19.0 – Unified Settings 4.9.10 · Visual Theme Studio
+
+- Reuse the expandable design picker for panel frames, HUD layouts and scrollbars.
+- Preview font names and glyph samples using their requested typefaces, with explicit fallback guidance and keyboard navigation.
+- Keep hover isolated from the saved theme, draft, desktop IPC and comparison view.
+- Preserve all 22 built-in themes; add five regression tests and an optional Chromium component regression.
+
+### Internal build 1.2.18.0 – Unified Settings 4.9.9 · Standard Theme Refresh
+
+- Redesign all 22 built-in themes with distinct accents, typography, independent text roles, frames, HUD and scrollbars. Preserve names, user themes and layouts.
+- Improve light theme navigation and maintain the central amber preview. Update tour and add six regression tests.
+- Windows acceptance and core fonts remain outstanding.
+
+### Internal build 1.2.17.0 – Unified Settings 4.9.8 · Visual Background Studio
+
+- Expand the background catalog from six to 18 static, theme-colored patterns; share the pattern renderer between Windows BMP generation and design previews.
+- Introduce expandable background and dock-frame tiles with delayed hover preview, keyboard operation and a read-only saved comparison.
+- Keep existing background identifiers and settings defaults; bound thumbnail caching, respect reduced motion and add six regression tests.
+
+### Internal build 1.2.16.0 – Unified Settings 4.9.7 · Visual Focus Polish
+
+- Theme-independent amber heading and fine frame on the central live preview.
+- Quieter frame for information and performance modes; keep all internal preview colors and controls unchanged.
+- Update tour explains the visual change.
+
+### Internal build 1.2.15.0 – Unified Settings 4.9.6 · Update Onboarding
+
+- Version-aware update setup with keep, protected standard, user preset, and postpone choices.
+- Generate the read-only standard from shipped defaults; preserve user presets, and back up the working configuration before applying the choice.
+- Reuse the desktop tourguide for four update-specific steps. Persist completion per version on the primary display.
+- Keep Clean Settings and ReXx09 publisher; add ten regression tests.
+- Native Windows installer/update acceptance remains outstanding.
+
+### Internal build 1.2.14.0 – Publisher / installation size follow-up
+
+- Set the package author, graphical installer company and hardware-monitor publisher metadata to ReXx09. Preserve original copyright and license notices.
+- Add `npm run size:report` for read-only inspection of packaged or installed file sizes; no runtime components removed.
+
+### Internal build 1.2.14.0 – RC4 Windows installer hotfix
+
+- Handle missing Windows volume identifiers in file preview identity checks without disabling file identity and size validation. Add seven regression tests and a dedicated Windows test workflow.
+
+### Internal build 1.2.14.0 – Unified Settings 4.9.5 · Core Architecture & Maintainability / Source RC4
+
+- Commit general settings, display layout and monitor performance profile in a single atomic settings-file replacement. Validate the profile baseline against the current persisted state.
+- Preserve both drafts on failed combined writes; differentiate pre-commit failures from post-commit display refresh warnings.
+- Extract profile-commit validation and bounded log-tail reading into testable modules; make logging optional at startup and bound rotation growth.
+- Preserve Clean Settings and explicit Theme Studio save/activate semantics. Add ten regression tests and an integrated browser save/retry check.
+- Fonts, live dependency advisories, native Windows acceptance and signing remain release blockers.
+
+### Internal build 1.2.13.0 – Unified Settings 4.9.4 · Core Cleanup & Security / Source RC3
+
+- Harden approved directory identity, organizer plan validation and new undo journals.
+- Bind privileged IPC to the active local monitor document; remove obsolete standalone window authorization.
+- Bound file preview reads and update requests; derive release links from trusted repository metadata.
+- Preserve valid settings on read failures; give explicit safe-transfer errors on unsupported hardlinks.
+- Exclude obsolete preview window assets from packaged builds; enable Builder update signature verification.
+- Preserve Clean Settings; add 15 regression tests. Native Windows acceptance, fonts and signing remain release blockers.
+
+### Internal build 1.2.12.0 – Unified Settings 4.9.3 · Source Release Candidate 2
+
+- Bound system and taskbar icon caches; expire failed lookups, preserve complete current batches across eviction.
+- Bound and deduplicate geolocation requests, validate coordinates and enforce response-size and wall-clock limits.
+- Coalesce monitor events without dropping topology changes; reject obsolete native pin responses and notify renderers on metrics changes.
+- Dispose terminal view resources on workspace rebuild, clear closed pane state, avoid accumulating listeners and suppress obsolete file-browser results.
+- Preserve Clean Settings and the central preview, add 10 regression tests; fonts and native Windows acceptance remain release blockers.
+
+### Internal build 1.2.11.0 – Unified Settings 4.9.2 · Source Release Candidate 1
+
+- Prevent repeated quit events from bypassing asynchronous desktop restoration; coordinate pending startup, timers and shutdown.
+- Stop terminal sessions with their owning display window and suppress obsolete session events.
+- Cancel pending hardware and OLE startup work and drain failed Z-order requests; stop helper respawns during shutdown.
+- Serialize slow taskbar/log/autostart polling per runtime and ignore outdated UI results.
+- Cancel file-index generations on shutdown; compile wildcard matchers once per query.
+- Preserve the Clean Settings UI; add lifecycle regression tests. Native Windows acceptance and fonts remain release blockers.
+
+### Internal build 1.2.10.0 – Unified Settings 4.9.1 · Reliability Hotfix
+
+- Shared organizer/file-management mutation queue; exclusive regular-file renames and collision-safe folder creation.
+- Reject Windows device names, dangling destination links and aliased self-imports before mutation.
+- Isolate nested settings defaults between loads.
+- Validate the exact final bootstrapper update-manifest shape and synchronized version metadata.
+- Preserve the Clean Settings UI and central preview; add regression tests and release acceptance notes.
+
+### Internal build 1.2.9.0 – Unified Settings 4.9 · Stability & Reliability
+
+- Hardened file imports, organization and interrupted undo recovery.
+- Added atomic calendar persistence, recovery copies and unique note IDs.
+- Validated global and per-display scaling and related settings on read/write.
+- Avoided unchanged-settings writes and workspace rebuilds; added autostart rollback.
+- Routed tray Connect preview into the existing Settings dialog; retained Clean Settings 4.8 UI.
+- Synchronized application/release/lockfile versions and strengthened font/license checks.
+- Added regression tests and a verification report; Windows native release acceptance remains pending.
+
+### Internal milestone 4.8 – Clean Settings (application 1.2.8.1)
+
+- Six main categories, 23 standard pages and 24 expert routes; combine zone controls, hide advanced tools by default, simplify navigation and enlarge the single preview.
+- Details: [`UNIFIED-SETTINGS-4.8-CLEAN.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.8-CLEAN.md).
+
+### Internal milestone 4.7 – Interactive Live Preview (application 1.2.8.1)
+
+- Selectable panels, dock and zones link to their settings; object dimensions, zoom, geometry differences and bounded user wallpaper thumbnails.
+- Details: [`UNIFIED-SETTINGS-4.7-INTERACTIVE.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.7-INTERACTIVE.md).
+
+### Internal milestone 4.6 – Smart Control Center (application 1.2.8.1)
+
+- Clickable dirty areas, navigation markers, section reset to saved baseline, contextual preview help and keyboard search.
+- Details: [`UNIFIED-SETTINGS-4.6-SMART.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.6-SMART.md).
+
+### Internal milestone 4.5 – UX & Live (application 1.2.8.1)
+
+- Six background simulations, code-rain sample, pixel zone editor, Windows integration grouping and coordinated save/retry of settings and performance profiles.
+- Details: [`UNIFIED-SETTINGS-4.5-UX.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.5-UX.md).
+
+### Internal milestone 4.4 – eDEX UI (application 1.2.8.1)
+
+- Replace narrow tables with settings groups, improve search and labels, dock-frame and grid-opacity previews, D-pad behavior and route standalone Theme Studio into Settings.
+- Details: [`UNIFIED-SETTINGS-4.4-UX.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.4-UX.md).
+
+### Internal milestone 4.3 – Central Preview (application 1.2.8.1)
+
+- One shared preview container for all 24 routes; integrate layout, theme, Windows, preset, Connect and performance views; fix studio and Connect navigation.
+- Details: [`UNIFIED-SETTINGS-4.3-ZENTRALE-VORSCHAU.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.3-ZENTRALE-VORSCHAU.md).
+
+### Internal milestone 4.2 – D-Pad (application 1.2.8.1)
+
+- Raster-aligned zone editing with direction controls, step sizes, pixel and cell values and minimum bounds.
+- Details: [`UNIFIED-SETTINGS-4.2-DPAD.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.2-DPAD.md).
+
+### Internal milestone 4.1 – Live Focus (application 1.2.8.1)
+
+- Contextual focus, cyan highlights, active menu labels and preserved conflict warnings.
+- Details: [`UNIFIED-SETTINGS-4.1-LIVE-FOKUS.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.1-LIVE-FOKUS.md).
+
+### Internal milestone 4.0 – Consolidation (application 1.2.8.1)
+
+- Correct dirty-state tracking, stale draft handling, validation, workspace rebuild behavior, preset synchronization and native preview lifecycle.
+- Details: [`UNIFIED-SETTINGS-4.0.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.0.md).
+
 ## [1.2.8.1] - 2026-11-30
 
 ### Added

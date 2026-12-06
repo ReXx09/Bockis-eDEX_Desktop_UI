@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const { loadSettings, refreshPresetForSave, saveSettings } = require('../lib/settings-store');
+const { loadSettings, saveSettings } = require('../lib/settings-store');
 const { createStore } = require('../lib/theme-studio-store');
 const root = path.resolve(__dirname, '..');
 const css = fs.readFileSync(path.join(root, 'src/organizer.css'), 'utf8');
@@ -142,6 +142,7 @@ function openSettingsFixture(saveSettings) {
     '#set-windows-wallpaper': { value: '' },
     '#set-ui-scale': { value: '1' },
     '#set-layout-mode': { value: '2k' },
+    '#set-desktop-mouse-mode': { value: 'desktop' },
     '#set-grid': { value: '32' },
     '#set-clock-panel': { checked: false },
     '#set-rain-font': { value: '14' },
@@ -181,14 +182,18 @@ function openSettingsFixture(saveSettings) {
     }
   };
   const closed = [];
+  const mouseModes = [];
   const messages = [];
   const errors = [];
+  const counters = { snaps: 0, rebuilds: 0 };
   const noop = () => {};
   const context = {
     document,
     window: {
+      edexMonitorLayout: require("../src/renderer/monitor-layout-settings"),
       innerWidth: 1920,
       edex: { saveSettings },
+      confirm: () => true,
       edexI18n: { normalize: (value) => value, setLocale: noop }
     },
     state: {
@@ -201,16 +206,18 @@ function openSettingsFixture(saveSettings) {
     taskbarWindowTimer: null,
     escapeHtml: (value) => String(value),
     pageSize: () => ({ width: 1920, height: 1080 }),
+    workspaceRect: () => ({ width: 1920, height: 1080 }), layoutFitScale: () => 1,
     settingsGridSize: () => 32, dockEnabled: () => true,
     searchFontSize: () => 12, rainFontSize: () => 14, rainSpeed: () => 1,
     layoutMode: () => '2k', displayUiScale: () => 1,
     placeCentered: noop, showWindowZonePreview: noop,
     confirmStudioDraftClose: () => true,
     closeSettings: (confirmed) => closed.push(confirmed),
-    syncDockLayout: noop, snapAllLayoutToGrid: noop,
+    syncDockLayout: noop, snapAllLayoutToGrid: () => counters.snaps++,
     currentDisplayLayout: () => ({ layout: {} }),
     applyTheme: noop, applyUiMetrics: noop, applyClockMetrics: noop,
-    applyRainMetrics: noop, rebuildWorkspace: noop,
+    applyRainMetrics: noop, rebuildWorkspace: () => counters.rebuilds++,
+    setupDesktopClickThrough: mode => mouseModes.push(mode),
     toast: (message) => messages.push(message),
     console: { error: (...args) => errors.push(args) }
   };
@@ -220,12 +227,13 @@ function openSettingsFixture(saveSettings) {
   const helperEnd = renderer.indexOf('\nfunction setupAddPickerNavigation(', helperStart);
   assert.ok(start !== -1 && end > start && helperStart !== -1 && helperEnd > helperStart);
   vm.runInNewContext(`${renderer.slice(helperStart, helperEnd)}\n${renderer.slice(start, end)}`, context);
-  return { context, controls, created, closed, messages, errors };
+  return { context, controls, created, closed, mouseModes, messages, errors, modal, counters };
 }
 
 function navigationFixture(focusPanel = '') {
   const fixture = openSettingsFixture(() => {});
   fixture.context.openSettings(focusPanel);
+  const mode=fixture.created.find(element=>element.className==='settings-clean-mode').children[0];mode.checked=true;mode.dispatchEvent({type:'change'});
   const navigation = fixture.created.find((element) => element.className === 'settings-navigation');
   const search = fixture.created.find((element) => element.type === 'search');
   const group = (id) => navigation.querySelector(`[data-category="${id}"]`);
@@ -252,7 +260,7 @@ test('settings categories form a single-open accordion without changing the sele
   const categoryButton = (id) => group(id).querySelector('.settings-category');
   fixture.controls.get('#set-theme').value = 'pending-theme';
 
-  assertExpanded(['display']);
+  assertExpanded(['studio']);
   assert.equal(title.textContent, 'Theme & Hintergrund');
   categoryButton('modules').click();
   assertExpanded(['modules']);
@@ -271,7 +279,7 @@ test('settings categories form a single-open accordion without changing the sele
   categoryButton('modules').click();
   submenu('panels').click();
   assertExpanded(['modules']);
-  assert.equal(title.textContent, 'Panels & Dock');
+  assert.equal(title.textContent, 'Panel-Einstellungen');
   assert.equal(background.hidden, true);
   assert.equal(submenu('panels').getAttribute('aria-current'), 'true');
   assert.equal(submenu('background').getAttribute('aria-current'), 'false');
@@ -288,20 +296,16 @@ test('search keeps one matching category open and restores the selected category
   };
 
   input('Windows');
-  assert.equal(group('studio').hidden, false);
   assert.equal(group('system').hidden, false);
-  assertExpanded(['studio']);
-  assert.equal(submenu('windows-style').getAttribute('aria-current'), 'true');
-
-  group('system').querySelector('.settings-category').click();
   assertExpanded(['system']);
+  assert.equal(submenu('windows-style').getAttribute('aria-current'), 'true');
+  assert.ok(group('system').querySelector('[data-submenu="windows-sync"]'));
+  group('system').querySelector('.settings-category').click();
+  assertExpanded([]);
   assert.equal(submenu('windows-style').getAttribute('aria-current'), 'true');
   input('Style');
-  assertExpanded(['studio']);
-  input('Windows');
-  group('system').querySelector('.settings-category').click();
   assertExpanded(['system']);
-  input('Windows-');
+  input('Synchronisierung');
   assertExpanded(['system']);
   submenu('windows-sync').click();
   assertExpanded(['system']);
@@ -313,9 +317,9 @@ test('search keeps one matching category open and restores the selected category
   input('kein treffer 123');
   assertExpanded([]);
   input('Windows');
-  assertExpanded(['studio']);
+  assertExpanded(['system']);
   input('');
-  assertExpanded(['studio']);
+  assertExpanded(['system']);
   assert.equal(group('general').hidden, false);
   assert.equal(submenu('windows-style').getAttribute('aria-current'), 'true');
 });
@@ -330,7 +334,7 @@ test('a tour reveals its studio page when the active search had filtered it out'
   };
   search.value = 'Touren';
   search.dispatchEvent({ type: 'input' });
-  assertExpanded(['general']);
+  assertExpanded(['presets']);
   assert.equal(group('studio').hidden, true);
 
   const tourManager = fixture.created.find((element) => element.className === 'settings-tour-manager');
@@ -353,6 +357,7 @@ test('opening settings binds the footer and saves the selected custom theme', as
     return { settings: patch, themeName: patch.theme, theme: {}, displays: [] };
   });
   fixture.context.openSettings('background');
+  fixture.controls.get('#set-rain-font').value = '18';
 
   assert.equal(fixture.created.find((element) => element.className === 'settings-view-title').textContent, 'Theme & Hintergrund');
   assert.equal(typeof fixture.controls.get('#set-cancel').onclick, 'function');
@@ -373,6 +378,8 @@ test('opening settings binds the footer and saves the selected custom theme', as
   assert.equal(patches.length, 1);
   assert.equal(patches[0].theme, 'blade-rexx');
   assert.equal(patches[0].keepThemeWallpaper, true);
+  assert.equal(patches[0].desktopMouseMode, 'desktop');
+  assert.deepEqual(fixture.mouseModes, ['desktop']);
   assert.deepEqual(fixture.closed, [true]);
 });
 
@@ -383,6 +390,7 @@ test('failed settings saves remain open, report the error and can be retried', a
     return { settings: patch, themeName: patch.theme, theme: {}, displays: [] };
   });
   fixture.context.openSettings();
+  fixture.controls.get('#set-rain-font').value = '18';
   const button = fixture.controls.get('#set-save');
 
   await button.onclick();
@@ -408,12 +416,13 @@ test('settings IPC persists and broadcasts a selected custom theme', (t) => {
   const writes = [];
   let handler;
   const context = {
+    monitorLayout: require("../src/renderer/monitor-layout-settings"),
     ipcMain: { handle: (_channel, callback) => { handler = callback; } },
     requireTrustedWindow() {}, getSenderWindow: () => ({}), getWindowDisplayId: () => 42,
     app: { getPath: () => dir }, process: { platform: 'linux' },
     settings: loadSettings(dir),
     saveSettings: (...args) => { writes.push(args[1]); return saveSettings(...args); },
-    loadSettings, refreshPresetForSave,
+    loadSettings,
     themeStudioStore: store,
     resolveThemeName: (name) => store.list().includes(name) ? name : 'tron',
     loadTheme: (name) => store.load(name), listDisplays: () => [{ id: 42 }],
@@ -449,10 +458,11 @@ test('a failed combined settings save does not leave a partially saved display l
   });
   let handler;
   const context = {
+    monitorLayout: require("../src/renderer/monitor-layout-settings"),
     ipcMain: { handle: (_channel, callback) => { handler = callback; } },
     requireTrustedWindow() {}, getSenderWindow: () => ({}), getWindowDisplayId: () => 42,
     app: { getPath: () => dir }, process: { platform: 'linux' },
-    settings: loadSettings(dir), loadSettings, refreshPresetForSave,
+    settings: loadSettings(dir), loadSettings,
     resolveThemeName: (name) => name || 'tron',
     loadTheme: () => ({}), listDisplays: () => [{ id: 42 }],
     saveSettings: (directory, patch) => {
@@ -478,10 +488,11 @@ test('a post-save notification failure reports a warning without pretending the 
   let handler;
   const logged = [];
   const context = {
+    monitorLayout: require("../src/renderer/monitor-layout-settings"),
     ipcMain: { handle: (_channel, callback) => { handler = callback; } },
     requireTrustedWindow() {}, getSenderWindow: () => ({}), getWindowDisplayId: () => 42,
     app: { getPath: () => dir }, process: { platform: 'linux' },
-    settings: loadSettings(dir), loadSettings, saveSettings, refreshPresetForSave,
+    settings: loadSettings(dir), loadSettings, saveSettings,
     resolveThemeName: (name) => name || 'tron',
     loadTheme: () => ({}), listDisplays: () => [{ id: 42 }],
     themeStudioStore: null,
@@ -499,4 +510,131 @@ test('a post-save notification failure reports a warning without pretending the 
   assert.match(result.warning, /gespeichert.*display closed/);
   assert.equal(loadSettings(dir).displayLayouts['42'].layout.clock.fontScale, 1.5);
   assert.equal(logged.length, 1);
+});
+
+test('zones and live grid have independent searchable pages and presets have a dedicated group', () => {
+  const {group,submenu,search,assertExpanded}=navigationFixture();
+  assertExpanded(['general']);
+  assert.equal(submenu('overview').getAttribute('aria-current'),'true');
+  for(const id of ['scale-zone','edge-zone','grid','live-grid']) assert.ok(group('zones').querySelector(`[data-submenu="${id}"]`));
+  assert.ok(group('presets').querySelector('[data-submenu="presets"]'));
+  search.value='Randzone';search.dispatchEvent({type:'input'});
+  assertExpanded(['zones']);assert.equal(submenu('edge-zone').getAttribute('aria-current'),'true');
+});
+test('opening settings or a zone page does not initialize Theme Studio', () => {
+  const fixture=openSettingsFixture(()=>{});let mounts=0;
+  fixture.context.window.BockisThemeStudio={mount(host){mounts++;host.dataset.mounted='1';},selectSection(){}};
+  fixture.context.openSettings('edge-zone');assert.equal(mounts,0);
+  const navigation=fixture.created.find(e=>e.className==='settings-navigation');
+  navigation.querySelector('[data-submenu="studio-colors"]').click();
+  navigation.querySelector('[data-submenu="studio-panels"]').click();assert.equal(mounts,1);
+});
+
+
+test('general draft status tracks actual changes and returning to original value', () => {
+  const f = openSettingsFixture(()=>{}); f.context.openSettings();
+  const grid=f.controls.get('#set-grid'),status=f.controls.get('#settings-save-status');
+  assert.equal(status.dataset.state,'saved'); grid.value='48';grid.dispatchEvent({type:'input'});
+  assert.equal(status.dataset.state,'dirty');grid.value='32';grid.dispatchEvent({type:'input'});assert.equal(status.dataset.state,'saved');
+  f.modal.__syncGeneralTheme('blade',true);assert.equal(status.dataset.state,'saved');
+});
+test('closing rejects unsaved changes and never rolls back newer runtime metrics', () => {
+  const f=openSettingsFixture(()=>{});f.context.openSettings();
+  const grid=f.controls.get('#set-grid');grid.value='48';grid.dispatchEvent({type:'input'});
+  f.context.state.settings.layoutMode='4k';f.context.state.displayUiScale=1.25;
+  f.context.window.confirm=()=>false;f.controls.get('#set-cancel').onclick();assert.deepEqual(f.closed,[]);
+  f.context.window.confirm=()=>true;f.controls.get('#set-cancel').onclick();assert.deepEqual(f.closed,[true]);
+  assert.equal(f.context.state.settings.layoutMode,'4k');assert.equal(f.context.state.displayUiScale,1.25);
+});
+test('a stale open general form cannot overwrite newer monitor settings', async () => {
+  let writes=0;const f=openSettingsFixture(async()=>{writes++;});f.context.openSettings();
+  f.controls.get('#set-rain-font').value='18';f.context.state.settings.gridSize=48;
+  await f.controls.get('#set-save').onclick();assert.equal(writes,0);assert.deepEqual(f.closed,[]);
+  assert.match(f.controls.get('#settings-save-status').textContent,/anderer Stelle geändert/);
+});
+test('late autostart status does not overwrite a user edit or mark a clean status dirty', async () => {
+  for(const edited of [true,false]){
+    const f=openSettingsFixture(()=>{});let resolve;f.context.window.edex.getStartWithWindows=()=>new Promise(r=>resolve=r);f.context.openSettings();
+    const c=f.controls.get('#set-start-with-windows');if(edited){c.checked=true;c.dispatchEvent({type:'change'});}
+    resolve(!edited);await Promise.resolve();await Promise.resolve();assert.equal(c.checked,true);
+    assert.equal(f.controls.get('#settings-save-status').dataset.state,edited?'dirty':'saved');
+  }
+});
+test('enabling dock also re-enables its color mode, and custom color remains gated by dock',()=>{
+  const f=openSettingsFixture(()=>{});f.context.openSettings();const dock=f.controls.get('#set-dock'),mode=f.controls.get('#set-dock-label-color-mode'),color=f.controls.get('#set-dock-label-color');
+  dock.checked=false;dock.dispatchEvent({type:'change'});assert.equal(mode.disabled,true);assert.equal(color.disabled,true);
+  dock.checked=true;dock.dispatchEvent({type:'change'});assert.equal(mode.disabled,false);assert.equal(color.disabled,true);
+  mode.value='custom';mode.dispatchEvent({type:'change'});assert.equal(color.disabled,false);
+});
+test('new impossible zone is refused before runtime or disk state changes',async()=>{
+  let writes=0;const f=openSettingsFixture(async()=>{writes++;});f.context.openSettings();
+  const before=JSON.stringify(f.context.state);f.controls.get('#set-zone-left').value='45';f.controls.get('#set-zone-right').value='45';
+  await f.controls.get('#set-save').onclick();assert.equal(writes,0);assert.equal(JSON.stringify(f.context.state),before);
+  assert.match(f.controls.get('#settings-save-status').textContent,/mindestens zwei Rasterzellen/);
+});
+test('unrelated save does not resnap existing panel geometry',async()=>{
+  const f=openSettingsFixture(async patch=>({settings:patch,themeName:patch.theme,theme:{},displays:[]}));
+  Object.assign(f.context.state.settings,{gridSize:32,windowZoneEnabled:true,edgeZoneEnabled:false,windowZoneMargins:{left:18,right:18,top:8,bottom:8}});
+  f.context.state.themeName='blade-rexx';f.context.openSettings();f.controls.get('#set-rain-font').value='18';await f.controls.get('#set-save').onclick();assert.equal(f.counters.snaps,0);assert.equal(f.counters.rebuilds,0);
+});
+
+
+test('global save preserves a theme draft and opens explicit theme save choice',async()=>{
+ let writes=0,opened=0;
+ const f=openSettingsFixture(async()=>{writes++;});f.context.openSettings();
+ f.controls.get('#settings-save-status').dataset.themeDirty='true';
+ f.controls.set('.theme-studio-in-settings [data-act="save"]',{click:()=>opened++});
+ f.controls.get('#set-rain-font').value='18';
+ await f.controls.get('#set-save').onclick();
+ assert.equal(writes,0);assert.equal(opened,1);assert.deepEqual(f.closed,[]);
+ assert.equal(f.controls.get('#set-rain-font').value,'18');
+});
+test('general and performance drafts use one write and both survive a failed attempt',async()=>{
+ const policy=require('../src/renderer/performance-profile');const writes=[];let fail=true;
+ const f=openSettingsFixture(async patch=>{writes.push(patch);if(fail)throw Error('disk full');return {settings:{...patch,displayPerformanceProfiles:{1:patch.performanceCommit.draft}},themeName:patch.theme,theme:{},displays:[]};});
+ f.context.window.edexPerformanceProfile=policy;f.context.state.displayId=1;f.context.openSettings();let dirty=true;
+ f.modal.__performanceManager={isDirty:()=>dirty,isSaving:()=>false,pendingCommit:()=>({draft:policy.modes.eco,expected:policy.defaults}),acceptCommitted:profile=>{assert.deepEqual(profile,policy.modes.eco);dirty=false;},commit:async()=>{throw Error('unexpected second write');}};
+ f.controls.get('#set-rain-font').value='18';
+ await f.controls.get('#set-save').onclick();assert.equal(writes.length,1);assert.equal(dirty,true);assert.deepEqual(f.closed,[]);
+ assert.match(f.controls.get('#settings-save-status').textContent,/disk full/);assert.equal(f.controls.get('#set-rain-font').value,'18');
+ fail=false;await f.controls.get('#set-save').onclick();assert.equal(writes.length,2);assert.equal(writes[1].rainFontSize,18);assert.deepEqual(writes[1].performanceCommit.draft,policy.modes.eco);assert.equal(dirty,false);assert.deepEqual(f.closed,[true]);
+});
+test('profile-only global save avoids unrelated general settings write',async()=>{
+ let writes=0;const f=openSettingsFixture(async()=>{writes++;});f.context.openSettings();let dirty=true;
+ f.modal.__performanceManager={isDirty:()=>dirty,commit:async()=>{dirty=false;return true;}};
+ await f.controls.get('#set-save').onclick();assert.equal(writes,0);assert.deepEqual(f.closed,[true]);
+});
+test('German decimal rain speed is saved and malformed input is refused',async()=>{
+ const writes=[];const f=openSettingsFixture(async patch=>{writes.push(patch);return {settings:patch,themeName:patch.theme,theme:{},displays:[]};});
+ f.context.openSettings();f.controls.get('#set-rain-speed').value='1,5,4';await f.controls.get('#set-save').onclick();assert.equal(writes.length,0);assert.match(f.controls.get('#settings-save-status').textContent,/Geschwindigkeit/);
+ f.controls.get('#set-rain-speed').value='1,5';await f.controls.get('#set-save').onclick();assert.equal(writes[0].rainSpeed,1.5);
+});
+
+test('Clean48 starts with six groups and one combined zones entry, expert mode retains all routes',()=>{
+ const f=openSettingsFixture(()=>{});f.context.openSettings('edge-zone');
+ const nav=f.created.find(e=>e.className==='settings-navigation');const mode=f.created.find(e=>e.className==='settings-clean-mode').children[0];
+ const groupIds=nav.querySelectorAll('.settings-navigation-group').map(e=>e.dataset.category);
+ assert.deepEqual(groupIds,['general','zones','modules','studio','system','presets']);
+ const scale=nav.querySelector('[data-submenu="scale-zone"]'),edge=nav.querySelector('[data-submenu="edge-zone"]');
+ assert.equal(f.modal.dataset.settingsMode,'standard');assert.equal(edge.hidden,true);assert.equal(scale.getAttribute('aria-current'),'true');
+ mode.checked=true;mode.dispatchEvent({type:'change'});assert.equal(edge.hidden,false);edge.click();assert.equal(edge.getAttribute('aria-current'),'true');
+ mode.checked=false;mode.dispatchEvent({type:'change'});assert.equal(edge.hidden,true);assert.equal(scale.getAttribute('aria-current'),'true');
+});
+
+ test('unchanged settings close without disk write or desktop rebuild', async () => {
+  let writes = 0;
+  const f = openSettingsFixture(async () => { writes++; throw new Error('must not save'); });
+  f.context.openSettings();
+  await f.controls.get('#set-save').onclick();
+  assert.equal(writes, 0); assert.equal(f.counters.rebuilds, 0); assert.deepEqual(f.closed, [true]);
+});
+
+test('pre-commit layout preparation failure restores runtime and leaves the draft open',async()=>{
+ let writes=0;const f=openSettingsFixture(async()=>{writes++;});f.context.openSettings();
+ const before=JSON.stringify(f.context.state.settings);f.controls.get('#set-grid').value='48';f.context.syncDockLayout=()=>{throw Error('layout preparation failed');};
+ await f.controls.get('#set-save').onclick();assert.equal(writes,0);assert.equal(JSON.stringify(f.context.state.settings),before);assert.deepEqual(f.closed,[]);assert.match(f.controls.get('#settings-save-status').textContent,/layout preparation failed/);
+});
+test('post-commit renderer failure is reported as an apply warning, not a failed save',async()=>{
+ let writes=0;const f=openSettingsFixture(async patch=>{writes++;return {settings:patch,themeName:patch.theme,theme:{},displays:[]};});f.context.openSettings();f.controls.get('#set-rain-font').value='18';f.context.applyTheme=()=>{throw Error('renderer apply failed');};
+ await f.controls.get('#set-save').onclick();assert.equal(writes,1);assert.deepEqual(f.closed,[true]);assert.match(f.messages.at(-1),/gespeichert.*Anzeigeaktualisierung fehlgeschlagen.*renderer apply failed/);
 });

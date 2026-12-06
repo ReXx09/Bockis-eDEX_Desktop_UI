@@ -1,0 +1,3036 @@
+
+> bockis-edex-desktop-ui@1.2.8+1 pretest
+> npm run i18n:check && npm run panel-tour:check
+
+
+> bockis-edex-desktop-ui@1.2.8+1 i18n:check
+> node scripts/i18n-check.js
+
+[i18n] OK: 1241 canonical English keys; en, de, zh-Hant complete
+
+> bockis-edex-desktop-ui@1.2.8+1 panel-tour:check
+> node scripts/panel-tour-build.js --check
+
+[panel-tour] manifest validated
+
+> bockis-edex-desktop-ui@1.2.8+1 test
+> node --test
+
+TAP version 13
+# Subtest: adaptive first layout is collision-free at six resolutions, four DPI levels and four grids
+ok 1 - adaptive first layout is collision-free at six resolutions, four DPI levels and four grids
+  ---
+  duration_ms: 11.048443
+  type: 'test'
+  ...
+# Subtest: secondary first layout empty, small screens omit optional modules, normal screens have desktop
+ok 2 - secondary first layout empty, small screens omit optional modules, normal screens have desktop
+  ---
+  duration_ms: 0.989401
+  type: 'test'
+  ...
+# Subtest: LED pixel size fits actual panel width and height, never increases configured scale
+ok 3 - LED pixel size fits actual panel width and height, never increases configured scale
+  ---
+  duration_ms: 0.161313
+  type: 'test'
+  ...
+# Subtest: dock moves to top on a secondary without mutating global position, and serialized layout retains it
+ok 4 - dock moves to top on a secondary without mutating global position, and serialized layout retains it
+  ---
+  duration_ms: 3.564623
+  type: 'test'
+  ...
+# Subtest: startup only plans when there is no saved entry and reset reuses the planner
+ok 5 - startup only plans when there is no saved entry and reset reuses the planner
+  ---
+  duration_ms: 2.610114
+  type: 'test'
+  ...
+# Subtest: installed Windows app requires verified elevated token, without relaunch loop
+ok 6 - installed Windows app requires verified elevated token, without relaunch loop
+  ---
+  duration_ms: 1.044705
+  type: 'test'
+  ...
+# Subtest: desktop recovery, dev and non-Windows startup remain independent of UAC
+ok 7 - desktop recovery, dev and non-Windows startup remain independent of UAC
+  ---
+  duration_ms: 0.189315
+  type: 'test'
+  ...
+# Subtest: UAC relaunch quotes executable and passes only fixed marker, failure never retries
+ok 8 - UAC relaunch quotes executable and passes only fixed marker, failure never retries
+  ---
+  duration_ms: 0.545512
+  type: 'test'
+  ...
+# Subtest: Windows build helper is a standalone CRLF batch file in the project root
+ok 9 - Windows build helper is a standalone CRLF batch file in the project root
+  ---
+  duration_ms: 0.856561
+  type: 'test'
+  ...
+# Subtest: Windows build helper validates prerequisites and performs verified local packaging
+ok 10 - Windows build helper validates prerequisites and performs verified local packaging
+  ---
+  duration_ms: 0.289967
+  type: 'test'
+  ...
+# Subtest: Windows batch build is documented for non-developers
+ok 11 - Windows batch build is documented for non-developers
+  ---
+  duration_ms: 0.277948
+  type: 'test'
+  ...
+# Subtest: template validation and theme accent overrides
+ok 12 - template validation and theme accent overrides
+  ---
+  duration_ms: 1.000809
+  type: 'test'
+  ...
+# Subtest: both renderers support grid, preserve slots and respond to accent
+ok 13 - both renderers support grid, preserve slots and respond to accent
+  ---
+  duration_ms: 47.844785
+  type: 'test'
+  ...
+# Subtest: authenticated bridge transmits template and saved theme accent
+ok 14 - authenticated bridge transmits template and saved theme accent
+  ---
+  duration_ms: 22.834287
+  type: 'test'
+  ...
+# Subtest: custom layout validates bounds, collision and metric and survives normalization
+ok 15 - custom layout validates bounds, collision and metric and survives normalization
+  ---
+  duration_ms: 1.497277
+  type: 'test'
+  ...
+# Subtest: custom view and PNG render real zero, missing and changed layout
+ok 16 - custom view and PNG render real zero, missing and changed layout
+  ---
+  duration_ms: 89.253648
+  type: 'test'
+  ...
+# Subtest: Connect manager shares global activation, persists state and copies token only explicitly
+ok 17 - Connect manager shares global activation, persists state and copies token only explicitly
+  ---
+  duration_ms: 1.602215
+  type: 'test'
+  ...
+# Subtest: Connect manager rejects concurrent changes and invalid payload
+ok 18 - Connect manager rejects concurrent changes and invalid payload
+  ---
+  duration_ms: 0.460995
+  type: 'test'
+  ...
+# Subtest: Connect manager reports port conflict and rolls back failed preference writes
+ok 19 - Connect manager reports port conflict and rolls back failed preference writes
+  ---
+  duration_ms: 0.331259
+  type: 'test'
+  ...
+# Subtest: real loopback probe authenticates and returns sanitized last API sample
+ok 20 - real loopback probe authenticates and returns sanitized last API sample
+  ---
+  duration_ms: 26.282124
+  type: 'test'
+  ...
+# Subtest: probe bounds wait and rejects invalid response
+ok 21 - probe bounds wait and rejects invalid response
+  ---
+  duration_ms: 35.288299
+  type: 'test'
+  ...
+# Subtest: summary distinguishes missing from zero and excludes raw sensor data
+ok 22 - summary distinguishes missing from zero and excludes raw sensor data
+  ---
+  duration_ms: 0.282535
+  type: 'test'
+  ...
+# Subtest: settings entry is wired to trusted IPC and disposed when settings close
+ok 23 - settings entry is wired to trusted IPC and disposed when settings close
+  ---
+  duration_ms: 8.110174
+  type: 'test'
+  ...
+# Subtest: Connect 13 native dropdowns use documented choices and defaults, nine slots and switch
+ok 24 - Connect 13 native dropdowns use documented choices and defaults, nine slots and switch
+  ---
+  duration_ms: 1.434332
+  type: 'test'
+  ...
+# Subtest: old and readable values normalize, invalid values do not persist, switch accepts both protocol representations
+ok 25 - old and readable values normalize, invalid values do not persist, switch accepts both protocol representations
+  ---
+  duration_ms: 0.810732
+  type: 'test'
+  ...
+# Subtest: shared SVG mirror preserves classic HUD for every aspect; adaptive and independent are explicit
+ok 26 - shared SVG mirror preserves classic HUD for every aspect; adaptive and independent are explicit
+  ---
+  duration_ms: 3.170398
+  type: 'test'
+  ...
+# Subtest: fallback keeps design independently of output size and checks PNG dimensions
+ok 27 - fallback keeps design independently of output size and checks PNG dimensions
+  ---
+  duration_ms: 214.748735
+  type: 'test'
+  ...
+# Subtest: HWiNFO only fills missing native values; manual and unavailable readings remain respected; drives are explicitly mapped
+ok 28 - HWiNFO only fills missing native values; manual and unavailable readings remain respected; drives are explicitly mapped
+  ---
+  duration_ms: 1.876679
+  type: 'test'
+  ...
+# Subtest: authenticated shared SVG request and fallback on raster failure
+ok 29 - authenticated shared SVG request and fallback on raster failure
+  ---
+  duration_ms: 81.161472
+  type: 'test'
+  ...
+# Subtest: plugin uses the shared PNG bytes and sends same image to preview and Touch Portal
+ok 30 - plugin uses the shared PNG bytes and sends same image to preview and Touch Portal
+  ---
+  duration_ms: 157.197719
+  type: 'test'
+  ...
+# Subtest: manual HWiNFO assignments survive normalization and never guess a missing or ambiguous sensor
+ok 31 - manual HWiNFO assignments survive normalization and never guess a missing or ambiguous sensor
+  ---
+  duration_ms: 1.688014
+  type: 'test'
+  ...
+# Subtest: TRON is explicit, has missing data, high temperature color and gap-aware history
+ok 32 - TRON is explicit, has missing data, high temperature color and gap-aware history
+  ---
+  duration_ms: 3.793428
+  type: 'test'
+  ...
+# Subtest: ADVANCED displays mapped drive temperatures and escapes hardware names
+ok 33 - ADVANCED displays mapped drive temperatures and escapes hardware names
+  ---
+  duration_ms: 0.592834
+  type: 'test'
+  ...
+# Subtest: resolution and square canvas are independent of template and content format
+ok 34 - resolution and square canvas are independent of template and content format
+  ---
+  duration_ms: 4.250136
+  type: 'test'
+  ...
+# Subtest: native setting choices preserve valid legacy configuration and reject invalid new settings
+ok 35 - native setting choices preserve valid legacy configuration and reject invalid new settings
+  ---
+  duration_ms: 0.618873
+  type: 'test'
+  ...
+# Subtest: fallback PNG honors requested output dimensions and square padding
+ok 36 - fallback PNG honors requested output dimensions and square padding
+  ---
+  duration_ms: 86.648844
+  type: 'test'
+  ...
+# [fonts] example-500.ttf: verified and installed
+# [fonts] All required BOCKIS fonts are already present.
+# [fonts] All required BOCKIS fonts are already present.
+# Subtest: core font manifest contains five pinned original fonts and three OFL licenses
+ok 37 - core font manifest contains five pinned original fonts and three OFL licenses
+  ---
+  duration_ms: 1.257886
+  type: 'test'
+  ...
+# Subtest: font check distinguishes valid originals from missing and corrupt files
+ok 38 - font check distinguishes valid originals from missing and corrupt files
+  ---
+  duration_ms: 1.880825
+  type: 'test'
+  ...
+# Subtest: Git-object hash validates exact bytes including the blob size prefix
+ok 39 - Git-object hash validates exact bytes including the blob size prefix
+  ---
+  duration_ms: 0.549479
+  type: 'test'
+  ...
+# Subtest: core font installer writes a validated download and repairs damaged fonts
+ok 40 - core font installer writes a validated download and repairs damaged fonts
+  ---
+  duration_ms: 2.518206
+  type: 'test'
+  ...
+# Subtest: corrupted or unlicensed download is never installed
+ok 41 - corrupted or unlicensed download is never installed
+  ---
+  duration_ms: 2.52822
+  type: 'test'
+  ...
+# Subtest: font installer is a no-op if all five valid fonts already exist
+ok 42 - font installer is a no-op if all five valid fonts already exist
+  ---
+  duration_ms: 0.986286
+  type: 'test'
+  ...
+# Subtest: batch build offers font restoration before release preflight, CI restores fonts too
+ok 43 - batch build offers font restoration before release preflight, CI restores fonts too
+  ---
+  duration_ms: 0.187453
+  type: 'test'
+  ...
+# Subtest: Uses the aggregate Windows CPU frequency and I/O counters
+ok 44 - Uses the aggregate Windows CPU frequency and I/O counters
+  ---
+  duration_ms: 0.993597
+  type: 'test'
+  ...
+# Subtest: Leaves live readings unavailable when Windows counters are missing
+ok 45 - Leaves live readings unavailable when Windows counters are missing
+  ---
+  duration_ms: 0.12609
+  type: 'test'
+  ...
+# Subtest: built-in desktop filters and category definitions retain only safe metadata
+ok 46 - built-in desktop filters and category definitions retain only safe metadata
+  ---
+  duration_ms: 2.034156
+  type: 'test'
+  ...
+# Subtest: custom icons are portable but unsafe SVG/URLs and large pictures are rejected
+ok 47 - custom icons are portable but unsafe SVG/URLs and large pictures are rejected
+  ---
+  duration_ms: 10.059111
+  type: 'test'
+  ...
+# Subtest: save/read and user-selected storage directory preserve categories & icons
+ok 48 - save/read and user-selected storage directory preserve categories & icons
+  ---
+  duration_ms: 3.570361
+  type: 'test'
+  ...
+# Subtest: selecting a directory with existing desktop metadata loads it without overwriting
+ok 49 - selecting a directory with existing desktop metadata loads it without overwriting
+  ---
+  duration_ms: 0.871484
+  type: 'test'
+  ...
+# Subtest: corrupt JSON raises an error without silently discarding saved work
+ok 50 - corrupt JSON raises an error without silently discarding saved work
+  ---
+  duration_ms: 0.992245
+  type: 'test'
+  ...
+# Subtest: renderer, preload and Desktop context menu expose the metadata editor
+ok 51 - renderer, preload and Desktop context menu expose the metadata editor
+  ---
+  duration_ms: 7.856462
+  type: 'test'
+  ...
+# Subtest: custom categories use portable desktop-relative references after user migration
+ok 52 - custom categories use portable desktop-relative references after user migration
+  ---
+  duration_ms: 2.509903
+  type: 'test'
+  ...
+# Subtest: portable desktop favorites survive export-style normalization
+ok 53 - portable desktop favorites survive export-style normalization
+  ---
+  duration_ms: 0.187953
+  type: 'test'
+  ...
+# Subtest: Uses the full viewport before the workspace is mounted
+ok 54 - Uses the full viewport before the workspace is mounted
+  ---
+  duration_ms: 3.366494
+  type: 'test'
+  ...
+# Subtest: Preserves a saved bottom task position through startup normalization and mounting
+ok 55 - Preserves a saved bottom task position through startup normalization and mounting
+  ---
+  duration_ms: 3.148406
+  type: 'test'
+  ...
+# Subtest: Keep a bottom-edge panel sized to its bottom region
+ok 56 - Keep a bottom-edge panel sized to its bottom region
+  ---
+  duration_ms: 0.883211
+  type: 'test'
+  ...
+# Subtest: Do not shrink the task panel when no edge zone fits its saved size
+ok 57 - Do not shrink the task panel when no edge zone fits its saved size
+  ---
+  duration_ms: 1.458668
+  type: 'test'
+  ...
+# Subtest: Ignore desktop icon activation for clicks on modal and form controls
+ok 58 - Ignore desktop icon activation for clicks on modal and form controls
+  ---
+  duration_ms: 0.757702
+  type: 'test'
+  ...
+# Subtest: Preserve active interaction locks while applying a theme
+ok 59 - Preserve active interaction locks while applying a theme
+  ---
+  duration_ms: 1.341232
+  type: 'test'
+  ...
+# Subtest: The add picker groups animated panels without duplicating or changing panel actions
+ok 60 - The add picker groups animated panels without duplicating or changing panel actions
+  ---
+  duration_ms: 4.488966
+  type: 'test'
+  ...
+# Subtest: The add picker filters existing panels on secondary monitors
+ok 61 - The add picker filters existing panels on secondary monitors
+  ---
+  duration_ms: 2.501089
+  type: 'test'
+  ...
+# Subtest: The animated page handles empty groups and the all-added state
+ok 62 - The animated page handles empty groups and the all-added state
+  ---
+  duration_ms: 6.273866
+  type: 'test'
+  ...
+# Subtest: The add picker uses a single-open navigation without changing the selected page on category clicks
+ok 63 - The add picker uses a single-open navigation without changing the selected page on category clicks
+  ---
+  duration_ms: 3.093973
+  type: 'test'
+  ...
+# Subtest: The add picker search finds panel content and restores the selected category
+ok 64 - The add picker search finds panel content and restores the selected category
+  ---
+  duration_ms: 1.98332
+  type: 'test'
+  ...
+# Subtest: The add picker can reopen directly on the container page
+ok 65 - The add picker can reopen directly on the container page
+  ---
+  duration_ms: 3.909833
+  type: 'test'
+  ...
+# Subtest: The folder chooser reopens the container page and reports failures
+ok 66 - The folder chooser reopens the container page and reports failures
+  ---
+  duration_ms: 5.01596
+  type: 'test'
+  ...
+# Subtest: Closing the picker while the folder chooser is open prevents reopening
+ok 67 - Closing the picker while the folder chooser is open prevents reopening
+  ---
+  duration_ms: 3.575359
+  type: 'test'
+  ...
+# Subtest: Full-grid mode uses the entire workspace even with stored scaling margins
+ok 68 - Full-grid mode uses the entire workspace even with stored scaling margins
+  ---
+  duration_ms: 0.732494
+  type: 'test'
+  ...
+# Subtest: restored preset skips startup collision repacking and serializes geometry across restart
+ok 69 - restored preset skips startup collision repacking and serializes geometry across restart
+  ---
+  duration_ms: 3.219954
+  type: 'test'
+  ...
+# Subtest: A crash leaves a login recovery that restores the desktop without starting the UI
+ok 70 - A crash leaves a login recovery that restores the desktop without starting the UI # SKIP
+  ---
+  duration_ms: 1.153158
+  type: 'test'
+  ...
+# Subtest: A recovery login does not alter the desktop while the normal app owns it
+ok 71 - A recovery login does not alter the desktop while the normal app owns it
+  ---
+  duration_ms: 5.725299
+  type: 'test'
+  ...
+# Subtest: A missing wallpaper backup does not block the normal app startup
+ok 72 - A missing wallpaper backup does not block the normal app startup
+  ---
+  duration_ms: 1.520301
+  type: 'test'
+  ...
+# Subtest: A recovery-only start still reports a missing wallpaper backup
+ok 73 - A recovery-only start still reports a missing wallpaper backup
+  ---
+  duration_ms: 3.090308
+  type: 'test'
+  ...
+# Subtest: The existing application autostart is unchanged by the recovery entry
+ok 74 - The existing application autostart is unchanged by the recovery entry
+  ---
+  duration_ms: 2.231033
+  type: 'test'
+  ...
+# Subtest: The main process arms recovery before changing the desktop and restores it on exit
+ok 75 - The main process arms recovery before changing the desktop and restores it on exit
+  ---
+  duration_ms: 18.832416
+  type: 'test'
+  ...
+# Subtest: Desktop wallpaper and Windhawk styling follow the committed theme, not a stored preset
+ok 76 - Desktop wallpaper and Windhawk styling follow the committed theme, not a stored preset
+  ---
+  duration_ms: 6.552226
+  type: 'test'
+  ...
+# Subtest: The main process does not change Windows if recovery cannot be armed
+ok 77 - The main process does not change Windows if recovery cannot be armed
+  ---
+  duration_ms: 2.671787
+  type: 'test'
+  ...
+# Subtest: A normal start waits until a simultaneous login recovery finishes
+ok 78 - A normal start waits until a simultaneous login recovery finishes
+  ---
+  duration_ms: 101.861628
+  type: 'test'
+  ...
+# Subtest: Exit waits for an in-flight desktop update before restoring and unregistering
+ok 79 - Exit waits for an in-flight desktop update before restoring and unregistering
+  ---
+  duration_ms: 2.619398
+  type: 'test'
+  ...
+# Subtest: A failed restore keeps the recovery entry and still attempts the other backup
+ok 80 - A failed restore keeps the recovery entry and still attempts the other backup
+  ---
+  duration_ms: 1.716547
+  type: 'test'
+  ...
+# Subtest: A Windhawk restore failure still restores the desktop and keeps the login recovery
+ok 81 - A Windhawk restore failure still restores the desktop and keeps the login recovery
+  ---
+  duration_ms: 1.918652
+  type: 'test'
+  ...
+# Subtest: Desktop changes are refused when the recovery login cannot be registered
+ok 82 - Desktop changes are refused when the recovery login cannot be registered
+  ---
+  duration_ms: 1.190835
+  type: 'test'
+  ...
+# Subtest: A development startup entry preserves paths with spaces and the recovery argument
+ok 83 - A development startup entry preserves paths with spaces and the recovery argument
+  ---
+  duration_ms: 0.873126
+  type: 'test'
+  ...
+# Subtest: The recovery argument takes the headless startup path and reports failures
+ok 84 - The recovery argument takes the headless startup path and reports failures
+  ---
+  duration_ms: 2.444615
+  type: 'test'
+  ...
+# Subtest: guided desktop tour is independently callable and skippable
+ok 85 - guided desktop tour is independently callable and skippable
+  ---
+  duration_ms: 0.69646
+  type: 'test'
+  ...
+# Subtest: spotlight uses guarded target lookup and adapts to absent widgets
+ok 86 - spotlight uses guarded target lookup and adapts to absent widgets
+  ---
+  duration_ms: 0.170017
+  type: 'test'
+  ...
+# Subtest: desktop tour only targets panel cards that really exist
+ok 87 - desktop tour only targets panel cards that really exist
+  ---
+  duration_ms: 1.628455
+  type: 'test'
+  ...
+# Subtest: every supported locale has guided tour labels
+ok 88 - every supported locale has guided tour labels
+  ---
+  duration_ms: 3.154575
+  type: 'test'
+  ...
+# Subtest: Snap Grid is permitted only outside the edge zone
+ok 89 - Snap Grid is permitted only outside the edge zone
+  ---
+  duration_ms: 0.643891
+  type: 'test'
+  ...
+# Subtest: Focus geometry stays within the scaling zone on varied monitor sizes
+ok 90 - Focus geometry stays within the scaling zone on varied monitor sizes
+  ---
+  duration_ms: 0.350318
+  type: 'test'
+  ...
+# Subtest: Focus is presentation-only and does not change saved panel geometry
+ok 91 - Focus is presentation-only and does not change saved panel geometry
+  ---
+  duration_ms: 1.931331
+  type: 'test'
+  ...
+# Subtest: Focus exit restores CSS position, aria and mouse access
+ok 92 - Focus exit restores CSS position, aria and mouse access
+  ---
+  duration_ms: 2.084201
+  type: 'test'
+  ...
+# Subtest: All three locale files supply focus controls
+ok 93 - All three locale files supply focus controls
+  ---
+  duration_ms: 2.83322
+  type: 'test'
+  ...
+# Subtest: Opening and exiting real focus handlers changes only the DOM, not saved layout
+ok 94 - Opening and exiting real focus handlers changes only the DOM, not saved layout
+  ---
+  duration_ms: 3.579615
+  type: 'test'
+  ...
+# Subtest: new user profile requires onboarding, existing profiles do not
+ok 95 - new user profile requires onboarding, existing profiles do not
+  ---
+  duration_ms: 4.222966
+  type: 'test'
+  ...
+# Subtest: first-run state remains intact when other settings are saved
+ok 96 - first-run state remains intact when other settings are saved
+  ---
+  duration_ms: 4.280241
+  type: 'test'
+  ...
+# Subtest: first-run ignores invalid field structures
+ok 97 - first-run ignores invalid field structures
+  ---
+  duration_ms: 2.079334
+  type: 'test'
+  ...
+# Subtest: all three languages contain identical first-run keys
+ok 98 - all three languages contain identical first-run keys
+  ---
+  duration_ms: 2.73316
+  type: 'test'
+  ...
+# Subtest: wizard advances, reports a failed save, retries, and can be skipped
+ok 99 - wizard advances, reports a failed save, retries, and can be skipped
+  ---
+  duration_ms: 3.687017
+  type: 'test'
+  ...
+# Subtest: Every frame layout survives normalized theme round-trip; legacy themes remain standard
+ok 100 - Every frame layout survives normalized theme round-trip; legacy themes remain standard
+  ---
+  duration_ms: 1.55277
+  type: 'test'
+  ...
+# Subtest: Frame detail parameters allowlisted and cannot inject CSS
+ok 101 - Frame detail parameters allowlisted and cannot inject CSS
+  ---
+  duration_ms: 1.182382
+  type: 'test'
+  ...
+# Subtest: Automatic profiles are specific by panel and work in a pure module
+ok 102 - Automatic profiles are specific by panel and work in a pure module
+  ---
+  duration_ms: 0.19925
+  type: 'test'
+  ...
+# Subtest: Applying frame variables updates scoped attributes without touching user content
+ok 103 - Applying frame variables updates scoped attributes without touching user content
+  ---
+  duration_ms: 0.509127
+  type: 'test'
+  ...
+# Subtest: Layout classes exist for actual desktop cards, studio sample and preview
+ok 104 - Layout classes exist for actual desktop cards, studio sample and preview
+  ---
+  duration_ms: 4.266751
+  type: 'test'
+  ...
+# Subtest: Each language supplies the frame strings for the new controls
+ok 105 - Each language supplies the frame strings for the new controls
+  ---
+  duration_ms: 3.656632
+  type: 'test'
+  ...
+# Subtest: world-view viewport is square and fits wide, tall, compact and hidden panels
+ok 106 - world-view viewport is square and fits wide, tall, compact and hidden panels
+  ---
+  duration_ms: 1.597938
+  type: 'test'
+  ...
+# Subtest: viewport resize updates WebGL renderer and camera, and avoids redundant or hidden redraws
+ok 107 - viewport resize updates WebGL renderer and camera, and avoids redundant or hidden redraws
+  ---
+  duration_ms: 0.594516
+  type: 'test'
+  ...
+# Subtest: world-view options have safe defaults and bounded zoom, refresh and rotation
+ok 108 - world-view options have safe defaults and bounded zoom, refresh and rotation
+  ---
+  duration_ms: 0.271469
+  type: 'test'
+  ...
+# Subtest: world-view options persist independently per monitor and in immutable preset snapshots
+ok 109 - world-view options persist independently per monitor and in immutable preset snapshots
+  ---
+  duration_ms: 8.143034
+  type: 'test'
+  ...
+# Subtest: Hardware views are normalized and unknown modes never persist
+ok 110 - Hardware views are normalized and unknown modes never persist
+  ---
+  duration_ms: 1.325378
+  type: 'test'
+  ...
+# Subtest: One network is selected by ID or by live activity, with a safe fallback
+ok 111 - One network is selected by ID or by live activity, with a safe fallback
+  ---
+  duration_ms: 0.262486
+  type: 'test'
+  ...
+# Subtest: Hardware preferences survive unrelated settings saves and are restored
+ok 112 - Hardware preferences survive unrelated settings saves and are restored
+  ---
+  duration_ms: 6.317733
+  type: 'test'
+  ...
+# Subtest: Rendering limits network to one adapter and respects visible/compact sections
+ok 113 - Rendering limits network to one adapter and respects visible/compact sections
+  ---
+  duration_ms: 14.65582
+  type: 'test'
+  ...
+# Subtest: Responsive CSS uses the same theme palette as normal eDEX panels
+ok 114 - Responsive CSS uses the same theme palette as normal eDEX panels
+  ---
+  duration_ms: 0.28547
+  type: 'test'
+  ...
+# Subtest: Sensor diagnostics expose unassigned sensors, zero and unavailable values as plain text
+ok 115 - Sensor diagnostics expose unassigned sensors, zero and unavailable values as plain text
+  ---
+  duration_ms: 1.003573
+  type: 'test'
+  ...
+# Subtest: Manual sensor mappings override automatic readings, preserve zero and reject incompatible types
+ok 116 - Manual sensor mappings override automatic readings, preserve zero and reject incompatible types
+  ---
+  duration_ms: 1.560542
+  type: 'test'
+  ...
+# Subtest: Manual sensor IDs survive settings round trip and unrelated settings changes
+ok 117 - Manual sensor IDs survive settings round trip and unrelated settings changes
+  ---
+  duration_ms: 3.490701
+  type: 'test'
+  ...
+# Subtest: Mapping patches retain other monitor choices and reject unsupported keys
+ok 118 - Mapping patches retain other monitor choices and reject unsupported keys
+  ---
+  duration_ms: 0.512903
+  type: 'test'
+  ...
+# Subtest: buildModel exposes board temperature from motherboard sensors
+ok 119 - buildModel exposes board temperature from motherboard sensors
+  ---
+  duration_ms: 2.422662
+  type: 'test'
+  ...
+# Subtest: Requests live hardware snapshots from the bundled helper
+ok 120 - Requests live hardware snapshots from the bundled helper
+  ---
+  duration_ms: 7.074794
+  type: 'test'
+  ...
+# Subtest: Coalesces overlapping sensor requests
+ok 121 - Coalesces overlapping sensor requests
+  ---
+  duration_ms: 0.974138
+  type: 'test'
+  ...
+# Subtest: Uses the prerequisite scan command when requested
+ok 122 - Uses the prerequisite scan command when requested
+  ---
+  duration_ms: 0.755518
+  type: 'test'
+  ...
+# Subtest: Reports unsupported platforms without starting the helper
+ok 123 - Reports unsupported platforms without starting the helper
+  ---
+  duration_ms: 0.160612
+  type: 'test'
+  ...
+# Subtest: Surfaces a missing helper executable
+ok 124 - Surfaces a missing helper executable
+  ---
+  duration_ms: 0.440074
+  type: 'test'
+  ...
+# Subtest: Stops a helper that times out while reading sensors
+ok 125 - Stops a helper that times out while reading sensors
+  ---
+  duration_ms: 5.988557
+  type: 'test'
+  ...
+# Subtest: Renders both hardware panel variants without CSV setup
+ok 126 - Renders both hardware panel variants without CSV setup
+  ---
+  duration_ms: 1.279348
+  type: 'test'
+  ...
+# Subtest: Assigns metrics by device and sensor type, not ambiguous device names or first matching cores
+ok 127 - Assigns metrics by device and sensor type, not ambiguous device names or first matching cores
+  ---
+  duration_ms: 2.537956
+  type: 'test'
+  ...
+# Subtest: Keeps multiple GPUs and network adapters isolated and does not invent CPU fan readings
+ok 128 - Keeps multiple GPUs and network adapters isolated and does not invent CPU fan readings
+  ---
+  duration_ms: 0.817953
+  type: 'test'
+  ...
+# Subtest: Separates logical drive capacity from physical disk temperatures
+ok 129 - Separates logical drive capacity from physical disk temperatures
+  ---
+  duration_ms: 0.738744
+  type: 'test'
+  ...
+# Subtest: Distinguishes zero from missing values and clears stale metrics on sensor failure
+ok 130 - Distinguishes zero from missing values and clears stale metrics on sensor failure
+  ---
+  duration_ms: 0.860126
+  type: 'test'
+  ...
+# Subtest: Maps alternate CPU and GPU sensor names and derives VRAM capacity without inventing fans
+ok 131 - Maps alternate CPU and GPU sensor names and derives VRAM capacity without inventing fans
+  ---
+  duration_ms: 0.5775
+  type: 'test'
+  ...
+# Subtest: A manual scan is not swallowed by an active snapshot
+ok 132 - A manual scan is not swallowed by an active snapshot
+  ---
+  duration_ms: 3.596721
+  type: 'test'
+  ...
+# Subtest: Shares recent successful snapshots, but manual scans bypass the cache
+ok 133 - Shares recent successful snapshots, but manual scans bypass the cache
+  ---
+  duration_ms: 1.133218
+  type: 'test'
+  ...
+# Subtest: overview preferences survive settings round trip and reject unknown slots and metrics
+ok 134 - overview preferences survive settings round trip and reject unknown slots and metrics
+  ---
+  duration_ms: 7.185841
+  type: 'test'
+  ...
+# Subtest: desktop and plugin use identical slot resolution including zero, missing and throughput
+ok 135 - desktop and plugin use identical slot resolution including zero, missing and throughput
+  ---
+  duration_ms: 2.240867
+  type: 'test'
+  ...
+# Subtest: shared model sources are kept identical
+ok 136 - shared model sources are kept identical
+  ---
+  duration_ms: 0.144428
+  type: 'test'
+  ...
+# Subtest: designer rejects collisions without mutating draft, supports resize and add
+ok 137 - designer rejects collisions without mutating draft, supports resize and add
+  ---
+  duration_ms: 0.928179
+  type: 'test'
+  ...
+# Subtest: gauge metadata preserves legacy resolution and distinguishes free capacity from utilization
+ok 138 - gauge metadata preserves legacy resolution and distinguishes free capacity from utilization
+  ---
+  duration_ms: 1.381763
+  type: 'test'
+  ...
+# Subtest: setup owns configuration, scan, diagnostics and help; panel is display-only
+ok 139 - setup owns configuration, scan, diagnostics and help; panel is display-only
+  ---
+  duration_ms: 1.526472
+  type: 'test'
+  ...
+# Subtest: HUD and GRID select a matching aspect, custom geometry is preserved
+ok 140 - HUD and GRID select a matching aspect, custom geometry is preserved
+  ---
+  duration_ms: 3.965007
+  type: 'test'
+  ...
+# Subtest: setup draft merge preserves other changes and machine-specific GPU stays outside presets
+ok 141 - setup draft merge preserves other changes and machine-specific GPU stays outside presets
+  ---
+  duration_ms: 1.639802
+  type: 'test'
+  ...
+# Subtest: PNG export is valid in all formats and custom geometry stays unmodified
+ok 142 - PNG export is valid in all formats and custom geometry stays unmodified
+  ---
+  duration_ms: 205.836078
+  type: 'test'
+  ...
+# Subtest: preview reads only the known plugin PNG path and rejects non-PNG and oversized files
+ok 143 - preview reads only the known plugin PNG path and rejects non-PNG and oversized files
+  ---
+  duration_ms: 48.289982
+  type: 'test'
+  ...
+# Subtest: Hybrid Intel cores and Core Max are recognized without mistaking TjMax distance for temperature
+ok 144 - Hybrid Intel cores and Core Max are recognized without mistaking TjMax distance for temperature
+  ---
+  duration_ms: 3.910223
+  type: 'test'
+  ...
+# Subtest: NVMe composite temperature takes precedence and physical disks remain separate
+ok 145 - NVMe composite temperature takes precedence and physical disks remain separate
+  ---
+  duration_ms: 1.324466
+  type: 'test'
+  ...
+# Subtest: native drive mapping uses exact storage temperature sensor and does not guess drive letters
+ok 146 - native drive mapping uses exact storage temperature sensor and does not guess drive letters
+  ---
+  duration_ms: 1.468574
+  type: 'test'
+  ...
+# Subtest: new panel and installer keys exist in all supported languages
+ok 147 - new panel and installer keys exist in all supported languages
+  ---
+  duration_ms: 0.796531
+  type: 'test'
+  ...
+# Subtest: dynamic panels use stable i18n keys and workspace is translated on rebuild
+ok 148 - dynamic panels use stable i18n keys and workspace is translated on rebuild
+  ---
+  duration_ms: 2.290132
+  type: 'test'
+  ...
+# Subtest: C\# installer uses generated resources, not fixed German labels
+ok 149 - C\# installer uses generated resources, not fixed German labels
+  ---
+  duration_ms: 0.674257
+  type: 'test'
+  ...
+# Subtest: English canonical dictionary is fully represented across locales
+ok 150 - English canonical dictionary is fully represented across locales
+  ---
+  duration_ms: 3.422198
+  type: 'test'
+  ...
+# Subtest: Keyed text uses selected locale and English fallback
+ok 151 - Keyed text uses selected locale and English fallback
+  ---
+  duration_ms: 10.260215
+  type: 'test'
+  ...
+# Subtest: Windhawk beta text matches the JSON source in every browser locale
+ok 152 - Windhawk beta text matches the JSON source in every browser locale
+  ---
+  duration_ms: 5.665309
+  type: 'test'
+  ...
+# Subtest: de/en UI translations contain no Chinese characters
+ok 153 - de/en UI translations contain no Chinese characters
+  ---
+  duration_ms: 14.210088
+  type: 'test'
+  ...
+# Subtest: zh-Hant keeps Chinese UI translations
+ok 154 - zh-Hant keeps Chinese UI translations
+  ---
+  duration_ms: 3.769942
+  type: 'test'
+  ...
+# Subtest: unknown locales fall back to English
+ok 155 - unknown locales fall back to English
+  ---
+  duration_ms: 3.888831
+  type: 'test'
+  ...
+# Subtest: Settings navigation and typography roles translate in all three languages
+ok 156 - Settings navigation and typography roles translate in all three languages
+  ---
+  duration_ms: 6.07697
+  type: 'test'
+  ...
+# Subtest: Page translations are reversible after a language switch
+ok 157 - Page translations are reversible after a language switch
+  ---
+  duration_ms: 7.137428
+  type: 'test'
+  ...
+# Subtest: all five zones contain complete, aligned rectangles and no collisions
+ok 158 - all five zones contain complete, aligned rectangles and no collisions
+  ---
+  duration_ms: 3.848942
+  type: 'test'
+  ...
+# Subtest: protected and full grid modes do not allow edge placement
+ok 159 - protected and full grid modes do not allow edge placement
+  ---
+  duration_ms: 0.566855
+  type: 'test'
+  ...
+# Subtest: fit is opt-in and respects minimum size and protected area
+ok 160 - fit is opt-in and respects minimum size and protected area
+  ---
+  duration_ms: 0.904253
+  type: 'test'
+  ...
+# Subtest: full occupancy prevents selection; adjacent boundaries do not collide
+ok 161 - full occupancy prevents selection; adjacent boundaries do not collide
+  ---
+  duration_ms: 0.874958
+  type: 'test'
+  ...
+# Subtest: non-grid-aligned viewport edges and excessively large margins remain bounded
+ok 162 - non-grid-aligned viewport edges and excessively large margins remain bounded
+  ---
+  duration_ms: 0.182205
+  type: 'test'
+  ...
+# Subtest: planning and preview do not mutate saved geometry
+ok 163 - planning and preview do not mutate saved geometry
+  ---
+  duration_ms: 0.354615
+  type: 'test'
+  ...
+# Subtest: remembers independent zone sizes in grid cells and restores at new grid scale
+ok 164 - remembers independent zone sizes in grid cells and restores at new grid scale
+  ---
+  duration_ms: 1.079286
+  type: 'test'
+  ...
+# Subtest: direct drag preserves grab offset, respects zones and never skips to a remote free cell
+ok 165 - direct drag preserves grab offset, respects zones and never skips to a remote free cell
+  ---
+  duration_ms: 0.551161
+  type: 'test'
+  ...
+# Subtest: undo validates original area and current occupancy, including disabled edge zone
+ok 166 - undo validates original area and current occupancy, including disabled edge zone
+  ---
+  duration_ms: 0.389517
+  type: 'test'
+  ...
+# Subtest: zone memory survives settings reload without changing the saved preset or other monitor
+ok 167 - zone memory survives settings reload without changing the saved preset or other monitor
+  ---
+  duration_ms: 13.00391
+  type: 'test'
+  ...
+# Subtest: free area shading is independent of valid anchors and excludes occupied cells
+ok 168 - free area shading is independent of valid anchors and excludes occupied cells
+  ---
+  duration_ms: 1.944301
+  type: 'test'
+  ...
+# Subtest: compact fit finds smaller collision-free rectangles without changing ordinary fit
+ok 169 - compact fit finds smaller collision-free rectangles without changing ordinary fit
+  ---
+  duration_ms: 2.637305
+  type: 'test'
+  ...
+# Subtest: live grid preferences are validated and scoped to the chosen display
+ok 170 - live grid preferences are validated and scoped to the chosen display
+  ---
+  duration_ms: 0.456297
+  type: 'test'
+  ...
+# Subtest: compact fit maximizes area at each start, including partially aligned obstacles
+ok 171 - compact fit maximizes area at each start, including partially aligned obstacles
+  ---
+  duration_ms: 0.468026
+  type: 'test'
+  ...
+# Subtest: invalid target preview is a complete rectangle and zone fit clamps near edges
+ok 172 - invalid target preview is a complete rectangle and zone fit clamps near edges
+  ---
+  duration_ms: 0.262967
+  type: 'test'
+  ...
+# Subtest: live grid occupancy uses actual visible cards and excludes selected and phantom layout entries
+ok 173 - live grid occupancy uses actual visible cards and excludes selected and phantom layout entries
+  ---
+  duration_ms: 2.732178
+  type: 'test'
+  ...
+# Subtest: manual panel size is bounded by the grid and minimum size, with a safe empty fallback
+ok 174 - manual panel size is bounded by the grid and minimum size, with a safe empty fallback
+  ---
+  duration_ms: 0.146471
+  type: 'test'
+  ...
+# [Theme Studio] Backup 1234567890123-deadbeef.json: Expected property name or '}' in JSON at position 1 (line 1 column 2)
+# Subtest: path policy rejects an outside alias into an approved directory
+ok 175 - path policy rejects an outside alias into an approved directory
+  ---
+  duration_ms: 3.991906
+  type: 'test'
+  ...
+# Subtest: damaged theme backup does not hide intact backups
+ok 176 - damaged theme backup does not hide intact backups
+  ---
+  duration_ms: 3.814108
+  type: 'test'
+  ...
+# [BUILD] native
+# MSB8040: missing library
+# [BUILD] native
+# Subtest: Native build failure stops subsequent packaging and logs actual output
+ok 177 - Native build failure stops subsequent packaging and logs actual output
+  ---
+  duration_ms: 36.535225
+  type: 'test'
+  ...
+# [BUILD] valid
+# Rebuild Complete
+# [BUILD] missing
+# [BUILD] Alte Release-Dateien gesichert: /tmp/bockis-build-OPYZ4P/previous-build-xLR2y6
+# Subtest: Reported electron-rebuild failure cannot be hidden by exit code zero
+ok 178 - Reported electron-rebuild failure cannot be hidden by exit code zero
+  ---
+  duration_ms: 66.218061
+  type: 'test'
+  ...
+# Subtest: Missing executable stops build rather than allowing artifact verification
+ok 179 - Missing executable stops build rather than allowing artifact verification
+  ---
+  duration_ms: 3.268557
+  type: 'test'
+  ...
+# Subtest: Previous releases are preserved separately and cannot pass as fresh build output
+ok 180 - Previous releases are preserved separately and cannot pass as fresh build output
+  ---
+  duration_ms: 2.276171
+  type: 'test'
+  ...
+# Subtest: Local CLI resolution matches installed dependency manifests without cmd shims
+ok 181 - Local CLI resolution matches installed dependency manifests without cmd shims
+  ---
+  duration_ms: 2.151814
+  type: 'test'
+  ...
+# Subtest: Windows prerequisite repair adds Spectre to both existing and new VS installations
+ok 182 - Windows prerequisite repair adds Spectre to both existing and new VS installations
+  ---
+  duration_ms: 0.484791
+  type: 'test'
+  ...
+# Subtest: Electron on-demand installation precedes the runtime probe even if npm package already exists
+ok 183 - Electron on-demand installation precedes the runtime probe even if npm package already exists
+  ---
+  duration_ms: 3.634908
+  type: 'test'
+  ...
+# Subtest: Successful installer exit without electron.exe stops before any runtime or native module probe
+ok 184 - Successful installer exit without electron.exe stops before any runtime or native module probe
+  ---
+  duration_ms: 1.005626
+  type: 'test'
+  ...
+# Subtest: Electron installer failure and lockfile mismatch stop the build
+ok 185 - Electron installer failure and lockfile mismatch stop the build
+  ---
+  duration_ms: 2.007846
+  type: 'test'
+  ...
+# Subtest: Runtime probe failure cannot reach native rebuild; actual main orders Electron preparation first
+ok 186 - Runtime probe failure cannot reach native rebuild; actual main orders Electron preparation first
+  ---
+  duration_ms: 1.26073
+  type: 'test'
+  ...
+# node-gyp failed to rebuild
+# Subtest: monitor layout changes only affect the selected monitor and persist across reloads
+ok 187 - monitor layout changes only affect the selected monitor and persist across reloads
+  ---
+  duration_ms: 9.755779
+  type: 'test'
+  ...
+# Subtest: explicit multi-display application keeps disconnected profiles and validates edge availability
+ok 188 - explicit multi-display application keeps disconnected profiles and validates edge availability
+  ---
+  duration_ms: 0.830282
+  type: 'test'
+  ...
+# Subtest: zone migration retains all panels, metadata, size, and original position
+ok 189 - zone migration retains all panels, metadata, size, and original position
+  ---
+  duration_ms: 0.292
+  type: 'test'
+  ...
+# Subtest: explicit restoration restores edge geometry without touching other panels or mutating input
+ok 190 - explicit restoration restores edge geometry without touching other panels or mutating input
+  ---
+  duration_ms: 0.260362
+  type: 'test'
+  ...
+# Subtest: Native desktop does not poll cursor; overlay mode can be enabled and fully disposed
+ok 191 - Native desktop does not poll cursor; overlay mode can be enabled and fully disposed
+  ---
+  duration_ms: 2.631987
+  type: 'test'
+  ...
+# Subtest: Native mouse ownership is also enforced by main and external drags remain temporary
+ok 192 - Native mouse ownership is also enforced by main and external drags remain temporary
+  ---
+  duration_ms: 1.404226
+  type: 'test'
+  ...
+# Subtest: Mouse mode defaults to desktop, persists independently of presets, invalid modes normalize
+ok 193 - Mouse mode defaults to desktop, persists independently of presets, invalid modes normalize
+  ---
+  duration_ms: 16.277053
+  type: 'test'
+  ...
+# Subtest: Build prerequisite assistant checks and rechecks tools before packaging, preserving test gates
+ok 194 - Build prerequisite assistant checks and rechecks tools before packaging, preserving test gates
+  ---
+  duration_ms: 0.600405
+  type: 'test'
+  ...
+# Subtest: Setup verifies runtime before payload and verifies installed helper, optional driver remains opt-in
+ok 195 - Setup verifies runtime before payload and verifies installed helper, optional driver remains opt-in
+  ---
+  duration_ms: 0.402056
+  type: 'test'
+  ...
+# Subtest: Organizer file operations load without Electron installed
+ok 196 - Organizer file operations load without Electron installed
+  ---
+  duration_ms: 47.796968
+  type: 'test'
+  ...
+# Subtest: Keeps failed undo entries available after a partial restore
+ok 197 - Keeps failed undo entries available after a partial restore
+  ---
+  duration_ms: 15.895257
+  type: 'test'
+  ...
+# Subtest: Undo recovers a file move when writing the completed journal entry fails
+ok 198 - Undo recovers a file move when writing the completed journal entry fails
+  ---
+  duration_ms: 40.012736
+  type: 'test'
+  ...
+# Subtest: A failed organization preserves the previous undo journal
+ok 199 - A failed organization preserves the previous undo journal
+  ---
+  duration_ms: 26.092356
+  type: 'test'
+  ...
+# Subtest: supported panel-specific controls have real setup fields
+ok 200 - supported panel-specific controls have real setup fields
+  ---
+  duration_ms: 1.327351
+  type: 'test'
+  ...
+# Subtest: manifest rejects unsupported selectors
+ok 201 - manifest rejects unsupported selectors
+  ---
+  duration_ms: 3.385312
+  type: 'test'
+  ...
+# Subtest: tour opens setup on demand and cleans it up without persisting changes
+ok 202 - tour opens setup on demand and cleans it up without persisting changes
+  ---
+  duration_ms: 0.134253
+  type: 'test'
+  ...
+# Subtest: interactive learning limits edits to existing trusted setup controls
+ok 203 - interactive learning limits edits to existing trusted setup controls
+  ---
+  duration_ms: 1.360521
+  type: 'test'
+  ...
+# Subtest: preview is staged in setup and discarded when navigating or closing
+ok 204 - preview is staged in setup and discarded when navigating or closing
+  ---
+  duration_ms: 0.380463
+  type: 'test'
+  ...
+# Subtest: only confirmed learning changes trigger normal validated panel-save action
+ok 205 - only confirmed learning changes trigger normal validated panel-save action
+  ---
+  duration_ms: 0.230588
+  type: 'test'
+  ...
+# Subtest: learning UI is localized in English, German and Traditional Chinese
+ok 206 - learning UI is localized in English, German and Traditional Chinese
+  ---
+  duration_ms: 5.614812
+  type: 'test'
+  ...
+# Subtest: all tour entry points pass the same temporary preview adapter
+ok 207 - all tour entry points pass the same temporary preview adapter
+  ---
+  duration_ms: 1.60593
+  type: 'test'
+  ...
+# Subtest: preview is reversible and never calls a persistence API
+ok 208 - preview is reversible and never calls a persistence API
+  ---
+  duration_ms: 0.471761
+  type: 'test'
+  ...
+# Subtest: weather location uses an honest temporary badge, without fetching weather
+ok 209 - weather location uses an honest temporary badge, without fetching weather
+  ---
+  duration_ms: 0.389197
+  type: 'test'
+  ...
+# Subtest: confirmed saves refresh the persisted panel appearance after removing the temporary preview
+ok 210 - confirmed saves refresh the persisted panel appearance after removing the temporary preview
+  ---
+  duration_ms: 0.264509
+  type: 'test'
+  ...
+# Subtest: transparent desktop captures tour controls and releases capture after dismissal
+ok 211 - transparent desktop captures tour controls and releases capture after dismissal
+  ---
+  duration_ms: 1.997922
+  type: 'test'
+  ...
+# Subtest: resynchronizes native hit-testing when a file drag ends over an interactive panel
+ok 212 - resynchronizes native hit-testing when a file drag ends over an interactive panel
+  ---
+  duration_ms: 1.836578
+  type: 'test'
+  ...
+# Subtest: first-run and desktop-tour overlays keep mouse input if another hold is released
+ok 213 - first-run and desktop-tour overlays keep mouse input if another hold is released
+  ---
+  duration_ms: 1.361462
+  type: 'test'
+  ...
+# Subtest: a temporary desktop hold cannot release an active wizard's input hold
+ok 214 - a temporary desktop hold cannot release an active wizard's input hold
+  ---
+  duration_ms: 2.182069
+  type: 'test'
+  ...
+# Subtest: tour explicitly holds mouse input, skip releases it, and highlighted panel remains readable
+ok 215 - tour explicitly holds mouse input, skip releases it, and highlighted panel remains readable
+  ---
+  duration_ms: 4.387653
+  type: 'test'
+  ...
+# Subtest: zone steps spotlight the real zones, back navigation works, and tall cards stay clear of the panel
+ok 216 - zone steps spotlight the real zones, back navigation works, and tall cards stay clear of the panel
+  ---
+  duration_ms: 1.545479
+  type: 'test'
+  ...
+# Subtest: first successful add triggers optional tour only after saving and rendering
+ok 217 - first successful add triggers optional tour only after saving and rendering
+  ---
+  duration_ms: 5.315762
+  type: 'test'
+  ...
+# Subtest: panel addition reports localized success and duplicate messages
+ok 218 - panel addition reports localized success and duplicate messages
+  ---
+  duration_ms: 3.087053
+  type: 'test'
+  ...
+# Subtest: panel setup has a toggle and explicit replay action
+ok 219 - panel setup has a toggle and explicit replay action
+  ---
+  duration_ms: 0.354835
+  type: 'test'
+  ...
+# Subtest: panel tour offers individual steps and optional four common steps
+ok 220 - panel tour offers individual steps and optional four common steps
+  ---
+  duration_ms: 0.116015
+  type: 'test'
+  ...
+# Subtest: panel tour flags survive settings saves and ignore malformed values
+ok 221 - panel tour flags survive settings saves and ignore malformed values
+  ---
+  duration_ms: 13.10828
+  type: 'test'
+  ...
+# Subtest: all supported locales contain all tour labels
+ok 222 - all supported locales contain all tour labels
+  ---
+  duration_ms: 2.584535
+  type: 'test'
+  ...
+# Subtest: all placeable panels have unique localized guide steps
+ok 223 - all placeable panels have unique localized guide steps
+  ---
+  duration_ms: 42.518222
+  type: 'test'
+  ...
+# Subtest: common basics are saved once and manual replay stays available
+ok 224 - common basics are saved once and manual replay stays available
+  ---
+  duration_ms: 2.235209
+  type: 'test'
+  ...
+# Subtest: panel guide adds a safe move exercise and a reversible panel-font practice step
+ok 225 - panel guide adds a safe move exercise and a reversible panel-font practice step
+  ---
+  duration_ms: 0.357569
+  type: 'test'
+  ...
+# Subtest: settings tour manager can launch and reset the supported guides
+ok 226 - settings tour manager can launch and reset the supported guides
+  ---
+  duration_ms: 0.927989
+  type: 'test'
+  ...
+# Subtest: panel setup waits for one combined save, rolls back failures, and can retry
+ok 227 - panel setup waits for one combined save, rolls back failures, and can retry
+  ---
+  duration_ms: 4.032608
+  type: 'test'
+  ...
+# Subtest: panel setup reports a refresh error without undoing a successful save
+ok 228 - panel setup reports a refresh error without undoing a successful save
+  ---
+  duration_ms: 1.004454
+  type: 'test'
+  ...
+# Subtest: panel setup includes all edited settings and appearance when moving to another display
+ok 229 - panel setup includes all edited settings and appearance when moving to another display
+  ---
+  duration_ms: 1.031064
+  type: 'test'
+  ...
+# Subtest: panel setup keeps the source when the target rejects or cannot confirm a transfer
+ok 230 - panel setup keeps the source when the target rejects or cannot confirm a transfer
+  ---
+  duration_ms: 1.490917
+  type: 'test'
+  ...
+# Subtest: a failed source save after a panel transfer restores the source and warns about both displays
+ok 231 - a failed source save after a panel transfer restores the source and warns about both displays
+  ---
+  duration_ms: 0.920497
+  type: 'test'
+  ...
+# Subtest: a rejected transfer request warns that the destination may have received the panel
+ok 232 - a rejected transfer request warns that the destination may have received the panel
+  ---
+  duration_ms: 0.773796
+  type: 'test'
+  ...
+# Subtest: a target confirms panel transfer only after persisting its appearance and position
+ok 233 - a target confirms panel transfer only after persisting its appearance and position
+  ---
+  duration_ms: 1.224736
+  type: 'test'
+  ...
+# Subtest: a target rejects overlapping panel transfers until the first save completes
+ok 234 - a target rejects overlapping panel transfers until the first save completes
+  ---
+  duration_ms: 0.728678
+  type: 'test'
+  ...
+# Subtest: a target refuses duplicate panels, insufficient space, and failed saves
+ok 235 - a target refuses duplicate panels, insufficient space, and failed saves
+  ---
+  duration_ms: 1.766412
+  type: 'test'
+  ...
+# Subtest: the main process accepts transfer receipts only from the destination and times out safely
+ok 236 - the main process accepts transfer receipts only from the destination and times out safely
+  ---
+  duration_ms: 2.349771
+  type: 'test'
+  ...
+# Subtest: confirmed panel moves wait for the destination through the preload and main-process bridge
+ok 237 - confirmed panel moves wait for the destination through the preload and main-process bridge
+  ---
+  duration_ms: 19.782867
+  type: 'test'
+  ...
+# Subtest: saved panel settings refresh other displays without overwriting an unfinished weather edit
+ok 238 - saved panel settings refresh other displays without overwriting an unfinished weather edit
+  ---
+  duration_ms: 2.017341
+  type: 'test'
+  ...
+# Subtest: folder panel font scale belongs to the folder card, not a phantom layout panel
+ok 239 - folder panel font scale belongs to the folder card, not a phantom layout panel
+  ---
+  duration_ms: 1.535204
+  type: 'test'
+  ...
+# Subtest: clock picker and HEX field synchronize and save the selected color
+ok 240 - clock picker and HEX field synchronize and save the selected color
+  ---
+  duration_ms: 1.40673
+  type: 'test'
+  ...
+# Subtest: panel transfer journal persists active transfers and terminal states
+ok 241 - panel transfer journal persists active transfers and terminal states
+  ---
+  duration_ms: 4.64476
+  type: 'test'
+  ...
+# Subtest: panel transfer journal rejects incomplete records
+ok 242 - panel transfer journal rejects incomplete records
+  ---
+  duration_ms: 0.714177
+  type: 'test'
+  ...
+# Subtest: source-committed transfers remain pending after restart
+ok 243 - source-committed transfers remain pending after restart
+  ---
+  duration_ms: 0.774968
+  type: 'test'
+  ...
+# Subtest: recovery preserves committed copies and never deletes ambiguous copies
+ok 244 - recovery preserves committed copies and never deletes ambiguous copies
+  ---
+  duration_ms: 0.478521
+  type: 'test'
+  ...
+# Subtest: failed journal writes do not mutate the in-memory transfer state
+ok 245 - failed journal writes do not mutate the in-memory transfer state
+  ---
+  duration_ms: 1.309334
+  type: 'test'
+  ...
+# Subtest: Performance defaults preserve the previous telemetry and effects rates; invalid values are rejected to defaults
+ok 246 - Performance defaults preserve the previous telemetry and effects rates; invalid values are rejected to defaults
+  ---
+  duration_ms: 1.730608
+  type: 'test'
+  ...
+# Subtest: Monitor performance profiles persist independently; layouts and preset snapshots are unaffected
+ok 247 - Monitor performance profiles persist independently; layouts and preset snapshots are unaffected
+  ---
+  duration_ms: 10.70856
+  type: 'test'
+  ...
+# Subtest: Resource diagnostics report only measured Electron processes and selected helper status, not credentials or invented data
+ok 248 - Resource diagnostics report only measured Electron processes and selected helper status, not credentials or invented data
+  ---
+  duration_ms: 0.406052
+  type: 'test'
+  ...
+# Subtest: Changing a running effects profile re-arms existing polling timers only and stops cleanly
+ok 249 - Changing a running effects profile re-arms existing polling timers only and stops cleanly
+  ---
+  duration_ms: 3.090738
+  type: 'test'
+  ...
+# Subtest: Performance IPC only permits trusted monitor windows and does not invoke layout rebuild or global settings broadcast
+ok 250 - Performance IPC only permits trusted monitor windows and does not invoke layout rebuild or global settings broadcast
+  ---
+  duration_ms: 3.067112
+  type: 'test'
+  ...
+# Subtest: Rasterizer reuses identical rendered PNG, releases idle window and recreates it for new content
+ok 251 - Rasterizer reuses identical rendered PNG, releases idle window and recreates it for new content
+  ---
+  duration_ms: 42.594086
+  type: 'test'
+  ...
+# Subtest: Active preset is tracked independently of startup preset and clears on deletion
+ok 252 - Active preset is tracked independently of startup preset and clears on deletion
+  ---
+  duration_ms: 7.527415
+  type: 'test'
+  ...
+# Subtest: native modal and nested confirmation suspend click-through until the last dialog closes
+ok 253 - native modal and nested confirmation suspend click-through until the last dialog closes
+  ---
+  duration_ms: 2.055487
+  type: 'test'
+  ...
+# Subtest: preset IPC captures independent monitor profiles and excludes global/private settings
+ok 254 - preset IPC captures independent monitor profiles and excludes global/private settings
+  ---
+  duration_ms: 9.985661
+  type: 'test'
+  ...
+# Subtest: normal settings and layout save cannot overwrite a preset, even through stale legacy IPC
+ok 255 - normal settings and layout save cannot overwrite a preset, even through stale legacy IPC
+  ---
+  duration_ms: 6.550493
+  type: 'test'
+  ...
+# Subtest: loading a preset is one settings transaction, restores matching monitors and leaves unrelated global values alone
+ok 256 - loading a preset is one settings transaction, restores matching monitors and leaves unrelated global values alone
+  ---
+  duration_ms: 12.081339
+  type: 'test'
+  ...
+# Subtest: explicit update and delete back up the previous original; delete clears startup selection
+ok 257 - explicit update and delete back up the previous original; delete clears startup selection
+  ---
+  duration_ms: 11.515846
+  type: 'test'
+  ...
+# Subtest: legacy startup presets do not cause implicit resets after upgrade, and original data can be backed up
+ok 258 - legacy startup presets do not cause implicit resets after upgrade, and original data can be backed up
+  ---
+  duration_ms: 5.360959
+  type: 'test'
+  ...
+# Subtest: no silent 20-preset limit; malformed settings/layouts are not interpreted as valid presets
+ok 259 - no silent 20-preset limit; malformed settings/layouts are not interpreted as valid presets
+  ---
+  duration_ms: 0.569167
+  type: 'test'
+  ...
+# Subtest: legacy layout applies to primary only and unknown monitor profiles remain intact
+ok 260 - legacy layout applies to primary only and unknown monitor profiles remain intact
+  ---
+  duration_ms: 0.226272
+  type: 'test'
+  ...
+# Subtest: pending panel transfer blocks a preset apply without mutating state
+ok 261 - pending panel transfer blocks a preset apply without mutating state
+  ---
+  duration_ms: 3.842862
+  type: 'test'
+  ...
+# Subtest: TEST -> B -> TEST replaces modern layout map; stale writes cannot change restored positions
+ok 262 - TEST -> B -> TEST replaces modern layout map; stale writes cannot change restored positions
+  ---
+  duration_ms: 22.964702
+  type: 'test'
+  ...
+# Subtest: legacy single-monitor preset retains other monitor layout entries
+ok 263 - legacy single-monitor preset retains other monitor layout entries
+  ---
+  duration_ms: 6.068076
+  type: 'test'
+  ...
+# Subtest: settings broadcast keeps the receiving monitor profile rather than adopting the global grid
+ok 264 - settings broadcast keeps the receiving monitor profile rather than adopting the global grid
+  ---
+  duration_ms: 2.30923
+  type: 'test'
+  ...
+# Subtest: ordinary settings IPC cannot inject a map of other monitor layouts
+ok 265 - ordinary settings IPC cannot inject a map of other monitor layouts
+  ---
+  duration_ms: 4.018045
+  type: 'test'
+  ...
+# Subtest: retired-panel cleanup uses the current layout map and preserves other active panels and originals
+ok 266 - retired-panel cleanup uses the current layout map and preserves other active panels and originals
+  ---
+  duration_ms: 13.032863
+  type: 'test'
+  ...
+# Subtest: release:preflight refuses missing bundled fonts
+ok 267 - release:preflight refuses missing bundled fonts
+  ---
+  duration_ms: 1.376645
+  type: 'test'
+  ...
+# Subtest: release:preflight refuses missing graphical installer build sources
+ok 268 - release:preflight refuses missing graphical installer build sources
+  ---
+  duration_ms: 1.119357
+  type: 'test'
+  ...
+# Subtest: Rainmeter release requests never send the GitHub token to download hosts
+ok 269 - Rainmeter release requests never send the GitHub token to download hosts
+  ---
+  duration_ms: 0.306492
+  type: 'test'
+  ...
+# Subtest: Rainmeter redirects recompute authorization and reject insecure destinations
+ok 270 - Rainmeter redirects recompute authorization and reject insecure destinations
+  ---
+  duration_ms: 0.738112
+  type: 'test'
+  ...
+# Subtest: release assets verify final binary, metadata and checksums
+ok 271 - release assets verify final binary, metadata and checksums
+  ---
+  duration_ms: 16.149429
+  type: 'test'
+  ...
+# Subtest: settings draft and live zone use identical effective raster across monitor sizes
+ok 272 - settings draft and live zone use identical effective raster across monitor sizes
+  ---
+  duration_ms: 7.110187
+  type: 'test'
+  ...
+# Subtest: draft grid, dock, zone and UI size can change without altering source layout
+ok 273 - draft grid, dock, zone and UI size can change without altering source layout
+  ---
+  duration_ms: 2.320777
+  type: 'test'
+  ...
+# Subtest: native desktop grid uses local CSS metric and preserves legacy overlay mode
+ok 274 - native desktop grid uses local CSS metric and preserves legacy overlay mode
+  ---
+  duration_ms: 1.183724
+  type: 'test'
+  ...
+# Subtest: collision report is symmetric and excludes minimized panels, dock and touching edges
+ok 275 - collision report is symmetric and excludes minimized panels, dock and touching edges
+  ---
+  duration_ms: 0.978204
+  type: 'test'
+  ...
+# Subtest: opposing margins cannot silently consume minimum two grid cells
+ok 276 - opposing margins cannot silently consume minimum two grid cells
+  ---
+  duration_ms: 1.571869
+  type: 'test'
+  ...
+# Subtest: overview reports local monitor status and does not confuse startup and active preset
+ok 277 - overview reports local monitor status and does not confuse startup and active preset
+  ---
+  duration_ms: 0.295786
+  type: 'test'
+  ...
+# Subtest: scaled adjoining grid rectangles do not create floating-point phantom overlaps
+ok 278 - scaled adjoining grid rectangles do not create floating-point phantom overlaps
+  ---
+  duration_ms: 1.06832
+  type: 'test'
+  ...
+# Subtest: temporary projection expires by elapsed time, not number of timer ticks
+ok 279 - temporary projection expires by elapsed time, not number of timer ticks
+  ---
+  duration_ms: 0.360924
+  type: 'test'
+  ...
+# Subtest: confirm, cancel and lifecycle stop cancel the timer once, even if a stale callback runs
+ok 280 - confirm, cancel and lifecycle stop cancel the timer once, even if a stale callback runs
+  ---
+  duration_ms: 0.651202
+  type: 'test'
+  ...
+# Subtest: desktop projection is visual-only and settings close disposes the session
+ok 281 - desktop projection is visual-only and settings close disposes the session
+  ---
+  duration_ms: 5.266418
+  type: 'test'
+  ...
+# Subtest: visual transform maps real panel to draft without changing its layout dimensions
+ok 282 - visual transform maps real panel to draft without changing its layout dimensions
+  ---
+  duration_ms: 0.341756
+  type: 'test'
+  ...
+# Subtest: preset thumbnail uses saved monitor viewport and excludes minimized and retired panels
+ok 283 - preset thumbnail uses saved monitor viewport and excludes minimized and retired panels
+  ---
+  duration_ms: 0.673265
+  type: 'test'
+  ...
+# Subtest: legacy preset only previews on primary and is explicitly approximate without viewport
+ok 284 - legacy preset only previews on primary and is explicitly approximate without viewport
+  ---
+  duration_ms: 0.209676
+  type: 'test'
+  ...
+# Subtest: task panel sizing ignores temporary visual measurements and preset thumbnail is read-only
+ok 285 - task panel sizing ignores temporary visual measurements and preset thumbnail is read-only
+  ---
+  duration_ms: 2.545392
+  type: 'test'
+  ...
+# Subtest: preset overview matches exact monitor IDs and includes offline and missing layouts without mutation
+ok 286 - preset overview matches exact monitor IDs and includes offline and missing layouts without mutation
+  ---
+  duration_ms: 1.220149
+  type: 'test'
+  ...
+# Subtest: legacy preset stays on primary, while monitor resolution warning uses renderer physical pixels
+ok 287 - legacy preset stays on primary, while monitor resolution warning uses renderer physical pixels
+  ---
+  duration_ms: 0.763461
+  type: 'test'
+  ...
+# Subtest: comparison distinguishes identity, position and dock without implying geometry on approximate viewports
+ok 288 - comparison distinguishes identity, position and dock without implying geometry on approximate viewports
+  ---
+  duration_ms: 0.198109
+  type: 'test'
+  ...
+# Subtest: saved zones use monitor profile, legacy percent conversion, and do not infer remote settings from local overrides
+ok 289 - saved zones use monitor profile, legacy percent conversion, and do not infer remote settings from local overrides
+  ---
+  duration_ms: 0.313163
+  type: 'test'
+  ...
+# Subtest: collapsed settings children stay hidden even with display:flex
+ok 290 - collapsed settings children stay hidden even with display:flex
+  ---
+  duration_ms: 1.252067
+  type: 'test'
+  ...
+# Subtest: settings tile can be dragged without persisting its position
+ok 291 - settings tile can be dragged without persisting its position
+  ---
+  duration_ms: 0.468947
+  type: 'test'
+  ...
+# Subtest: bootstrap consent controls silent Windhawk setup and background launch
+ok 292 - bootstrap consent controls silent Windhawk setup and background launch
+  ---
+  duration_ms: 0.230598
+  type: 'test'
+  ...
+# Subtest: settings categories form a single-open accordion without changing the selected page
+ok 293 - settings categories form a single-open accordion without changing the selected page
+  ---
+  duration_ms: 14.220032
+  type: 'test'
+  ...
+# Subtest: search keeps one matching category open and restores the selected category when cleared
+ok 294 - search keeps one matching category open and restores the selected category when cleared
+  ---
+  duration_ms: 19.980463
+  type: 'test'
+  ...
+# Subtest: a tour reveals its studio page when the active search had filtered it out
+ok 295 - a tour reveals its studio page when the active search had filtered it out
+  ---
+  duration_ms: 4.966486
+  type: 'test'
+  ...
+# Subtest: opening settings binds the footer and saves the selected custom theme
+ok 296 - opening settings binds the footer and saves the selected custom theme
+  ---
+  duration_ms: 3.518233
+  type: 'test'
+  ...
+# Subtest: failed settings saves remain open, report the error and can be retried
+ok 297 - failed settings saves remain open, report the error and can be retried
+  ---
+  duration_ms: 2.184202
+  type: 'test'
+  ...
+# Subtest: settings IPC persists and broadcasts a selected custom theme
+ok 298 - settings IPC persists and broadcasts a selected custom theme
+  ---
+  duration_ms: 18.197131
+  type: 'test'
+  ...
+# Subtest: a failed combined settings save does not leave a partially saved display layout
+ok 299 - a failed combined settings save does not leave a partially saved display layout
+  ---
+  duration_ms: 3.924575
+  type: 'test'
+  ...
+# Subtest: a post-save notification failure reports a warning without pretending the settings were rolled back
+ok 300 - a post-save notification failure reports a warning without pretending the settings were rolled back
+  ---
+  duration_ms: 3.787088
+  type: 'test'
+  ...
+# Subtest: zones and live grid have independent searchable pages and presets have a dedicated group
+ok 301 - zones and live grid have independent searchable pages and presets have a dedicated group
+  ---
+  duration_ms: 4.45841
+  type: 'test'
+  ...
+# Subtest: opening settings or a zone page does not initialize Theme Studio
+ok 302 - opening settings or a zone page does not initialize Theme Studio
+  ---
+  duration_ms: 3.757703
+  type: 'test'
+  ...
+# Subtest: general draft status tracks actual changes and returning to original value
+ok 303 - general draft status tracks actual changes and returning to original value
+  ---
+  duration_ms: 1.617718
+  type: 'test'
+  ...
+# Subtest: closing rejects unsaved changes and never rolls back newer runtime metrics
+ok 304 - closing rejects unsaved changes and never rolls back newer runtime metrics
+  ---
+  duration_ms: 1.707334
+  type: 'test'
+  ...
+# Subtest: a stale open general form cannot overwrite newer monitor settings
+ok 305 - a stale open general form cannot overwrite newer monitor settings
+  ---
+  duration_ms: 1.443596
+  type: 'test'
+  ...
+# Subtest: late autostart status does not overwrite a user edit or mark a clean status dirty
+ok 306 - late autostart status does not overwrite a user edit or mark a clean status dirty
+  ---
+  duration_ms: 4.1535
+  type: 'test'
+  ...
+# Subtest: enabling dock also re-enables its color mode, and custom color remains gated by dock
+ok 307 - enabling dock also re-enables its color mode, and custom color remains gated by dock
+  ---
+  duration_ms: 1.659762
+  type: 'test'
+  ...
+# Subtest: new impossible zone is refused before runtime or disk state changes
+ok 308 - new impossible zone is refused before runtime or disk state changes
+  ---
+  duration_ms: 1.591288
+  type: 'test'
+  ...
+# Subtest: unrelated save does not resnap existing panel geometry
+ok 309 - unrelated save does not resnap existing panel geometry
+  ---
+  duration_ms: 2.985419
+  type: 'test'
+  ...
+# Subtest: native preview IPC accepts bounded geometry only and leaves the source untouched
+ok 310 - native preview IPC accepts bounded geometry only and leaves the source untouched
+  ---
+  duration_ms: 1.458799
+  type: 'test'
+  ...
+# Subtest: native utility window streams the latest draft, reuses its window and cannot be updated by another owner
+ok 311 - native utility window streams the latest draft, reuses its window and cannot be updated by another owner
+  ---
+  duration_ms: 2.664175
+  type: 'test'
+  ...
+# Subtest: owner closing, navigation and replacement destroy only the intended preview
+ok 312 - owner closing, navigation and replacement destroy only the intended preview
+  ---
+  duration_ms: 0.666465
+  type: 'test'
+  ...
+# Subtest: responsive preview uses actual CSS dimensions rather than transform scaling, with explicit safe panel list
+ok 313 - responsive preview uses actual CSS dimensions rather than transform scaling, with explicit safe panel list
+  ---
+  duration_ms: 0.480965
+  type: 'test'
+  ...
+# Subtest: native preview renderer failure closes its window and notifies the owner exactly once
+ok 314 - native preview renderer failure closes its window and notifies the owner exactly once
+  ---
+  duration_ms: 0.222886
+  type: 'test'
+  ...
+# Subtest: a late load rejection cannot close a new native preview with the same token
+ok 315 - a late load rejection cannot close a new native preview with the same token
+  ---
+  duration_ms: 0.299161
+  type: 'test'
+  ...
+# Subtest: settings navigation keeps the embedded preview behind the header and library actions
+ok 316 - settings navigation keeps the embedded preview behind the header and library actions
+  ---
+  duration_ms: 1.066267
+  type: 'test'
+  ...
+# Subtest: settings window overrides 760px default modal width for large studio
+ok 317 - settings window overrides 760px default modal width for large studio
+  ---
+  duration_ms: 0.227753
+  type: 'test'
+  ...
+# Subtest: settings view constrains embedded studio based on actual content width
+ok 318 - settings view constrains embedded studio based on actual content width
+  ---
+  duration_ms: 0.237237
+  type: 'test'
+  ...
+# Subtest: settings window leaves room for the Windows taskbar
+ok 319 - settings window leaves room for the Windows taskbar
+  ---
+  duration_ms: 0.309958
+  type: 'test'
+  ...
+# Subtest: settings window keeps a fixed size and disables manual resizing
+ok 320 - settings window keeps a fixed size and disables manual resizing
+  ---
+  duration_ms: 0.301134
+  type: 'test'
+  ...
+# Subtest: settings window exposes persistent width and height controls
+ok 321 - settings window exposes persistent width and height controls
+  ---
+  duration_ms: 1.888606
+  type: 'test'
+  ...
+# Subtest: external eDEX preview has fixed default dimensions and viewport-safe docking
+ok 322 - external eDEX preview has fixed default dimensions and viewport-safe docking
+  ---
+  duration_ms: 1.053458
+  type: 'test'
+  ...
+# Subtest: panel design submenu actually opens panel design instead of desktop tab
+ok 323 - panel design submenu actually opens panel design instead of desktop tab
+  ---
+  duration_ms: 0.415657
+  type: 'test'
+  ...
+# Subtest: general settings save explicitly distinguishes theme-studio save
+ok 324 - general settings save explicitly distinguishes theme-studio save
+  ---
+  duration_ms: 0.608327
+  type: 'test'
+  ...
+# Subtest: Preserves analog clock mode when saving unrelated settings
+ok 325 - Preserves analog clock mode when saving unrelated settings
+  ---
+  duration_ms: 11.304368
+  type: 'test'
+  ...
+# Subtest: Persists and clamps the external preview dimensions
+ok 326 - Persists and clamps the external preview dimensions
+  ---
+  duration_ms: 2.885528
+  type: 'test'
+  ...
+# Subtest: Persists unique theme favorites
+ok 327 - Persists unique theme favorites
+  ---
+  duration_ms: 2.42876
+  type: 'test'
+  ...
+# Subtest: Migrates legacy Windows color modes to independent features
+ok 328 - Migrates legacy Windows color modes to independent features
+  ---
+  duration_ms: 1.911581
+  type: 'test'
+  ...
+# Subtest: Quarantines corrupt settings and leaves Windows theme changes disabled by default
+ok 329 - Quarantines corrupt settings and leaves Windows theme changes disabled by default
+  ---
+  duration_ms: 1.292889
+  type: 'test'
+  ...
+# Subtest: Persists normalized per-display desktop and Windows options
+ok 330 - Persists normalized per-display desktop and Windows options
+  ---
+  duration_ms: 2.225554
+  type: 'test'
+  ...
+# Subtest: Persists and validates task-panel sizing options
+ok 331 - Persists and validates task-panel sizing options
+  ---
+  duration_ms: 1.371237
+  type: 'test'
+  ...
+# Subtest: Ignores the legacy HWiNFO CSV setting
+ok 332 - Ignores the legacy HWiNFO CSV setting
+  ---
+  duration_ms: 1.85752
+  type: 'test'
+  ...
+# Subtest: Persists and normalizes the weather location
+ok 333 - Persists and normalizes the weather location
+  ---
+  duration_ms: 2.818268
+  type: 'test'
+  ...
+# Subtest: Normal saves never refresh an original preset, even with a legacy refresh flag
+ok 334 - Normal saves never refresh an original preset, even with a legacy refresh flag
+  ---
+  duration_ms: 3.285792
+  type: 'test'
+  ...
+# Subtest: Quotes SSH paths as literal shell arguments
+ok 335 - Quotes SSH paths as literal shell arguments
+  ---
+  duration_ms: 0.697161
+  type: 'test'
+  ...
+# Subtest: Does not modify desktop icons when no restore backup exists
+ok 336 - Does not modify desktop icons when no restore backup exists
+  ---
+  duration_ms: 2.393167
+  type: 'test'
+  ...
+# Subtest: Retains a desktop-icon backup when the Windows restore command fails
+ok 337 - Retains a desktop-icon backup when the Windows restore command fails
+  ---
+  duration_ms: 6.739427
+  type: 'test'
+  ...
+# Subtest: Does not hide icons again if they were already restored
+ok 338 - Does not hide icons again if they were already restored
+  ---
+  duration_ms: 1.49949
+  type: 'test'
+  ...
+# Subtest: Repairs a hidden icon view even if the registry was already restored
+ok 339 - Repairs a hidden icon view even if the registry was already restored
+  ---
+  duration_ms: 1.332098
+  type: 'test'
+  ...
+# Subtest: Restores originally hidden icons when their current visibility differs
+ok 340 - Restores originally hidden icons when their current visibility differs
+  ---
+  duration_ms: 1.221111
+  type: 'test'
+  ...
+# Subtest: Keeps the icon backup if refreshing Explorer fails
+ok 341 - Keeps the icon backup if refreshing Explorer fails
+  ---
+  duration_ms: 1.198036
+  type: 'test'
+  ...
+# Subtest: Preserves a malformed icon backup without modifying Windows
+ok 342 - Preserves a malformed icon backup without modifying Windows
+  ---
+  duration_ms: 0.821538
+  type: 'test'
+  ...
+# Subtest: Does not replace an eDEX wallpaper when its original backup is missing
+ok 343 - Does not replace an eDEX wallpaper when its original backup is missing
+  ---
+  duration_ms: 3.947339
+  type: 'test'
+  ...
+# Subtest: Leaves an unrelated wallpaper alone when no backup exists
+ok 344 - Leaves an unrelated wallpaper alone when no backup exists
+  ---
+  duration_ms: 1.040398
+  type: 'test'
+  ...
+# Subtest: Does not reuse an old backup over an unrelated current wallpaper
+ok 345 - Does not reuse an old backup over an unrelated current wallpaper
+  ---
+  duration_ms: 1.415003
+  type: 'test'
+  ...
+# Subtest: Preserves a separate old backup when restoring the current one
+ok 346 - Preserves a separate old backup when restoring the current one
+  ---
+  duration_ms: 4.042603
+  type: 'test'
+  ...
+# Subtest: Restores an existing background with spaces and apostrophes in its path
+ok 347 - Restores an existing background with spaces and apostrophes in its path
+  ---
+  duration_ms: 1.022131
+  type: 'test'
+  ...
+# Subtest: Retains an invalid wallpaper backup without changing Windows
+ok 348 - Retains an invalid wallpaper backup without changing Windows
+  ---
+  duration_ms: 0.510189
+  type: 'test'
+  ...
+# Subtest: Retains a backup when the original wallpaper file is unavailable
+ok 349 - Retains a backup when the original wallpaper file is unavailable
+  ---
+  duration_ms: 0.513714
+  type: 'test'
+  ...
+# Subtest: Restores a deliberately blank background rather than an older wallpaper
+ok 350 - Restores a deliberately blank background rather than an older wallpaper
+  ---
+  duration_ms: 1.145396
+  type: 'test'
+  ...
+# Subtest: Does not apply an eDEX wallpaper when the original cannot be captured
+ok 351 - Does not apply an eDEX wallpaper when the original cannot be captured
+  ---
+  duration_ms: 1.152687
+  type: 'test'
+  ...
+# Subtest: Does not replace an unavailable original wallpaper that could not be restored
+ok 352 - Does not replace an unavailable original wallpaper that could not be restored
+  ---
+  duration_ms: 0.833456
+  type: 'test'
+  ...
+# Subtest: Does not mistake a missing original wallpaper value for a blank desktop
+ok 353 - Does not mistake a missing original wallpaper value for a blank desktop
+  ---
+  duration_ms: 3.107584
+  type: 'test'
+  ...
+# Subtest: Save and activate saves first, resets preview and activates saved name only
+ok 354 - Save and activate saves first, resets preview and activates saved name only
+  ---
+  duration_ms: 2.889705
+  type: 'test'
+  ...
+# Subtest: Save only and export do not activate; cancel does nothing
+ok 355 - Save only and export do not activate; cancel does nothing
+  ---
+  duration_ms: 3.264179
+  type: 'test'
+  ...
+# Subtest: Built-in theme is copied under its new name before activation; cancel naming is safe
+ok 356 - Built-in theme is copied under its new name before activation; cancel naming is safe
+  ---
+  duration_ms: 1.383715
+  type: 'test'
+  ...
+# Subtest: Failed save never activates, failed activation reports theme was saved
+ok 357 - Failed save never activates, failed activation reports theme was saved
+  ---
+  duration_ms: 2.036099
+  type: 'test'
+  ...
+# Subtest: Overwrite rejection cancels both save and activation; activity warnings survive both operations
+ok 358 - Overwrite rejection cancels both save and activation; activity warnings survive both operations
+  ---
+  duration_ms: 1.335002
+  type: 'test'
+  ...
+# Subtest: Activation uses existing imported desktop settings whitelist without preset updates
+ok 359 - Activation uses existing imported desktop settings whitelist without preset updates
+  ---
+  duration_ms: 0.871443
+  type: 'test'
+  ...
+# Subtest: Real save dialog exposes three actions and cancellation, resolves only permitted values
+ok 360 - Real save dialog exposes three actions and cancellation, resolves only permitted values
+  ---
+  duration_ms: 3.587176
+  type: 'test'
+  ...
+# Subtest: Theme preview applies independent scrollbar and terminal settings to each sample
+ok 361 - Theme preview applies independent scrollbar and terminal settings to each sample
+  ---
+  duration_ms: 2.478605
+  type: 'test'
+  ...
+# Subtest: Both Studio samples and desktop use one scrollbar stylesheet
+ok 362 - Both Studio samples and desktop use one scrollbar stylesheet
+  ---
+  duration_ms: 0.747917
+  type: 'test'
+  ...
+# Subtest: Studio selects the committed desktop theme independently of saved presets
+ok 363 - Studio selects the committed desktop theme independently of saved presets
+  ---
+  duration_ms: 9.958128
+  type: 'test'
+  ...
+# Subtest: Rapid preview then reset serializes operations and restores the desktop last
+ok 364 - Rapid preview then reset serializes operations and restores the desktop last
+  ---
+  duration_ms: 0.839575
+  type: 'test'
+  ...
+# Subtest: Queued stale previews are skipped and inputs are snapshotted at enqueue time
+ok 365 - Queued stale previews are skipped and inputs are snapshotted at enqueue time
+  ---
+  duration_ms: 0.324198
+  type: 'test'
+  ...
+# Subtest: Closing a Studio invalidates pending previews, resets, and rejects future updates
+ok 366 - Closing a Studio invalidates pending previews, resets, and rejects future updates
+  ---
+  duration_ms: 0.195896
+  type: 'test'
+  ...
+# Subtest: An IPC failure does not permanently block a later reset
+ok 367 - An IPC failure does not permanently block a later reset
+  ---
+  duration_ms: 0.599724
+  type: 'test'
+  ...
+# Subtest: Preview ownership prevents another Studio from resetting the active preview
+ok 368 - Preview ownership prevents another Studio from resetting the active preview
+  ---
+  duration_ms: 1.517698
+  type: 'test'
+  ...
+# Subtest: Both embedded and standalone Studio include the preview queue script
+ok 369 - Both embedded and standalone Studio include the preview queue script
+  ---
+  duration_ms: 0.832625
+  type: 'test'
+  ...
+# Subtest: Activating a theme updates only the working configuration, never a conflicting preset
+ok 370 - Activating a theme updates only the working configuration, never a conflicting preset
+  ---
+  duration_ms: 1.151415
+  type: 'test'
+  ...
+# Subtest: User can load the actual visible desktop palette without silently saving it
+ok 371 - User can load the actual visible desktop palette without silently saving it
+  ---
+  duration_ms: 1.647243
+  type: 'test'
+  ...
+# Subtest: Theme Studio submenu routes to independent pages without remounting
+ok 372 - Theme Studio submenu routes to independent pages without remounting
+  ---
+  duration_ms: 4.728857
+  type: 'test'
+  ...
+# Subtest: Theme Studio includes separate guided tours for theme editing and Windows recovery
+ok 373 - Theme Studio includes separate guided tours for theme editing and Windows recovery
+  ---
+  duration_ms: 0.680505
+  type: 'test'
+  ...
+# Subtest: Windows feature controls localize, confirm real changes, and respect known build limits
+ok 374 - Windows feature controls localize, confirm real changes, and respect known build limits
+  ---
+  duration_ms: 5.030692
+  type: 'test'
+  ...
+# Subtest: saved taskbar options distinguish failed synchronization from verified or absent writes
+ok 375 - saved taskbar options distinguish failed synchronization from verified or absent writes
+  ---
+  duration_ms: 2.999641
+  type: 'test'
+  ...
+# Subtest: Theme Studio keeps a shared draft and moves controls into separate pages
+ok 376 - Theme Studio keeps a shared draft and moves controls into separate pages
+  ---
+  duration_ms: 3.328196
+  type: 'test'
+  ...
+# Subtest: Theme Studio attaches Windows pages and their moved controls to the root
+ok 377 - Theme Studio attaches Windows pages and their moved controls to the root
+  ---
+  duration_ms: 1.822577
+  type: 'test'
+  ...
+# Subtest: Custom theme creation, loading, listing and deletion
+ok 378 - Custom theme creation, loading, listing and deletion
+  ---
+  duration_ms: 10.520196
+  type: 'test'
+  ...
+# Subtest: Editing a selected custom theme saves to that theme and leaves the original unchanged
+ok 379 - Editing a selected custom theme saves to that theme and leaves the original unchanged
+  ---
+  duration_ms: 13.812487
+  type: 'test'
+  ...
+# Subtest: Locks theme inputs during asynchronous operations and restores their previous disabled states
+ok 380 - Locks theme inputs during asynchronous operations and restores their previous disabled states
+  ---
+  duration_ms: 2.125754
+  type: 'test'
+  ...
+# Subtest: Requires confirmation before overwriting a different custom theme
+ok 381 - Requires confirmation before overwriting a different custom theme
+  ---
+  duration_ms: 1.841756
+  type: 'test'
+  ...
+# Subtest: Rejects case-only custom theme name collisions on case-insensitive filesystems
+ok 382 - Rejects case-only custom theme name collisions on case-insensitive filesystems # SKIP The test filesystem distinguishes name casing
+  ---
+  duration_ms: 0.958034
+  type: 'test'
+  ...
+# Subtest: Shows a successful save and its warning when history cannot be updated
+ok 383 - Shows a successful save and its warning when history cannot be updated
+  ---
+  duration_ms: 2.044611
+  type: 'test'
+  ...
+# Subtest: Reports a saved custom theme even when the activity history is corrupt
+ok 384 - Reports a saved custom theme even when the activity history is corrupt
+  ---
+  duration_ms: 1.536185
+  type: 'test'
+  ...
+# Subtest: Activates a saved custom theme despite a corrupt activity history
+ok 385 - Activates a saved custom theme despite a corrupt activity history
+  ---
+  duration_ms: 2.848924
+  type: 'test'
+  ...
+# Subtest: Theme picker loads the selected draft and preserves edits when switching is cancelled
+ok 386 - Theme picker loads the selected draft and preserves edits when switching is cancelled
+  ---
+  duration_ms: 4.225769
+  type: 'test'
+  ...
+# Subtest: Theme list updates preserve pending selections and synchronize the embedded studio
+ok 387 - Theme list updates preserve pending selections and synchronize the embedded studio
+  ---
+  duration_ms: 3.936092
+  type: 'test'
+  ...
+# Subtest: Studio activation updates the open settings selection without losing unrelated pending choices
+ok 388 - Studio activation updates the open settings selection without losing unrelated pending choices
+  ---
+  duration_ms: 3.734138
+  type: 'test'
+  ...
+# Subtest: Closing or saving settings cannot silently discard a studio draft
+ok 389 - Closing or saving settings cannot silently discard a studio draft
+  ---
+  duration_ms: 3.833518
+  type: 'test'
+  ...
+# Subtest: Activating an edited theme requires saving the current draft first
+ok 390 - Activating an edited theme requires saving the current draft first
+  ---
+  duration_ms: 1.855236
+  type: 'test'
+  ...
+# Subtest: Theme IPC persists edits and broadcasts list changes for save, import, restore and delete
+ok 391 - Theme IPC persists edits and broadcasts list changes for save, import, restore and delete
+  ---
+  duration_ms: 8.681694
+  type: 'test'
+  ...
+# Subtest: Windows theme import adopts system text and button colors into the eDEX draft
+ok 392 - Windows theme import adopts system text and button colors into the eDEX draft
+  ---
+  duration_ms: 1.81138
+  type: 'test'
+  ...
+# Subtest: Theme list notifications reach display windows, the standalone studio and the preload bridge
+ok 393 - Theme list notifications reach display windows, the standalone studio and the preload bridge
+  ---
+  duration_ms: 3.690702
+  type: 'test'
+  ...
+# Subtest: Protect built-in themes and reject path traversal
+ok 394 - Protect built-in themes and reject path traversal
+  ---
+  duration_ms: 0.88295
+  type: 'test'
+  ...
+# Subtest: Normalize invalid values without injecting arbitrary style strings
+ok 395 - Normalize invalid values without injecting arbitrary style strings
+  ---
+  duration_ms: 0.233251
+  type: 'test'
+  ...
+# Subtest: Preserves editor-unmanaged theme fields through normalization and save
+ok 396 - Preserves editor-unmanaged theme fields through normalization and save
+  ---
+  duration_ms: 1.285317
+  type: 'test'
+  ...
+# Subtest: Theme packages import/export validated theme data and desktop options
+ok 397 - Theme packages import/export validated theme data and desktop options
+  ---
+  duration_ms: 2.206115
+  type: 'test'
+  ...
+# Subtest: Theme profile backups preserve validated themes and activity
+ok 398 - Theme profile backups preserve validated themes and activity
+  ---
+  duration_ms: 1.422193
+  type: 'test'
+  ...
+# Subtest: Independent eDEX UI text color is normalized and persisted
+ok 399 - Independent eDEX UI text color is normalized and persisted
+  ---
+  duration_ms: 0.962841
+  type: 'test'
+  ...
+# Subtest: Theme Studio text color input and runtime CSS variables are independent
+ok 400 - Theme Studio text color input and runtime CSS variables are independent
+  ---
+  duration_ms: 1.482044
+  type: 'test'
+  ...
+# Subtest: Theme Studio header saves the current draft instead of forcing export naming
+ok 401 - Theme Studio header saves the current draft instead of forcing export naming
+  ---
+  duration_ms: 1.186539
+  type: 'test'
+  ...
+# Subtest: Role-specific text colors are backward-compatible and independent
+ok 402 - Role-specific text colors are backward-compatible and independent
+  ---
+  duration_ms: 0.310548
+  type: 'test'
+  ...
+# Subtest: Live terminal theme updates use the supported xterm options API
+ok 403 - Live terminal theme updates use the supported xterm options API
+  ---
+  duration_ms: 3.015986
+  type: 'test'
+  ...
+# Subtest: Connect authenticates and uses saved manual mappings with shared sampling
+ok 404 - Connect authenticates and uses saved manual mappings with shared sampling
+  ---
+  duration_ms: 45.110669
+  type: 'test'
+  ...
+# Subtest: offline clears values; zero remains valid; GPU selection is strict
+ok 405 - offline clears values; zero remains valid; GPU selection is strict
+  ---
+  duration_ms: 0.272771
+  type: 'test'
+  ...
+# Subtest: all plugin states have matching declared IDs
+ok 406 - all plugin states have matching declared IDs
+  ---
+  duration_ms: 115.038623
+  type: 'test'
+  ...
+# Subtest: Connect preferences persist opt-in and token, reject corrupt records
+ok 407 - Connect preferences persist opt-in and token, reject corrupt records
+  ---
+  duration_ms: 2.904498
+  type: 'test'
+  ...
+# Subtest: mock Touch Portal pairs and receives authenticated live text and custom PNG, with local preview
+ok 408 - mock Touch Portal pairs and receives authenticated live text and custom PNG, with local preview
+  ---
+  duration_ms: 1175.26939
+  type: 'test'
+  ...
+# Subtest: history preserves zero and missing readings, deduplicates samples, expires and resets
+ok 409 - history preserves zero and missing readings, deduplicates samples, expires and resets
+  ---
+  duration_ms: 1.338488
+  type: 'test'
+  ...
+# Subtest: history graph reacts to samples and theme; module reacts to assigned metric
+ok 410 - history graph reacts to samples and theme; module reacts to assigned metric
+  ---
+  duration_ms: 227.553001
+  type: 'test'
+  ...
+# Subtest: nine slots support independent validated settings and reset
+ok 411 - nine slots support independent validated settings and reset
+  ---
+  duration_ms: 7.452543
+  type: 'test'
+  ...
+# Subtest: missing drives, null, offline and zero are distinguished
+ok 412 - missing drives, null, offline and zero are distinguished
+  ---
+  duration_ms: 0.445081
+  type: 'test'
+  ...
+# Subtest: slot selection changes generated graphic
+ok 413 - slot selection changes generated graphic
+  ---
+  duration_ms: 67.113871
+  type: 'test'
+  ...
+# Subtest: visuals are valid PNGs; module panels are square and overview is square with letterboxing
+ok 414 - visuals are valid PNGs; module panels are square and overview is square with letterboxing
+  ---
+  duration_ms: 121.003783
+  type: 'test'
+  ...
+# Subtest: visuals distinguish missing, zero, load and color; deterministic
+ok 415 - visuals distinguish missing, zero, load and color; deterministic
+  ---
+  duration_ms: 7.606334
+  type: 'test'
+  ...
+# Subtest: overview visual reacts to board temp and drive information
+ok 416 - overview visual reacts to board temp and drive information
+  ---
+  duration_ms: 39.5178
+  type: 'test'
+  ...
+# Subtest: All frame styles survive theme validation and unknown styles fall back safely
+ok 417 - All frame styles survive theme validation and unknown styles fall back safely
+  ---
+  duration_ms: 1.245708
+  type: 'test'
+  ...
+# Subtest: New frame styles are rendered in both real desktop and studio previews
+ok 418 - New frame styles are rendered in both real desktop and studio previews
+  ---
+  duration_ms: 1.34077
+  type: 'test'
+  ...
+# Subtest: New typography keeps independent panel and terminal fonts, with fallback
+ok 419 - New typography keeps independent panel and terminal fonts, with fallback
+  ---
+  duration_ms: 0.916792
+  type: 'test'
+  ...
+# Subtest: Font pack is opt-in, sourced from pinned official Google Fonts revision
+ok 420 - Font pack is opt-in, sourced from pinned official Google Fonts revision
+  ---
+  duration_ms: 1.000158
+  type: 'test'
+  ...
+# Subtest: Font downloader rejects non-font data and both studio documents load font definitions
+ok 421 - Font downloader rejects non-font data and both studio documents load font definitions
+  ---
+  duration_ms: 2.933972
+  type: 'test'
+  ...
+# Subtest: Compare semantic application versions
+ok 422 - Compare semantic application versions
+  ---
+  duration_ms: 1.828666
+  type: 'test'
+  ...
+# Subtest: Rejects an HTTP response that closes before its body is complete
+ok 423 - Rejects an HTTP response that closes before its body is complete
+  ---
+  duration_ms: 3.846838
+  type: 'test'
+  ...
+# Subtest: provision requires explicit consent and exact allowlisted IDs
+ok 424 - provision requires explicit consent and exact allowlisted IDs
+  ---
+  duration_ms: 2.0635
+  type: 'test'
+  ...
+# Subtest: only selected missing mod is installed through verified facade
+ok 425 - only selected missing mod is installed through verified facade
+  ---
+  duration_ms: 0.336066
+  type: 'test'
+  ...
+# Subtest: already ready mod is left unchanged; disabled existing mod is not reinstalled
+ok 426 - already ready mod is left unchanged; disabled existing mod is not reinstalled
+  ---
+  duration_ms: 0.285661
+  type: 'test'
+  ...
+# Subtest: unsupported installed mod is not overwritten or upgraded
+ok 427 - unsupported installed mod is not overwritten or upgraded
+  ---
+  duration_ms: 0.404119
+  type: 'test'
+  ...
+# Subtest: official beta adapter inspects absent mods without throwing on CLI exit code 4
+ok 428 - official beta adapter inspects absent mods without throwing on CLI exit code 4
+  ---
+  duration_ms: 1.706903
+  type: 'test'
+  ...
+# Subtest: installer no longer blocks when Windhawk is unselected
+ok 429 - installer no longer blocks when Windhawk is unselected
+  ---
+  duration_ms: 1.14086
+  type: 'test'
+  ...
+# Subtest: renderer exposes a selectable manager and uses confirmed IPC
+ok 430 - renderer exposes a selectable manager and uses confirmed IPC
+  ---
+  duration_ms: 0.992626
+  type: 'test'
+  ...
+# Subtest: CLI installs repository modules disabled before activating private user scope
+ok 431 - CLI installs repository modules disabled before activating private user scope
+  ---
+  duration_ms: 1.224946
+  type: 'test'
+  ...
+# Subtest: pinned Windhawk stable and beta have different trusted digests and names
+ok 432 - pinned Windhawk stable and beta have different trusted digests and names
+  ---
+  duration_ms: 0.903952
+  type: 'test'
+  ...
+# Subtest: release metadata rejects replaced, renamed, rehosted, or unpublished beta binaries
+ok 433 - release metadata rejects replaced, renamed, rehosted, or unpublished beta binaries
+  ---
+  duration_ms: 0.207372
+  type: 'test'
+  ...
+# Subtest: installer file verification rejects tampered and missing files
+ok 434 - installer file verification rejects tampered and missing files
+  ---
+  duration_ms: 1.788125
+  type: 'test'
+  ...
+# Subtest: unknown installer release channel cannot reach network
+ok 435 - unknown installer release channel cannot reach network
+  ---
+  duration_ms: 0.562127
+  type: 'test'
+  ...
+# Subtest: inner installer uses selected channel and blocks unapproved existing installations
+ok 436 - inner installer uses selected channel and blocks unapproved existing installations
+  ---
+  duration_ms: 0.181073
+  type: 'test'
+  ...
+# Subtest: bootstrapper is opt-in and requests separate beta upgrade consent
+ok 437 - bootstrapper is opt-in and requests separate beta upgrade consent
+  ---
+  duration_ms: 0.485232
+  type: 'test'
+  ...
+# Subtest: installer choice and upgrade guidance have translations in three languages
+ok 438 - installer choice and upgrade guidance have translations in three languages
+  ---
+  duration_ms: 3.12513
+  type: 'test'
+  ...
+# Subtest: AccentPalette stores RGB rather than swapped BGRA and avoids Windows-managed ColorizationColor
+ok 439 - AccentPalette stores RGB rather than swapped BGRA and avoids Windows-managed ColorizationColor
+  ---
+  duration_ms: 1.217885
+  type: 'test'
+  ...
+# Subtest: 15s preview restores the immediately previous active theme, not the original saved Windows baseline
+ok 440 - 15s preview restores the immediately previous active theme, not the original saved Windows baseline
+  ---
+  duration_ms: 8.173569
+  type: 'test'
+  ...
+# Subtest: Preview automatically reverts before another regular operation and never mutates baseline backup
+ok 441 - Preview automatically reverts before another regular operation and never mutates baseline backup
+  ---
+  duration_ms: 4.876269
+  type: 'test'
+  ...
+# Subtest: Malformed preview journal stays present and prevents unsafe writes
+ok 442 - Malformed preview journal stays present and prevents unsafe writes
+  ---
+  duration_ms: 1.110634
+  type: 'test'
+  ...
+# Subtest: Windhawk simple editor accepts only three known mods and hex colors
+ok 443 - Windhawk simple editor accepts only three known mods and hex colors
+  ---
+  duration_ms: 0.8564
+  type: 'test'
+  ...
+# Subtest: Windhawk editor changes only owned appended color rules and restores user rules on disable
+ok 444 - Windhawk editor changes only owned appended color rules and restores user rules on disable
+  ---
+  duration_ms: 20.233615
+  type: 'test'
+  ...
+# Subtest: Native mod launch and simple settings IPC are fixed allowlists and require consent
+ok 445 - Native mod launch and simple settings IPC are fixed allowlists and require consent
+  ---
+  duration_ms: 2.393868
+  type: 'test'
+  ...
+# Subtest: Parses and compares supported Windhawk versions
+ok 446 - Parses and compares supported Windhawk versions
+  ---
+  duration_ms: 1.49957
+  type: 'test'
+  ...
+# Subtest: Requires a stable Windhawk 1.x runtime and leaves pilot mods for manual management
+ok 447 - Requires a stable Windhawk 1.x runtime and leaves pilot mods for manual management
+  ---
+  duration_ms: 0.373613
+  type: 'test'
+  ...
+# Subtest: Only opens the known official Windhawk and pilot-mod pages
+ok 448 - Only opens the known official Windhawk and pilot-mod pages
+  ---
+  duration_ms: 0.367854
+  type: 'test'
+  ...
+# Subtest: Optional color sync preserves unrelated user settings, updates the active theme, and restores owned styles
+ok 449 - Optional color sync preserves unrelated user settings, updates the active theme, and restores owned styles
+  ---
+  duration_ms: 24.207735
+  type: 'test'
+  ...
+# Subtest: User edits to managed or subsequently appended styles stop synchronization and are never restored over
+ok 450 - User edits to managed or subsequently appended styles stop synchronization and are never restored over
+  ---
+  duration_ms: 25.659153
+  type: 'test'
+  ...
+# Subtest: An interrupted write is journaled and can be restored after the CLI becomes available
+ok 451 - An interrupted write is journaled and can be restored after the CLI becomes available
+  ---
+  duration_ms: 6.2496
+  type: 'test'
+  ...
+# Subtest: A detected concurrent CLI write is recorded and prevents automatic overwrite on recovery
+ok 452 - A detected concurrent CLI write is recorded and prevents automatic overwrite on recovery
+  ---
+  duration_ms: 5.390935
+  type: 'test'
+  ...
+# Subtest: A missing mod or a rejected restoration dry run cannot partially modify the other mods
+ok 453 - A missing mod or a rejected restoration dry run cannot partially modify the other mods
+  ---
+  duration_ms: 1.163293
+  type: 'test'
+  ...
+# Subtest: Recovery uses the recorded owned keys even when a later version changes the style layout
+ok 454 - Recovery uses the recorded owned keys even when a later version changes the style layout
+  ---
+  duration_ms: 11.603428
+  type: 'test'
+  ...
+# Subtest: Recovery restores legacy journals created before owned keys were recorded
+ok 455 - Recovery restores legacy journals created before owned keys were recorded
+  ---
+  duration_ms: 12.617457
+  type: 'test'
+  ...
+# Subtest: Requires a private Windhawk configuration and refuses to restore into another account
+ok 456 - Requires a private Windhawk configuration and refuses to restore into another account
+  ---
+  duration_ms: 13.860279
+  type: 'test'
+  ...
+# Subtest: Theme-derived text and directly managed backgrounds meet the 4.5:1 contrast threshold
+ok 457 - Theme-derived text and directly managed backgrounds meet the 4.5:1 contrast threshold
+  ---
+  duration_ms: 0.289347
+  type: 'test'
+  ...
+# Subtest: Accent and explicitly configured main text colors remain independent across all three mods
+ok 458 - Accent and explicitly configured main text colors remain independent across all three mods
+  ---
+  duration_ms: 0.354364
+  type: 'test'
+  ...
+# Subtest: Beta CLI uses the published JSON protocol and only accepts active per-user configurations
+ok 459 - Beta CLI uses the published JSON protocol and only accepts active per-user configurations
+  ---
+  duration_ms: 1.847885
+  type: 'test'
+  ...
+# Subtest: The IPC requires explicit consent and uses the visible preset theme
+ok 460 - The IPC requires explicit consent and uses the visible preset theme
+  ---
+  duration_ms: 1.859002
+  type: 'test'
+  ...
+# Subtest: Background color sync is skipped outside the desktop and reads the visible theme
+ok 461 - Background color sync is skipped outside the desktop and reads the visible theme
+  ---
+  duration_ms: 1.169783
+  type: 'test'
+  ...
+# Subtest: gating asks only for the chosen element and never mutates while checking
+ok 462 - gating asks only for the chosen element and never mutates while checking
+  ---
+  duration_ms: 1.684309
+  type: 'test'
+  ...
+# Subtest: pinned installer refuses unapproved download, unapproved upgrade and untrusted redirects
+ok 463 - pinned installer refuses unapproved download, unapproved upgrade and untrusted redirects
+  ---
+  duration_ms: 9.648573
+  type: 'test'
+  ...
+# Subtest: single-element configure owns only the explicitly chosen Styler, and restores it
+ok 464 - single-element configure owns only the explicitly chosen Styler, and restores it
+  ---
+  duration_ms: 19.036761
+  type: 'test'
+  ...
+# Subtest: guided UI keeps an editable draft and uses consented targeted IPC only on apply
+ok 465 - guided UI keeps an editable draft and uses consented targeted IPC only on apply
+  ---
+  duration_ms: 1.396014
+  type: 'test'
+  ...
+# Subtest: Windows preview normalizes untrusted accent / mode inputs and never evaluates CSS code
+ok 466 - Windows preview normalizes untrusted accent / mode inputs and never evaluates CSS code
+  ---
+  duration_ms: 0.822439
+  type: 'test'
+  ...
+# Subtest: Windows simulation has independent, reversible draft / before-after without touching eDEX
+ok 467 - Windows simulation has independent, reversible draft / before-after without touching eDEX
+  ---
+  duration_ms: 0.67667
+  type: 'test'
+  ...
+# Subtest: Windows color manager updates unchanged preview fields but retains intentionally modified draft
+ok 468 - Windows color manager updates unchanged preview fields but retains intentionally modified draft
+  ---
+  duration_ms: 0.211279
+  type: 'test'
+  ...
+# Subtest: Preview model rejects invalid hex and returns defensive copies
+ok 469 - Preview model rejects invalid hex and returns defensive copies
+  ---
+  duration_ms: 0.236266
+  type: 'test'
+  ...
+# Subtest: Both embedded and standalone Windows preview scripts load before theme-studio
+ok 470 - Both embedded and standalone Windows preview scripts load before theme-studio
+  ---
+  duration_ms: 3.234214
+  type: 'test'
+  ...
+# Subtest: The Windows simulation is separate from native Windows theme actions
+ok 471 - The Windows simulation is separate from native Windows theme actions
+  ---
+  duration_ms: 0.319091
+  type: 'test'
+  ...
+# Subtest: English, German and Traditional Chinese expose all Windows preview labels
+ok 472 - English, German and Traditional Chinese expose all Windows preview labels
+  ---
+  duration_ms: 3.174835
+  type: 'test'
+  ...
+# Subtest: wizard names the real cause: missing, disabled, per-user inactive, or incompatible
+ok 473 - wizard names the real cause: missing, disabled, per-user inactive, or incompatible
+  ---
+  duration_ms: 0.778283
+  type: 'test'
+  ...
+# Subtest: real beta CLI adapter can provision the missing Start menu Styler, disabled first
+ok 474 - real beta CLI adapter can provision the missing Start menu Styler, disabled first
+  ---
+  duration_ms: 2.836495
+  type: 'test'
+  ...
+# Subtest: failed Windhawk CLI operations are returned without claiming the module was installed
+ok 475 - failed Windhawk CLI operations are returned without claiming the module was installed
+  ---
+  duration_ms: 0.257358
+  type: 'test'
+  ...
+# Subtest: setup controls keep consent and errors in the visible modal and prevent concurrent operations
+ok 476 - setup controls keep consent and errors in the visible modal and prevent concurrent operations
+  ---
+  duration_ms: 0.806716
+  type: 'test'
+  ...
+# Subtest: Windhawk style apply uses visible startup preset rather than a stale global theme
+ok 477 - Windhawk style apply uses visible startup preset rather than a stale global theme
+  ---
+  duration_ms: 0.611872
+  type: 'test'
+  ...
+# Subtest: Reads supported Windows theme data without applying it
+ok 478 - Reads supported Windows theme data without applying it
+  ---
+  duration_ms: 2.468551
+  type: 'test'
+  ...
+# Subtest: Reads UTF-16LE theme files and rejects non-theme or oversized files
+ok 479 - Reads UTF-16LE theme files and rejects non-theme or oversized files
+  ---
+  duration_ms: 6.188777
+  type: 'test'
+  ...
+# Subtest: Migrates the previous flat registry backup to versioned key/value entries
+ok 480 - Migrates the previous flat registry backup to versioned key/value entries
+  ---
+  duration_ms: 2.652678
+  type: 'test'
+  ...
+# Subtest: Applies multiple registry values with one original snapshot and restores them
+ok 481 - Applies multiple registry values with one original snapshot and restores them
+  ---
+  duration_ms: 12.866641
+  type: 'test'
+  ...
+# Subtest: Restores values from a legacy partial backup without touching newer values
+ok 482 - Restores values from a legacy partial backup without touching newer values
+  ---
+  duration_ms: 2.878779
+  type: 'test'
+  ...
+# Subtest: Rolls back every value and removes a newly-created backup when applying a later value fails
+ok 483 - Rolls back every value and removes a newly-created backup when applying a later value fails
+  ---
+  duration_ms: 2.391134
+  type: 'test'
+  ...
+# Subtest: Rejects an unverified registry write and rolls back before committing
+ok 484 - Rejects an unverified registry write and rolls back before committing
+  ---
+  duration_ms: 2.074066
+  type: 'test'
+  ...
+# Subtest: A malformed read-back cannot confirm a removed registry value
+ok 485 - A malformed read-back cannot confirm a removed registry value
+  ---
+  duration_ms: 2.538246
+  type: 'test'
+  ...
+# Subtest: Keeps recovery information when rollback cannot be verified
+ok 486 - Keeps recovery information when rollback cannot be verified
+  ---
+  duration_ms: 2.227788
+  type: 'test'
+  ...
+# Subtest: Preserves a preexisting Windows backup when an additional apply fails
+ok 487 - Preserves a preexisting Windows backup when an additional apply fails
+  ---
+  duration_ms: 3.485873
+  type: 'test'
+  ...
+# Subtest: Rolls back a partial restore and preserves its backup when a restore write fails
+ok 488 - Rolls back a partial restore and preserves its backup when a restore write fails
+  ---
+  duration_ms: 3.904334
+  type: 'test'
+  ...
+# Subtest: Reconciles profile restores and applies as one rollback-safe registry transaction
+ok 489 - Reconciles profile restores and applies as one rollback-safe registry transaction
+  ---
+  duration_ms: 11.198729
+  type: 'test'
+  ...
+# Subtest: Rolls registry values and backup state back when restore commit fails
+ok 490 - Rolls registry values and backup state back when restore commit fails
+  ---
+  duration_ms: 4.898502
+  type: 'test'
+  ...
+# Subtest: Recovers a registry transaction left behind by a process exit
+ok 491 - Recovers a registry transaction left behind by a process exit
+  ---
+  duration_ms: 3.724213
+  type: 'test'
+  ...
+# Subtest: Does not roll back a committed theme restore when journal cleanup fails
+ok 492 - Does not roll back a committed theme restore when journal cleanup fails
+  ---
+  duration_ms: 3.691464
+  type: 'test'
+  ...
+# Subtest: Emergency restore can recover managed values when the transaction journal is damaged
+ok 493 - Emergency restore can recover managed values when the transaction journal is damaged
+  ---
+  duration_ms: 4.137496
+  type: 'test'
+  ...
+# Subtest: Covers distinct Windows switches and migrates the former combined toggle
+ok 494 - Covers distinct Windows switches and migrates the former combined toggle
+  ---
+  duration_ms: 0.275605
+  type: 'test'
+  ...
+# Subtest: Reports Windows build limits without treating experimental taskbar size as verified
+ok 495 - Reports Windows build limits without treating experimental taskbar size as verified
+  ---
+  duration_ms: 0.314945
+  type: 'test'
+  ...
+# Subtest: Windows theme IPC reports verified registry writes without claiming a visual result
+ok 496 - Windows theme IPC reports verified registry writes without claiming a visual result
+  ---
+  duration_ms: 2.194047
+  type: 'test'
+  ...
+# Subtest: Encodes DWM DWORD separately from the RGBA Windows AccentPalette
+ok 497 - Encodes DWM DWORD separately from the RGBA Windows AccentPalette
+  ---
+  duration_ms: 1.51298
+  type: 'test'
+  ...
+# Subtest: Theme profile synchronization restores features removed from the active profile
+ok 498 - Theme profile synchronization restores features removed from the active profile
+  ---
+  duration_ms: 2.416963
+  type: 'test'
+  ...
+1..498
+# tests 498
+# suites 0
+# pass 496
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 0
+# duration_ms 3113.166756
+
+--- Chromium Preset-Smoke ---
+Chromium DPR 1: TEST -> B -> TEST: identical DOM rectangles; no automatic save/repack; hidden panels, taskdock size and settings draft preserved.
+Chromium DPR 1.5: TEST -> B -> TEST: identical DOM rectangles; no automatic save/repack; hidden panels, taskdock size and settings draft preserved.
+
+--- Chromium Vorschau-Komponenten (vor letzter Startpreset-Korrektur) ---
+responsive: {'before': [10, 20, 240, 120, 59, 240], 'during': [20, 30, 360, 180, 0, 240], 'after': [10, 20, 240, 120, 59, 240], 'calls': 2, 'styleSame': True, 'attr': False, 'count': 1}
+native preview HTML renderer: live data updates, safe label and small viewport OK

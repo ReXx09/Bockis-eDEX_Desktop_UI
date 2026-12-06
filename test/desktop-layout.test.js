@@ -446,3 +446,31 @@ test("Closing the picker while the folder chooser is open prevents reopening", a
   await pending;
   assert.deepEqual(fixture.openedPages, ["regular"]);
 });
+
+test("Full-grid mode uses the entire workspace even with stored scaling margins", () => {
+  const state = { layout:{clock:{gx:3,gy:3,gw:4,gh:4,zone:"edge"}}, settings:{windowZoneEnabled:false,edgeZoneEnabled:false,windowZoneMargins:{left:18,right:18,top:8,bottom:8}} };
+  const context = {window:{edexRendererState:state,innerWidth:1000,innerHeight:800},document:{getElementById:()=>null},gridSize:()=>10,occupiedLayoutRects:()=>[]};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,"..","src","renderer","desktop-layout.js"),"utf8"),context);
+  const api=context.window.edexDesktopLayout;
+  const el={dataset:{panelId:"clock"}};
+  assert.equal(api.panelZoneMode(el),"workspace");
+  assert.equal(api.centralZoneRect().width,1000);
+  assert.equal(api.centralZoneRect().height,800);
+  assert.equal(api.findPanelZonePosition(el).x,30);
+  assert.equal(api.findPanelZonePosition(el).w,40);
+});
+
+test('restored preset skips startup collision repacking and serializes geometry across restart',()=>{
+  const renderer=fs.readFileSync(path.join(__dirname,'../src/renderer.js'),'utf8');
+  const state={preservePresetGeometry:true,presetTaskDockFixed:true,displayUiScale:0.85,bootstrap:{settings:{presetLayoutRevision:3}},layout:{clock:{gx:1,gy:2,gw:4,gh:5,zone:'edge'},hwinfo:{gx:7,gy:3,gw:12,gh:8}},desktopEnabled:false,pathCards:[],settings:{}};
+  const original=JSON.stringify(state.layout);let builds=0;
+  const context={state,window:{edexRendererState:state,innerWidth:1000,innerHeight:800},document:{getElementById:()=>null},gridSize:()=>20,dockEnabled:()=>true,snapAllLayoutToGrid:()=>{throw Error('unexpected snap')},normalizeSavedLayout:()=>{throw Error('unexpected repack')},persistLayout:()=>{throw Error('unexpected save')},buildLayout:()=>builds++,queueMicrotask:()=>{throw Error('unexpected queued save')}};
+  const start=renderer.indexOf('  if (!state.preservePresetGeometry) snapAllLayoutToGrid();');
+  const end=renderer.indexOf('  bindTerminal();',start);
+  assert.ok(start>=0&&end>start);vm.runInNewContext(renderer.slice(start,end),context);
+  assert.equal(builds,1);assert.equal(JSON.stringify(state.layout),original);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/renderer/desktop-layout.js'),'utf8'),context);
+  const saved=context.window.edexDesktopLayout.currentDisplayLayout();
+  assert.equal(saved.uiScale,0.85);assert.equal(saved.layoutRevision,3);assert.equal(saved.preservePresetGeometry,true);assert.equal(saved.presetTaskDockFixed,true);assert.equal(JSON.stringify(saved.layout),original);
+  assert.equal(saved.presetViewport.grid,20);
+});

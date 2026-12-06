@@ -6,7 +6,7 @@ window.edexComponentVersions = Object.freeze({
     cpu: "v1.0.2",
     ram: "v1.0.2",
     toplist: "v1.0.2",
-    globe: "v2.0.3",
+    globe: "v2.0.4",
     conninfo: "v1.0.2",
     calendar: "v1.0.2",
     drives: "v1.0.2",
@@ -30,7 +30,7 @@ window.edexComponentVersions = Object.freeze({
     windhawk: "v1.0.5"
   }),
   features: Object.freeze({
-    "theme-studio": "v2.1.2",
+    "theme-studio": "v2.2.0",
     "panel-transfer": "v1.0.4",
     "task-dock": "v1.0.2",
     "window-embedding": "v1.0.3",

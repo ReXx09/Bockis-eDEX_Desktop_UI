@@ -306,9 +306,15 @@ div#mod_hardwareInspector_inner > .hwinfo-prereq {
 }
 
 .hardware-gauge {
+    --hardware-gauge-fill: var(--hardware-accent);
     min-width: 0;
     text-align: center;
 }
+.hardware-gauge.tone-low { --hardware-gauge-fill: #7ee7ff; }
+.hardware-gauge.tone-medium { --hardware-gauge-fill: #8bff7a; }
+.hardware-gauge.tone-high { --hardware-gauge-fill: #ffd45a; }
+.hardware-gauge.tone-critical { --hardware-gauge-fill: #ff6262; }
+.hardware-gauge.tone-unknown { --hardware-gauge-fill: var(--hardware-accent); }
 
 .hardware-gauge svg {
     display: block;
@@ -324,7 +330,7 @@ div#mod_hardwareInspector_inner > .hwinfo-prereq {
 }
 
 .hardware-gauge-track { stroke: var(--hardware-track); }
-.hardware-gauge-fill { stroke: var(--hardware-accent); }
+.hardware-gauge-fill { stroke: var(--hardware-gauge-fill); }
 
 .hardware-gauge text {
     fill: currentColor;
@@ -337,6 +343,9 @@ div#mod_hardwareInspector_inner > .hwinfo-prereq {
     display: block;
     font-size: 0.7em;
     overflow-wrap: anywhere;
+}
+.hardware-gauge text {
+    fill: var(--hardware-gauge-fill);
 }
 
 .hardware-metrics,
@@ -421,3 +430,154 @@ div#mod_hardwareInspector_inner > .hwinfo-prereq {
     .hardware-memory { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); }
     .hardware-drive { grid-template-columns: minmax(3rem, auto) minmax(0, 1fr); }
 }
+
+.hardware-diagnostics { min-width: 0; font-size: 0.75em; margin: 0.4em 0; }
+.hardware-diagnostics summary { cursor: pointer; }
+.hardware-diagnostics pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18em; overflow: auto; user-select: text; }
+
+.hardware-mapping { margin-top: .6em; border-top: 1px solid var(--hardware-line); padding-top: .4em; min-width: 0; }
+.hardware-mapping summary { cursor: pointer; font-size: .78em; }
+.hardware-mapping-fields { display: grid; gap: .45em; margin-top: .45em; min-width: 0; }
+.hardware-mapping-fields label { display: grid; gap: .2em; font-size: .8em; min-width: 0; }
+.hardware-mapping-fields select { width: 100%; max-width: 100%; font-size: 1em; }
+.hardware-mapping-fields button { background: transparent; color: inherit; border: 1px solid var(--hardware-line); font: inherit; font-size: .78em; padding: .3em; cursor: pointer; }
+.hardware-mapping-fields small { overflow-wrap: anywhere; }
+
+/* Native overview: theme-aware SVG, no image or network dependency. */
+.hwinfo-panel [data-hardware-dashboard][hidden],.hwinfo-panel [data-hardware-overview][hidden],.hwinfo-panel [data-overview-editor][hidden]{display:none!important}
+.hardware-overview-mode{display:flex;align-items:center;gap:.5em;margin:.4em 0}
+.hardware-overview-mode select{max-width:100%}
+.hardware-overview-svg{display:block;width:100%;height:auto;--ov-accent:var(--color_r, #35d6e8);color:inherit;text-anchor:middle;font-family:inherit}
+.hardware-overview-svg .ov-frame{fill:var(--panel-bg,#151c26);stroke:currentColor;stroke-opacity:.7;stroke-width:2}
+.hardware-overview-svg .ov-shell{fill:var(--hardware-surface,#202d37);stroke:currentColor;stroke-opacity:.6;stroke-width:1.5}
+.hardware-overview-svg { --ov-low:#7ee7ff; --ov-medium:#8bff7a; --ov-high:#ffd45a; --ov-critical:#ff6262; }
+.hardware-overview-svg .ov-rim,.hardware-overview-svg .ov-fill{fill:none;stroke:currentColor;stroke-width:5}
+.hardware-overview-svg .ov-ticks{fill:none;stroke:currentColor;stroke-opacity:.55;stroke-width:5;stroke-dasharray:2 5}
+.hardware-overview-svg .ov-track{fill:none;stroke:currentColor;stroke-width:5;stroke-opacity:.18}
+.hardware-overview-svg .ov-cap,.hardware-overview-svg .ov-segment-off{fill:currentColor;opacity:.18}
+.hardware-overview-svg .ov-segment-on,.hardware-overview-svg .ov-label,.hardware-overview-svg .ov-value{fill:currentColor}
+.hardware-overview-svg .ov-value{font-weight:700}
+.hardware-overview-svg .ov-label{letter-spacing:.4px}
+.hardware-custom-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:repeat(3,minmax(42px,1fr)); gap:3px; min-height:150px; border:1px dashed currentColor; padding:3px; }
+.hardware-custom-grid button { min-width:0; overflow-wrap:anywhere; cursor:grab; font-size:10px; }
+.hardware-custom-grid button[aria-pressed="true"] { outline:2px solid currentColor; outline-offset:-2px; }
+.hardware-custom-grid small { display:block; }
+
+/* Overview occupies the panel content box, not a width-derived document. */
+.hwinfo-panel.hardware-overview-active { overflow:hidden; gap:0; }
+.hwinfo-panel > [data-hardware-status][hidden] { display:none!important; }
+.hwinfo-panel > [data-hardware-overview]:not([hidden]) { flex:1 1 0; min-height:0; min-width:0; width:100%; overflow:hidden; }
+.hwinfo-panel > [data-hardware-overview] > .hardware-overview-svg { width:100%; height:100%; max-height:100%; }
+.hardware-setup-content {
+    text-align:left;
+    min-width:0;
+    --hardware-line: currentColor;
+    --hardware-surface: var(--panel-bg,#151c26);
+    display:grid;
+    gap:.7rem;
+}
+.hardware-setup-content [hidden] { display:none!important; }
+.hardware-setup-toolbar {
+    background: linear-gradient(180deg, rgba(var(--color_r), var(--color_g), var(--color_b), .08), rgba(0,0,0,.12));
+}
+.hardware-setup-shell {
+    display:grid;
+    grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr);
+    gap:.85rem;
+    min-height:0;
+}
+.hardware-setup-sidebar {
+    display:flex;
+    flex-direction:column;
+    gap:.35rem;
+    padding:.7rem;
+    border:1px solid var(--hardware-line);
+    background: color-mix(in srgb, var(--hardware-surface) 88%, transparent);
+    min-width:0;
+}
+.hardware-setup-nav {
+    width:100%;
+    min-width:0;
+    text-align:left;
+    background: rgba(0,0,0,.16);
+    border:1px solid transparent;
+    color:inherit;
+    font:inherit;
+    padding:.55rem .75rem;
+    cursor:pointer;
+}
+.hardware-setup-nav:hover,
+.hardware-setup-nav:focus-visible {
+    background: rgba(var(--color_r), var(--color_g), var(--color_b), .12);
+    border-color: color-mix(in srgb, var(--hardware-line) 72%, transparent);
+}
+.hardware-setup-nav.active {
+    background: rgba(var(--color_r), var(--color_g), var(--color_b), .18);
+    border-left:3px solid currentColor;
+    font-weight:700;
+}
+.hardware-setup-main {
+    display:flex;
+    flex-direction:column;
+    gap:.7rem;
+    min-width:0;
+    min-height:0;
+}
+.hardware-setup-page {
+    display:grid;
+    gap:.7rem;
+    min-width:0;
+}
+.hardware-setup-card {
+    min-width:0;
+    margin:0;
+    padding:.75rem;
+    border:1px solid var(--hardware-line);
+    background: color-mix(in srgb, var(--hardware-surface) 94%, transparent);
+}
+.hardware-setup-card-title {
+    margin:0 0 .55rem;
+    font-size:.82em;
+    font-weight:700;
+    letter-spacing:.03em;
+    text-transform:uppercase;
+}
+.hardware-setup-grid {
+    display:grid;
+    grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+    gap:.55rem;
+    min-width:0;
+}
+.hardware-setup-field {
+    display:grid;
+    gap:.25rem;
+    min-width:0;
+    font-size:.82em;
+}
+.hardware-setup-field span {
+    opacity:.92;
+}
+.hardware-setup-field select,
+.hardware-setup-field input {
+    width:100%;
+    max-width:100%;
+}
+.hardware-setup-content [data-hardware-setup-preview] { max-width:540px; margin:.5em auto; }
+.hardware-setup-content [data-connect-preview-image] { display:block; width:100%; max-width:540px; height:auto; margin:.5em auto; }
+.hardware-setup-content [data-connect-preview-status] { display:block; overflow-wrap:anywhere; }
+.hardware-setup-content .hardware-mapping-fields { max-height:24em; overflow:auto; }
+.hardware-setup-content .hardware-diagnostics summary { display:flex; align-items:center; gap:.5rem; }
+@container hardware-panel (max-width: 52em) {
+    .hardware-setup-shell { grid-template-columns: minmax(0, 1fr); }
+    .hardware-setup-sidebar { flex-direction:row; flex-wrap:wrap; }
+    .hardware-setup-nav { width:auto; flex:1 1 12rem; }
+}
+
+.hardware-overview-svg .ov-fill.tone-low{stroke:var(--ov-low);}
+.hardware-overview-svg .ov-fill.tone-medium{stroke:var(--ov-medium);}
+.hardware-overview-svg .ov-fill.tone-high{stroke:var(--ov-high);}
+.hardware-overview-svg .ov-fill.tone-critical{stroke:var(--ov-critical);}
+.hardware-overview-svg .ov-segment-on.tone-low{fill:var(--ov-low);}
+.hardware-overview-svg .ov-segment-on.tone-medium{fill:var(--ov-medium);}
+.hardware-overview-svg .ov-segment-on.tone-high{fill:var(--ov-high);}
+.hardware-overview-svg .ov-segment-on.tone-critical{fill:var(--ov-critical);}

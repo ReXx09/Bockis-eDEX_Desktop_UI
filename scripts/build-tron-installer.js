@@ -32,6 +32,7 @@ try {
   fs.writeFileSync(assemblyInfo, [
     '[assembly: System.Reflection.AssemblyTitle("Bockis-eDEX Desktop UI Setup")]',
     '[assembly: System.Reflection.AssemblyProduct("Bockis-eDEX Desktop UI")]',
+    `[assembly: System.Reflection.AssemblyCompany(${JSON.stringify(metadata.author)})]`,
     `[assembly: System.Reflection.AssemblyVersion("${buildVersion}")]`,
     `[assembly: System.Reflection.AssemblyFileVersion("${buildVersion}")]`,
     `[assembly: System.Reflection.AssemblyInformationalVersion("${version}")]`,
@@ -39,6 +40,7 @@ try {
   ].join('\n'), 'utf8');
   const args = [
     '/nologo',
+    '/codepage:65001',
     '/target:exe',
     '/optimize+',
     `/out:${installer}`,
@@ -46,6 +48,7 @@ try {
     '/reference:System.dll',
     '/reference:System.Windows.Forms.dll',
     '/reference:System.Drawing.dll',
+    '/reference:System.ServiceProcess.dll',
     bootstrapSource,
     languageSource,
     assemblyInfo

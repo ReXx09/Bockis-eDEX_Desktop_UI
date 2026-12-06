@@ -5,6 +5,7 @@
 Bockis-eDEX Desktop UI ist eine weiterentwickelte und angepasste Fassung des Projekts:
 
 - Originalprojekt: https://github.com/bananamax9113/edex-desktop-organizer
+- Herausgeber dieser Weiterentwicklung: ReXx09
 - Aktuelle Quelle: https://github.com/ReXx09/Bockis-eDEX_Desktop_UI
 - Lizenzangabe des Originalprojekts: GNU General Public License v3.0
 

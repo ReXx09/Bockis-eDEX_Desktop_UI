@@ -7,7 +7,7 @@
 
   function isInteractiveClickTarget(target) {
     return Boolean(target?.closest?.(
-      ".modal_popup, button, input, select, textarea, a, [contenteditable='true'], [role='dialog']"
+      ".modal_popup, .live-grid-overlay, button, input, select, textarea, a, [contenteditable='true'], [role='dialog'], dialog[open]"
     ));
   }
 
@@ -182,6 +182,7 @@
   function snapAllLayoutToGrid() {
     const current = state();
     Object.keys(current.layout).forEach((id) => {
+      if (id === "dock") return; // fixed viewport chrome, not a grid panel
       current.layout[id] = { ...current.layout[id], ...snapBoxVwVh(current.layout[id]) };
     });
     if (current.desktopStage) {
@@ -196,6 +197,10 @@
     const current = state();
     return {
       displayIndex: current.displayIndex,
+      uiScale: current.displayUiScale,
+      layoutRevision: Number(current.bootstrap?.settings?.presetLayoutRevision || 0),
+      presetViewport: { width: workspaceRect().width, height: workspaceRect().height, grid: gridSize() },
+      ...(current.preservePresetGeometry ? { preservePresetGeometry: true, presetTaskDockFixed: current.presetTaskDockFixed !== false } : {}),
       dockEnabled: dockEnabled(),
       dockPosition: current.displayDockSettings?.position || current.settings?.dockPosition || "bottom",
       dockWidth: current.displayDockSettings?.width || current.settings?.dockWidth || 720,
@@ -479,14 +484,15 @@
 
   function panelZoneMode(el) {
     const id = el?.dataset?.panelId;
-    return id && state().layout[id]?.zone === "edge" ? "edge" : "workspace";
+    return state().settings.windowZoneEnabled !== false && state().settings.edgeZoneEnabled !== false && id && state().layout[id]?.zone === "edge" ? "edge" : "workspace";
   }
 
-  function centralZoneRect(marginOverride = null) {
-    const ws = workspaceRect();
+  function centralZoneRect(marginOverride = null, geometry = null) {
+    const ws = geometry?.workspace || workspaceRect();
+    if (!marginOverride && state().settings.windowZoneEnabled === false) return { x: 0, y: 0, width: ws.width, height: ws.height };
     const margins = marginOverride || state().settings.windowZoneMargins || {};
     const raster = (value) => Math.max(0, Math.min(45, Math.round(Number(value) || 0)));
-    const grid = gridSize();
+    const grid = geometry?.grid || gridSize();
     const gridWidth = Math.floor(ws.width / grid) * grid;
     const gridHeight = Math.floor(ws.height / grid) * grid;
     const left = raster(margins.left) * grid;
@@ -778,6 +784,10 @@
     document.documentElement.style.setProperty("--scrollbar-track", panelLight);
     if (document.documentElement && document.documentElement.dataset) {
       document.documentElement.dataset.scrollbarStyle = scrollbarVariant;
+      // Settings contains both theme surfaces and a fixed dark preview header.
+      // Mark light themes so navigation remains readable without recoloring the preview.
+      const surfaceLuma = surfaceRgb ? (parseInt(surfaceRgb[1], 16) * .299 + parseInt(surfaceRgb[2], 16) * .587 + parseInt(surfaceRgb[3], 16) * .114) : panelLuma;
+      document.documentElement.dataset.themeSurface = surfaceLuma > 150 ? "light" : "dark";
     }
     document.documentElement.style.setProperty("--snap-gap", `${snapGap()}px`);
     applyUiMetrics();
@@ -791,9 +801,10 @@
       : null;
     const wp = perDisplayWallpaper || wallpaperId || current.settings.wallpaper || "grid";
     const wallpaperClass = perDisplayWallpaper ? " per-display-wallpaper" : "";
+    const nativeGridClass = current.settings.desktopMouseMode !== "overlay" && wp === "grid" ? " native-grid-background" : "";
     const interactionClasses = [...document.body.classList].filter((name) => name.startsWith("is-"));
     document.body.className = [
-      `desktop-shell wp-${wp} icon-pack-${current.settings.desktopIconPack || "standard"} cursor-pack-${current.settings.desktopCursorPack || "system"} contrast-${current.settings.contrastMode || "standard"} panel-style-${theme.panelStyle || "square"}${wallpaperClass}`,
+      `desktop-shell wp-${wp} icon-pack-${current.settings.desktopIconPack || "standard"} cursor-pack-${current.settings.desktopCursorPack || "system"} contrast-${current.settings.contrastMode || "standard"} panel-style-${theme.panelStyle || "square"}${wallpaperClass}${nativeGridClass}`,
       ...interactionClasses
     ].join(" ");
     if (!options.preview) {

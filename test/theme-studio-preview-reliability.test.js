@@ -10,7 +10,7 @@ const { configureThemeStore, resolveDisplayedThemeName } = require("../lib/theme
 
 const sources = path.join(__dirname, "..");
 
-test("Studio selects the actual startup-preset theme instead of stale base settings", () => {
+test("Studio selects the committed desktop theme independently of saved presets", () => {
   const userDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "bockis-preview-"));
   const store = createStore(userDir, path.join(sources, "assets/themes"));
   try {
@@ -20,10 +20,10 @@ test("Studio selects the actual startup-preset theme instead of stale base setti
       { name: "Gaming", settings: { theme: "blade-rexx" } },
       { name: "Other", settings: { theme: "tron" } }
     ] };
-    assert.equal(resolveDisplayedThemeName(settings), "blade-rexx");
-    assert.equal(resolveDisplayedThemeName({ ...settings, startupPreset: "Other" }), "tron");
+    assert.equal(resolveDisplayedThemeName(settings), "blade");
+    assert.equal(resolveDisplayedThemeName({ ...settings, startupPreset: "Other" }), "blade");
     assert.equal(resolveDisplayedThemeName({ ...settings, startupPreset: "nonexistent" }), "blade");
-    assert.equal(resolveDisplayedThemeName({ ...settings, presets: [{ name: "Gaming", settings: { theme: "deleted" } }] }), "tron");
+    assert.equal(resolveDisplayedThemeName({ ...settings, presets: [{ name: "Gaming", settings: { theme: "deleted" } }] }), "blade");
     assert.equal(resolveDisplayedThemeName({ theme: "blade" }), "blade");
   } finally {
     configureThemeStore(null);
@@ -122,7 +122,7 @@ test("Both embedded and standalone Studio include the preview queue script", () 
   assert.match(studio, /await resetDesktopPreview\(\);\s*theme = await api\(\)\.themeStudioLoad\(name\)/);
 });
 
-test("Activating a theme updates a conflicting startup preset so the theme survives restart", () => {
+test("Activating a theme updates only the working configuration, never a conflicting preset", () => {
   const main = fs.readFileSync(path.join(sources, "main.js"), "utf8");
   const start = main.indexOf('ipcMain.handle("theme-studio-activate",');
   const end = main.indexOf('ipcMain.handle("get-theme",', start);
@@ -149,7 +149,7 @@ test("Activating a theme updates a conflicting startup preset so the theme survi
   vm.runInNewContext(main.slice(start, end), context);
   const result = handlers.get("theme-studio-activate")({}, "blade-rexx");
   assert.equal(result.settings.theme, "blade-rexx");
-  assert.equal(result.settings.presets[0].settings.theme, "blade-rexx");
+  assert.equal(result.settings.presets[0].settings.theme, "blade");
   assert.equal(result.settings.presets[0].settings.gridSize, 40);
   assert.equal(result.settings.presets[1].settings.theme, "tron");
   assert.equal(result.settings.presets[0].layout.widgets.length, 0);
@@ -160,7 +160,7 @@ test("Activating a theme updates a conflicting startup preset so the theme survi
 test("User can load the actual visible desktop palette without silently saving it", async () => {
   const studio = fs.readFileSync(path.join(sources, "src/theme-studio.js"), "utf8");
   const start = studio.indexOf('      if (action === "use-desktop-theme") {');
-  const end = studio.indexOf('      if (action === "preview") {', start);
+  const end = studio.indexOf('      if (action === "reset") {', start);
   assert.ok(start > 0 && end > start);
   let resets = 0;
   let refreshes = 0;

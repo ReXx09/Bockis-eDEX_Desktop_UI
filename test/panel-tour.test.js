@@ -21,7 +21,7 @@ test("panel addition reports localized success and duplicate messages", async ()
   const context = {
     PANEL_META: { clock: { title: "Clock", box: {} } },
     state: { layout: {}, settings: { firstRun: { completed: false } } },
-    window: { edexI18n: {
+    window: { edexMonitorLayout: require("../src/renderer/monitor-layout-settings"), edexI18n: {
       t: (key, values = {}) => translations[key].replace(/\{(\w+)\}/g, (_, name) => values[name]),
       translateDynamic: (value) => value
     } },
@@ -120,6 +120,7 @@ function panelSetupFixture(id, saveSettings, options = {}) {
       value: "", checked: false, disabled: false,
       addEventListener: (type, callback) => { listeners[type] = callback; },
       click: () => listeners.click?.(),
+      emit: (type) => listeners[type]?.(),
       ...properties
     };
     controls.set(selector, element);
@@ -175,7 +176,8 @@ function panelSetupFixture(id, saveSettings, options = {}) {
       createElement: () => modal,
       body: { appendChild: (node) => { node.isConnected = true; } }
     },
-    window: { edex: { saveSettings, transferWidget: options.transferWidget }, confirm: () => true },
+    window: { edexMonitorLayout: require("../src/renderer/monitor-layout-settings"), edex: { saveSettings, transferWidget: options.transferWidget }, confirm: () => true },
+    showThemedConfirmDialog: async () => options.confirmTransfer !== false,
     Event: class { constructor(type) { this.type = type; } },
     panelSetupId: () => id,
     closeCardMenus() {}, colorToFill: (value) => value || "",
@@ -349,7 +351,7 @@ function targetPanelFixture(persistLayout, position = { x: 2, y: 3, w: 80, h: 90
   const messages = [];
   const context = {
     state, PANEL_META: { clock: { title: "Clock", box: {} } },
-    window: {}, findEmptyBox: (box) => box,
+    window: { edexMonitorLayout: require("../src/renderer/monitor-layout-settings") }, findEmptyBox: (box) => box,
     findPanelZonePosition: () => position,
     applyBoxPx: (box, x, y, w, h) => Object.assign(box, { x, y, w, h }),
     persistLayout, rebuildWorkspace() {}, toast: (message) => messages.push(message)
@@ -487,7 +489,7 @@ test("confirmed panel moves wait for the destination through the preload and mai
   const destination = targetPanelFixture(() => new Promise((resolve) => { resolveTarget = resolve; }));
   destination.context.window.edex = targetApi;
   const listenerStart = renderer.indexOf("  window.edex.onReceiveWidget((widget, transferId) => {");
-  const listenerEnd = renderer.indexOf("\n  setupDesktopClickThrough();", listenerStart);
+  const listenerEnd = renderer.indexOf("\n  setupDesktopClickThrough(state.settings.desktopMouseMode);", listenerStart);
   vm.runInNewContext(renderer.slice(listenerStart, listenerEnd), destination.context);
   let sourceWrites = 0;
   const source = panelSetupFixture("clock", async (patch) => {
@@ -500,6 +502,8 @@ test("confirmed panel moves wait for the destination through the preload and mai
   source.controls.get("#panel-zone").value = "edge";
   source.controls.get("#panel-name").value = "New clock";
   const moved = source.save.click();
+  // The themed confirmation is asynchronous. Let the accepted transfer reach the target.
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(source.state.layout.clock.title, "New clock");
   assert.equal(destination.state.layout.clock.title, "New clock");
   assert.equal(sourceWrites, 0);
@@ -540,6 +544,7 @@ test("saved panel settings refresh other displays without overwriting an unfinis
     },
     window: {
       edex: { onSettingsUpdated: (handler) => { onSettingsUpdated = handler; } },
+      edexMonitorLayout: require("../src/renderer/monitor-layout-settings"),
       edexI18n: { setLocale: noop },
       edexEffects: { refreshMem: async () => { ramRefreshes++; } }
     },
@@ -583,4 +588,17 @@ test("folder panel font scale belongs to the folder card, not a phantom layout p
   assert.equal(saved.displayLayout.pathCards[0].fontScale, 1.4);
   assert.equal(saved.displayLayout.layout.path, undefined);
   assert.equal(fixture.card.fontScale, 1.4);
+});
+
+ test("clock picker and HEX field synchronize and save the selected color", async () => {
+  const patches = [];
+  const fixture = panelSetupFixture("clock", async patch => { patches.push(patch); return {settings: patch}; });
+  const picker = fixture.controls.get("#panel-clock-led"), hex = fixture.controls.get("#panel-clock-led-hex");
+  picker.value = "#ff4242"; picker.emit("input");
+  assert.equal(hex.value, "#ff4242");
+  hex.value = "#ABCD12"; hex.emit("input");
+  assert.equal(picker.value, "#ABCD12");
+  picker.value = "#13aa22"; picker.emit("change");
+  await fixture.save.click();
+  assert.equal(patches[0].clockLedColor, "#13aa22");
 });

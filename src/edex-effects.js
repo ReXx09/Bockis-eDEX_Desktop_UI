@@ -3,10 +3,12 @@
   let globeInstance = null;
   let globeGen = 0;
   let globeGrid = null;
+  let globeObserver = null;
+  let globeEvents = null;
+  let globeResize = null;
   let animateTimer = null;
   let globeInitTimer = null;
   let globeConnectionsTimer = null;
-  let globeRefreshConnections = null;
   let globeConnections = [];
   let globeFilter = "world";
   let globeView = "globe";
@@ -18,6 +20,10 @@
   let hwTimer = null;
   let hardwareSensorTimer = null;
   let topTimer = null;
+  const performancePolicy = window.edexPerformanceProfile;
+  let profile = performancePolicy.normalize();
+  let timings = performancePolicy.intervals(profile);
+  let running = false;
   let topSort = "cpu";
   let trafficHistory = { up: [], down: [] };
   let cpuHistory = [];
@@ -54,35 +60,19 @@
     animateTimer = globeInitTimer = null;
     if (globeConnectionsTimer) clearTimeout(globeConnectionsTimer);
     globeConnectionsTimer = null;
-    globeRefreshConnections = null;
     globeConnections = [];
-    const host = document.getElementById("mod_globe_innercontainer");
-    host?.querySelector("canvas")?.remove();
+    globeObserver?.disconnect();
+    globeObserver = null;
+    globeEvents?.abort();
+    globeEvents = null;
+    globeResize = null;
+    const old = globeInstance;
     globeInstance = null;
-  }
-
-  function wait(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
-  function globeBox(host, placeholder) {
-    const w = Math.floor(
-      placeholder?.clientWidth
-      || host.clientWidth
-      || host.parentElement?.clientWidth
-      || 220
-    );
-    const heading = [...host.children].reduce((sum, el) => {
-      if (el === placeholder || el.tagName === "CANVAS" || el.tagName === "H3") return sum;
-      return sum + (el.offsetHeight || 0);
-    }, 0);
-    const h = Math.floor(
-      placeholder?.clientHeight
-      || Math.max(0, host.clientHeight - heading)
-      || Math.round(w * 0.92)
-      || 180
-    );
-    return { w: Math.max(120, w), h: Math.max(120, h) };
+    if (old) {
+      old.active = false;
+      try { old.renderer?.getContext?.()?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* optional extension */ }
+      old.domElement?.remove();
+    }
   }
 
   function escapeGlobeText(value) {
@@ -124,152 +114,136 @@
     if (canvas) canvas.hidden = listMode;
     if (placeholder) placeholder.hidden = listMode;
     if (list) list.hidden = !listMode;
+    if (!listMode) globeResize?.();
     host.querySelectorAll("[data-globe-view]").forEach((button) => {
       button.classList.toggle("on", button.dataset.globeView === globeView);
+      button.setAttribute("aria-pressed", String(button.dataset.globeView === globeView));
     });
   }
 
   async function initGlobe() {
-    const gen = globeGen;
     const host = document.getElementById("mod_globe_innercontainer");
-    const placeholder = document.getElementById("mod_globe_canvas_placeholder");
-    if (!host || !window.ENCOM || !window.edex?.getGlobeGrid) return;
-
-    host.querySelector("canvas")?.remove();
-
-    try {
-      if (!globeGrid?.tiles?.length) globeGrid = await window.edex.getGlobeGrid();
-      if (gen !== globeGen) return;
-      if (!globeGrid?.tiles?.length) throw new Error("missing globe tiles");
-
-      let size = { w: 0, h: 0 };
-      for (let i = 0; i < 40; i += 1) {
-        size = globeBox(host, placeholder);
-        if (size.w > 80 && size.h > 80) break;
-        await wait(80);
-        if (gen !== globeGen) return;
+    const stage = document.getElementById("mod_globe_canvas_placeholder");
+    if (!host || !stage) return;
+    stopGlobe();
+    stage.classList.remove("globe-error");
+    const gen = globeGen;
+    const alive = () => gen === globeGen && host.isConnected;
+    const api = window.edexGlobeOptions;
+    let raw = {};
+    try { raw = JSON.parse(host.closest('[data-globe-options]')?.dataset.globeOptions || '{}'); } catch { /* defaults */ }
+    const opts = api.normalize(raw);
+    globeView = opts.view;
+    globeFilter = opts.filter;
+    globeEvents = new AbortController();
+    const signal = globeEvents.signal;
+    const filterButtons = host.querySelectorAll('[data-globe-filter]');
+    const viewButtons = host.querySelectorAll('[data-globe-view]');
+    host.querySelector('.globe-filters').hidden = !opts.controls;
+    host.querySelector('.globe-view-switch').hidden = !opts.controls;
+    const updateFilter = () => filterButtons.forEach(button => {
+      const selected = button.dataset.globeFilter === globeFilter;
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    const colors = { outgoing: '#00f6ff', incoming: '#00ff75', local: '#ffd23c' };
+    function drawConnections() {
+      renderConnectionList(host, globeConnections);
+      const filtered = globeFilter === 'world' ? globeConnections : globeConnections.filter(item => item.direction === globeFilter);
+      const visible = filtered.filter(item => item.geo && Number.isFinite(item.geo.lat) && Number.isFinite(item.geo.lon));
+      const counts = globeConnections.reduce((result, item) => {
+        if (Object.hasOwn(result, item.direction)) result[item.direction] += 1;
+        return result;
+      }, { outgoing: 0, incoming: 0, local: 0 });
+      const info = host.querySelector('.mod_globe_headerInfo');
+      if (info) info.textContent = `${globeFilter.toUpperCase()} · OUT ${counts.outgoing} · IN ${counts.incoming} · LOCAL ${counts.local}`;
+      if (!globeInstance?.scene) return;
+      for (const marker of globeInstance.markers || []) marker.remove?.();
+      globeInstance.markers.length = 0;
+      for (const item of visible.slice(0, 100)) {
+        const direction = Object.hasOwn(colors, item.direction) ? item.direction : 'outgoing';
+        const marker = globeInstance.addMarker(item.geo.lat, item.geo.lon, opts.labels ? `${item.process}:${item.port}` : ' ', false, 1.18, colors[direction]);
+        if (!opts.labels && marker?.labelSprite) marker.labelSprite.visible = false;
       }
-
+    }
+    for (const button of viewButtons) button.addEventListener('click', () => {
+      globeView = button.dataset.globeView === 'list' ? 'list' : 'globe';
+      applyGlobeView(host);
+    }, { signal });
+    for (const button of filterButtons) button.addEventListener('click', () => {
+      globeFilter = button.dataset.globeFilter || 'world';
+      updateFilter();
+      drawConnections();
+    }, { signal });
+    updateFilter();
+    applyGlobeView(host);
+    // The list remains usable even if WebGL or the tile grid is unavailable.
+    const refreshConnections = async () => {
+      if (!alive()) return;
+      try {
+        const connections = await window.edex?.getLiveConnections?.();
+        if (!alive()) return;
+        globeConnections = Array.isArray(connections) ? connections : [];
+        drawConnections();
+      } catch (err) { console.warn('globe connections failed', err); }
+      if (alive()) globeConnectionsTimer = setTimeout(refreshConnections, opts.refreshSeconds * 1000);
+    };
+    refreshConnections();
+    try {
+      if (!window.ENCOM || !window.edex?.getGlobeGrid) throw new Error('missing globe engine');
+      if (!globeGrid?.tiles?.length) globeGrid = await window.edex.getGlobeGrid();
+      if (!alive()) return;
+      if (!globeGrid?.tiles?.length) throw new Error('missing globe tiles');
+      const size = api.viewport(stage.clientWidth, stage.clientHeight) || { width: 1, height: 1 };
       const color = themeRgb().css;
       const globeTheme = window.__edexTheme?.globe || {};
-      globeInstance = new window.ENCOM.Globe(size.w, size.h, {
-        font: "Rajdhani",
-        data: [],
-        tiles: globeGrid.tiles,
-        baseColor: globeTheme.base || color,
-        markerColor: globeTheme.marker || color,
-        pinColor: globeTheme.pin || color,
-        satelliteColor: globeTheme.satellite || color,
-        scale: 1.05,
-        viewAngle: 0.63,
-        dayLength: 1000 * 45,
-        introLinesDuration: 2000,
-        introLinesColor: globeTheme.marker || color,
-        introLinesPersistent: true,
-        maxPins: 300,
-        maxMarkers: 100
+      const instance = new window.ENCOM.Globe(size.width, size.height, {
+        font: 'Rajdhani', data: [], tiles: globeGrid.tiles,
+        baseColor: globeTheme.base || color, markerColor: globeTheme.marker || color,
+        pinColor: globeTheme.pin || color, satelliteColor: globeTheme.satellite || color,
+        scale: 1.05, viewAngle: 0.63,
+        dayLength: opts.rotation ? opts.rotationSeconds * 1000 : Infinity,
+        introLinesDuration: 2000, introLinesColor: globeTheme.marker || color,
+        introLinesPersistent: true, maxPins: 300, maxMarkers: 100
       });
-
-      if (gen !== globeGen) return;
-      placeholder?.remove();
-      const canvas = globeInstance.domElement;
-      canvas.style.width = "100%";
-      canvas.style.height = "auto";
-      canvas.style.flex = "1 1 auto";
-      host.appendChild(canvas);
-
-      const bg = getComputedStyle(document.documentElement).getPropertyValue("--color_light_black").trim() || "#05080d";
-      globeInstance.init(bg, () => {
-        if (gen !== globeGen || !globeInstance) return;
-        const filterButtons = host.querySelectorAll("[data-globe-filter]");
-        const viewButtons = host.querySelectorAll("[data-globe-view]");
-        viewButtons.forEach((button) => {
-          button.classList.toggle("on", button.dataset.globeView === globeView);
-          button.addEventListener("click", () => {
-            globeView = button.dataset.globeView === "list" ? "list" : "globe";
-            applyGlobeView(host);
-          });
-        });
+      globeInstance = instance;
+      const canvas = instance.domElement;
+      stage.appendChild(canvas);
+      const bg = getComputedStyle(document.documentElement).getPropertyValue('--color_light_black').trim() || '#05080d';
+      instance.init(bg, () => {
+        if (!alive() || globeInstance !== instance) return;
+        globeResize = () => {
+          if (!alive() || globeView !== 'globe') return;
+          if (api.resize(instance, stage.clientWidth, stage.clientHeight, opts.zoom) && pageActive()) instance.tick();
+        };
+        globeObserver = new ResizeObserver(globeResize);
+        globeObserver.observe(stage);
         applyGlobeView(host);
-        filterButtons.forEach((button) => {
-          button.classList.toggle("on", button.dataset.globeFilter === globeFilter);
-          button.addEventListener("click", () => {
-            globeFilter = button.dataset.globeFilter || "world";
-            filterButtons.forEach((item) => item.classList.toggle("on", item.dataset.globeFilter === globeFilter));
-            renderConnectionList(host, globeConnections || []);
-            if (globeConnectionsTimer) clearTimeout(globeConnectionsTimer);
-            globeRefreshConnections?.();
-          });
-        });
+        drawConnections();
         const tick = () => {
-          if (gen !== globeGen || !globeInstance) return;
-          if (pageActive()) globeInstance.tick();
-          animateTimer = setTimeout(() => requestAnimationFrame(tick), 1000 / 5);
+          if (!alive() || globeInstance !== instance) return;
+          if (pageActive() && globeView === 'globe' && stage.clientWidth && stage.clientHeight) instance.tick();
+          animateTimer = setTimeout(() => requestAnimationFrame(tick), timings.globe);
         };
         tick();
-        const refreshConnections = async () => {
-          if (gen !== globeGen || !globeInstance || !window.edex?.getLiveConnections) return;
-          try {
-            const connections = await window.edex.getLiveConnections();
-            if (gen !== globeGen || !globeInstance) return;
-            globeConnections = connections;
-            renderConnectionList(host, connections);
-            const filtered = globeFilter === "world"
-              ? connections
-              : connections.filter((item) => item.direction === globeFilter);
-            const visible = filtered.filter((item) => item.geo && Number.isFinite(item.geo.lat) && Number.isFinite(item.geo.lon));
-            for (const marker of globeInstance.markers || []) marker.remove?.();
-            if (Array.isArray(globeInstance.markers)) globeInstance.markers.length = 0;
-            const colors = {
-              outgoing: "#00f6ff",
-              incoming: "#00ff75",
-              local: "#ffd23c"
-            };
-            visible.forEach((item) => {
-              const direction = colors[item.direction] ? item.direction : "outgoing";
-              globeInstance.addMarker(
-                item.geo.lat,
-                item.geo.lon,
-                `${item.process}:${item.port}`,
-                false,
-                1.18,
-                colors[direction]
-              );
-            });
-            const info = document.querySelector(".mod_globe_headerInfo");
-            if (info && visible.length) {
-              const counts = visible.reduce((result, item) => {
-                const direction = colors[item.direction] ? item.direction : "outgoing";
-                result[direction] += 1;
-                return result;
-              }, { outgoing: 0, incoming: 0, local: 0 });
-              info.textContent = `${globeFilter.toUpperCase()} · OUT ${counts.outgoing} · IN ${counts.incoming} · LOCAL ${counts.local}`;
-            }
-          } catch (err) {
-            console.warn("globe connections failed", err);
-          }
-          globeConnectionsTimer = setTimeout(refreshConnections, 15000);
-        };
-        globeRefreshConnections = refreshConnections;
-        refreshConnections();
-        setTimeout(() => {
-          if (gen !== globeGen || !globeInstance) return;
+        if (opts.satellites) setTimeout(() => {
+          if (!alive() || globeInstance !== instance) return;
           const constellation = [];
-          for (let i = 0; i < 2; i += 1) {
-            for (let j = 0; j < 3; j += 1) {
-              constellation.push({
-                lat: 50 * i - 30 + 15 * Math.random(),
-                lon: 120 * j - 120 + 30 * i,
-                altitude: Math.random() * 0.4 + 1.3
-              });
-            }
-          }
-          try { globeInstance.addConstellation(constellation); } catch { /* ignore */ }
+          for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) constellation.push({
+            lat: 50 * i - 30 + 15 * Math.random(), lon: 120 * j - 120 + 30 * i,
+            altitude: Math.random() * 0.4 + 1.3
+          });
+          try { instance.addConstellation(constellation); } catch { /* optional animation */ }
         }, 2000);
       });
     } catch (err) {
-      console.warn("globe init failed", err);
-      if (placeholder) placeholder.textContent = "GLOBE OFFLINE";
+      if (!alive()) return;
+      console.warn('globe init failed', err);
+      stage.classList.add('globe-error');
+      stage.querySelector('h3').textContent = 'GLOBE OFFLINE';
+      host.querySelector('.globe-view-switch').hidden = false;
+      globeView = 'list';
+      applyGlobeView(host);
     }
   }
 
@@ -699,7 +673,7 @@
       const version = result.pawnIoVersion ? ` v${result.pawnIoVersion}` : "";
       const messages = {
         ready: result.pawnIoInstalled
-          ? `Live-Sensoren verfügbar · PawnIO${version}`
+          ? `Live-Sensoren verfügbar · PawnIO${version} (Registry)`
           : "Live-Sensoren verfügbar · PawnIO fehlt, Werte ggf. unvollständig",
         "missing-driver": "PawnIO nicht gefunden · Treiber installieren",
         waiting: "Keine Sensorwerte gemeldet",
@@ -709,12 +683,14 @@
       let statusText = messages[result.state] || "Unbekannter Hardware-Monitor-Status";
       if (result.state === "waiting" && result.error) statusText += ` · ${result.error}`;
       if (result.state === "missing-driver" && result.error) statusText += ` · ${result.error}`;
+      if (result.pawnIoService) statusText += ` · PawnIO service: ${result.pawnIoService}`;
+      if (result.elevated === false) statusText += " · Ohne Administratorrechte (Teilzugriff möglich)";
       if (result.state === "ready" && result.error) statusText += ` · Teilzugriff: ${result.error}`;
       setStatus(result.state || "error", statusText);
       lists.forEach((list) => list.replaceChildren());
       renderDashboards(result);
-      if (result.state !== "ready") return;
-      const sensors = selectHardwareSensors(result.sensors || [], 6);
+      if (result.state !== "ready" || !lists.length) return;
+      const sensors = selectHardwareSensors((result.sensors || []).filter(sensor => typeof sensor.value === "number" && Number.isFinite(sensor.value)), 6);
       lists.forEach((list) => sensors.forEach((sensor) => {
         const row = document.createElement("div");
         row.className = "hwinfo-sensor-reading";
@@ -803,6 +779,7 @@
 
   function start() {
     stop();
+    running = true;
     document.querySelectorAll("[data-top-sort]").forEach((button) => {
       button.addEventListener("click", () => {
         topSort = button.dataset.topSort || "cpu";
@@ -845,44 +822,57 @@
     if (document.getElementById("mod_globe")) {
       globeInitTimer = setTimeout(() => initGlobe(), 400);
     }
+    startPolling(true);
+    if (document.getElementById("mod_coderain_canvas")) startRain();
+  }
+
+  function startPolling(immediate) {
     if (document.getElementById("mod_netstat")) {
-      refreshNetstat();
-      netTimer = setInterval(() => { if (pageActive()) refreshNetstat(); }, 12000);
+      if (immediate) refreshNetstat();
+      netTimer = setInterval(() => { if (pageActive()) refreshNetstat(); }, timings.net);
     }
     if (document.getElementById("mod_conninfo")) {
-      refreshTraffic();
-      trafficTimer = setInterval(() => { if (pageActive()) refreshTraffic(); }, 6000);
+      if (immediate) refreshTraffic();
+      trafficTimer = setInterval(() => { if (pageActive()) refreshTraffic(); }, timings.traffic);
     }
     if (document.getElementById("mod_cpuinfo")) {
-      refreshCpu();
-      cpuTimer = setInterval(() => { if (pageActive()) refreshCpu(); }, 5000);
+      if (immediate) refreshCpu();
+      cpuTimer = setInterval(() => { if (pageActive()) refreshCpu(); }, timings.cpu);
     }
     if (document.getElementById("mod_ramwatcher")) {
-      refreshMem();
-      memTimer = setInterval(() => { if (pageActive()) refreshMem(); }, 5000);
+      if (immediate) refreshMem();
+      memTimer = setInterval(() => { if (pageActive()) refreshMem(); }, timings.mem);
     }
     if (document.getElementById("sys_uptime")) {
-      refreshSys();
-      sysTimer = setInterval(() => { if (pageActive()) refreshSys(); }, 12000);
+      if (immediate) refreshSys();
+      sysTimer = setInterval(() => { if (pageActive()) refreshSys(); }, timings.sys);
     }
     const hasHardwareInfo = Boolean(document.getElementById("mod_hardwareInspector"));
     const hasHardwarePanel = Boolean(document.querySelector("[data-hardware-status], [data-hardware-sensors]"));
-    if (hasHardwareInfo) refreshHardware();
+    if (immediate && hasHardwareInfo) refreshHardware();
     if (hasHardwarePanel) {
-      refreshHardwareSensors();
+      if (immediate) refreshHardwareSensors();
       hwTimer = setInterval(() => {
         if (!pageActive()) return;
         refreshHardware();
-      }, 30000);
+      }, timings.hw);
       hardwareSensorTimer = setInterval(() => {
         if (pageActive()) refreshHardwareSensors();
-      }, 2000);
+      }, timings.sensor);
     }
     if (document.getElementById("mod_toplist_table")) {
-      refreshToplist();
-      topTimer = setInterval(() => { if (pageActive()) refreshToplist(); }, 15000);
+      if (immediate) refreshToplist();
+      topTimer = setInterval(() => { if (pageActive()) refreshToplist(); }, timings.top);
     }
-    if (document.getElementById("mod_coderain_canvas")) startRain();
+  }
+  function setPerformanceProfile(value) {
+    const next = performancePolicy.normalize(value);
+    if (JSON.stringify(next) === JSON.stringify(profile)) return;
+    profile = next; timings = performancePolicy.intervals(profile);
+    if (running) { stopPolling(); startPolling(false); }
+  }
+  function performanceStatus() {
+    return { profile: {...profile}, intervals: {...timings}, active: { net:netTimer!==null, traffic:trafficTimer!==null, cpu:cpuTimer!==null, mem:memTimer!==null, sys:sysTimer!==null, hw:hwTimer!==null, sensor:hardwareSensorTimer!==null, top:topTimer!==null, globe:Boolean(globeInstance), rain:rainRaf!==null } };
   }
 
   function stopRain() {
@@ -976,7 +966,7 @@
         return;
       }
       if (!pageActive()) return;
-      if (rainLast && ts - rainLast < 140) return; // ~7 fps — canvas text is CPU-bound
+      if (rainLast && ts - rainLast < timings.rain) return; // capped canvas text rendering
       rainLast = ts;
       const { ctx, w, h, cols, drops, baseSpeed } = rainState;
       const font = rainOpts.fontSize;
@@ -1003,7 +993,7 @@
     rainRaf = requestAnimationFrame(tick);
   }
 
-  function stop() {
+  function stopPolling() {
     if (netTimer) clearInterval(netTimer);
     if (trafficTimer) clearInterval(trafficTimer);
     if (cpuTimer) clearInterval(cpuTimer);
@@ -1013,9 +1003,13 @@
     if (hardwareSensorTimer) clearInterval(hardwareSensorTimer);
     if (topTimer) clearInterval(topTimer);
     netTimer = trafficTimer = cpuTimer = memTimer = sysTimer = hwTimer = hardwareSensorTimer = topTimer = null;
+  }
+  function stop() {
+    running = false;
+    stopPolling();
     stopRain();
     stopGlobe();
   }
 
-  window.edexEffects = { start, stop, initGlobe, refreshNetstat, refreshMem, setRainOptions };
+  window.edexEffects = { start, stop, setPerformanceProfile, performanceStatus, initGlobe, refreshNetstat, refreshMem, setRainOptions, refreshHardwareSensors };
 })();

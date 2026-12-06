@@ -36,9 +36,6 @@
 .bockis-studio .studio-preview-drawer{position:fixed;z-index:2147482000;top:76px;right:20px;width:520px;height:720px;max-width:calc(100vw - 40px);max-height:calc(100vh - 32px);overflow:auto;margin:0;padding:16px;background:#07121b;border:2px solid #ffb84d;border-radius:8px;box-shadow:0 18px 60px #000b}
 .bockis-studio[data-preview-open="true"] .studio-preview-drawer[hidden]{display:block!important}
 .bockis-studio[data-preview-open="true"] .studio-preview-drawer{animation:studio-preview-open .16s ease-out}
-.settings-modal.settings-with-external-preview .theme-studio-in-settings .studio-preview-drawer {
-  position:fixed!important;top:1rem;right:1rem;width:min(23vw,520px);max-height:calc(100vh - 2rem);
-}
 @keyframes studio-preview-open{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
 .bockis-studio .studio-library-detail {
   border:1px solid #285563;border-radius:5px;padding:18px;
@@ -76,9 +73,6 @@
 @media(max-width:760px){.bockis-studio .studio-subpage[data-studio-page="colors"] .studio-colors{grid-template-columns:1fr;}}
 @media(max-width:650px){.bockis-studio .studio-subpage[data-studio-page="panels"]{grid-template-columns:1fr}}
 @media(max-width:600px){.bockis-studio .studio-preview-toggle{margin-left:0;width:100%}.bockis-studio .studio-preview-drawer{top:12px;right:12px;width:calc(100vw - 24px);max-height:calc(100vh - 24px)}}
-@media(max-width:900px){
-  .settings-modal.settings-with-external-preview .theme-studio-in-settings .studio-preview-drawer {width:34vw}
-}
 @media(max-width:760px){.bockis-studio .studio-library-list{grid-template-columns:1fr}.bockis-studio .studio-library-row{grid-template-columns:1fr}.bockis-studio .studio-library-actions{justify-content:flex-start}}
 
 /* Independent text color: borders and graphs retain --studio-accent. */
@@ -260,3 +254,92 @@
 .bockis-studio :is(.studio-preview,.studio-design-sample)[data-panel-style="heavy"] {border:4px solid var(--studio-accent);border-radius:0;box-shadow:inset 0 0 0 1px var(--studio-accent)}
 .bockis-studio .studio-design-sample[data-panel-style="rounded"] {border-radius:14px}
 .bockis-studio .studio-design-sample[data-panel-style="glass"] {border-radius:8px;backdrop-filter:blur(8px);box-shadow:inset 0 0 22px #000b,0 0 14px color-mix(in srgb,var(--studio-accent) 22%,transparent)}
+
+/* Static, interactive Theme Studio sample: no sensor or filesystem requests. */
+.bockis-studio .studio-scroll-demo {margin:10px 0;min-width:0;border:1px solid var(--studio-accent);background:var(--studio-surface);color:var(--studio-text);font-family:var(--studio-main-font);}
+.bockis-studio .studio-demo-title {display:flex;align-items:center;justify-content:space-between;gap:4px;padding:5px 7px;color:var(--studio-heading);border-bottom:1px solid var(--studio-accent);font-size:12px;}
+.bockis-studio .studio-demo-controls {display:flex;gap:3px;color:var(--studio-button-text);}
+.bockis-studio .studio-demo-controls i {font-style:normal;border:1px solid var(--studio-accent);width:19px;text-align:center;line-height:18px;}
+.bockis-studio .studio-demo-tabs {display:flex;gap:5px;padding:5px 7px;color:var(--studio-secondary-text);font-size:11px;}
+.bockis-studio .studio-demo-tabs span {border:1px solid var(--studio-accent);padding:3px 6px;}
+.bockis-studio .studio-demo-scroll {height:118px;overflow:scroll;outline-offset:-2px;}
+.bockis-studio .studio-demo-scroll:focus-visible {outline:1px solid var(--studio-accent);}
+.bockis-studio .studio-demo-file-list {min-width:max(620px, calc(100% + 160px));font-size:12px;}
+.bockis-studio .studio-demo-file-list > div {display:grid;grid-template-columns:150px 1fr;gap:12px;padding:6px 9px;border-bottom:1px solid color-mix(in srgb,var(--studio-accent) 25%,transparent);}
+.bockis-studio .studio-demo-file-list small {color:var(--studio-secondary-text);}
+.bockis-studio .studio-demo-file-list > div:is(:hover,.is-selected) {background:color-mix(in srgb,var(--studio-accent) 17%,var(--studio-surface));}
+.bockis-studio .studio-demo-cursor {display:inline-block;width:.65em;height:1.05em;vertical-align:-.15em;background:var(--studio-cursor,currentColor);}
+.bockis-studio [data-cursor-style="bar"] .studio-demo-cursor {width:2px;}
+.bockis-studio [data-cursor-style="underline"] .studio-demo-cursor {height:2px;vertical-align:baseline;}
+.bockis-studio .studio-compare-preview {margin:0;}
+
+.bockis-studio .studio-compare-preview[data-panel-style] {overflow:hidden;}
+
+/* Save/activate chooser: real dialog, styled with active eDEX roles. */
+.bockis-studio .studio-save-dialog {
+  --save-accent: rgb(var(--color_r,0),var(--color_g,234),var(--color_b,255));
+  --save-surface: var(--color_light_black,#07121b);
+  --save-text: var(--color_text,#cdebf1);
+  width: min(520px,calc(100vw - 32px)); max-height: calc(100vh - 32px);
+  overflow: auto; margin: auto; padding: 0; border-radius: 0;
+  border: 1px solid var(--save-accent); background: var(--save-surface); color: var(--save-text);
+  font-family: var(--studio-main-font,inherit);
+}
+.bockis-studio .studio-save-dialog::backdrop {background:rgba(0,0,0,.68)}
+.bockis-studio .studio-save-dialog form {padding:clamp(12px,3vw,24px)}
+.bockis-studio .studio-save-dialog .studio-save-kicker {color:var(--save-accent);font-size:.8em;letter-spacing:.13em;margin-bottom:8px}
+.bockis-studio .studio-save-dialog h2 {color:var(--color_heading_text,var(--save-text));font-size:1.35em;letter-spacing:.04em;border-bottom:1px solid var(--save-accent);padding-bottom:10px}
+.bockis-studio .studio-save-dialog p {color:var(--color_secondary_text,var(--save-text));line-height:1.5}
+.bockis-studio .studio-save-dialog .studio-save-options {gap:10px}
+.bockis-studio .studio-save-dialog button {border:1px solid color-mix(in srgb,var(--save-accent) 60%,transparent);background:var(--save-surface);color:var(--color_button_text,var(--save-text));font:inherit;border-radius:0;min-height:36px;white-space:normal}
+.bockis-studio .studio-save-dialog .studio-save-options button {padding:12px;gap:4px;overflow-wrap:anywhere;width:100%}
+.bockis-studio .studio-save-dialog .studio-save-options button strong {color:var(--color_button_text,var(--save-text));font-size:1.05em}
+.bockis-studio .studio-save-dialog .studio-save-options button small {color:var(--color_secondary_text,var(--save-text));line-height:1.4}
+.bockis-studio .studio-save-dialog button.studio-save-apply {border:1px solid var(--save-accent);border-left-width:3px;background:color-mix(in srgb,var(--save-accent) 13%,var(--save-surface))}
+.bockis-studio .studio-save-dialog button:hover {background:color-mix(in srgb,var(--save-accent) 18%,var(--save-surface));border-color:var(--save-accent)}
+.bockis-studio .studio-save-dialog button:focus-visible {outline:2px solid var(--save-accent);outline-offset:2px}
+
+/* Visual Theme Studio: one expandable picker per field, in the existing editor. */
+.bockis-studio .studio-visual-field{min-width:0;grid-column:1/-1;}
+.bockis-studio .studio-visual-field select[hidden]{display:none!important}
+.bockis-studio .studio-visual-field .settings-design-picker{width:100%;min-width:0;}
+.bockis-studio .studio-visual-field .settings-design-summary{display:flex;align-items:center;gap:.6rem;min-height:44px;padding:5px 8px;list-style:none;cursor:pointer;border:1px solid var(--settings-line,#35535e);color:var(--settings-ink,#cdebf1);}
+.bockis-studio .studio-visual-field .settings-design-summary::-webkit-details-marker{display:none}
+.bockis-studio .studio-visual-field .settings-design-summary::after{content:'▾';margin-left:auto}
+.bockis-studio .studio-visual-field details[open]>.settings-design-summary::after{content:'▴'}
+.bockis-studio .studio-visual-field .settings-design-summary .settings-design-sample{width:76px;flex:none;}
+.bockis-studio .studio-visual-field .settings-design-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:7px;margin:6px 0;}
+.bockis-studio .studio-visual-field .settings-design-tile{min-width:0;width:100%;margin:0;padding:5px;display:flex;flex-direction:column;align-items:stretch;gap:4px;white-space:normal;color:var(--settings-ink,#cdebf1);border:1px solid var(--settings-line,#35535e);background:var(--settings-surface,#0a151a);text-align:center;cursor:pointer;}
+.bockis-studio .studio-visual-field .settings-design-tile[aria-pressed=true],.bockis-studio .studio-visual-field .settings-design-tile:hover{border-color:#72eaff}
+.bockis-studio .studio-visual-field .settings-design-sample{min-width:0;display:flex;align-items:center;justify-content:center;aspect-ratio:16/9;overflow:hidden;background:var(--studio-bg,#080e12);}
+.bockis-studio .studio-visual-field .settings-design-label{overflow-wrap:anywhere;line-height:1.25;font-size:12px;}
+.bockis-studio .studio-visual-field .settings-design-name{overflow-wrap:anywhere;min-width:0;}
+.bockis-studio .studio-visual-field .settings-design-hint{margin:5px 0;font-size:11px;}
+.bockis-studio .studio-visual-field .settings-design-hint[hidden]{display:none!important}
+.bockis-studio .studio-visual-field .studio-picker-mini{width:90%;height:84%;min-height:0;margin:0;padding:3px;gap:3px;transition:transform 150ms ease;box-sizing:border-box;}
+.bockis-studio .studio-picker-mini .studio-design-sample-head{font-size:7px;line-height:1;letter-spacing:0;padding-bottom:2px;}
+.bockis-studio .studio-picker-mini .studio-frame-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;}
+.bockis-studio .studio-picker-mini .studio-frame-metrics>div{padding:1px;gap:1px;}
+.bockis-studio .studio-picker-mini .studio-frame-metrics small{font-size:6px;}
+.bockis-studio .studio-picker-mini .studio-frame-metrics b{font-size:8px;}
+.bockis-studio .studio-visual-field .settings-design-tile:hover .studio-picker-mini,.bockis-studio .studio-visual-field .settings-design-tile:focus-visible .studio-picker-mini{transform:scale(1.09)}
+.bockis-studio .studio-picker-scroll{display:grid;position:relative;gap:3px;min-height:15px;padding-right:14px;}
+.bockis-studio .studio-picker-scroll>span{display:block;width:85%;height:2px;background:var(--studio-accent);opacity:.28;}
+.bockis-studio .studio-picker-scroll::after{content:'';position:absolute;right:1px;top:0;bottom:0;width:var(--theme-scroll-size);background:var(--scrollbar-track);}
+.bockis-studio .studio-picker-scroll>i{position:absolute;z-index:1;right:1px;top:15%;height:60%;width:var(--theme-scroll-size);box-sizing:border-box;background:var(--theme-scroll-fill);border:var(--theme-scroll-border);border-radius:var(--theme-scroll-radius);box-shadow:var(--theme-scroll-shadow);}
+.bockis-studio .studio-visual-field [data-picker-mode=fonts] .settings-design-grid{grid-template-columns:1fr;max-height:250px;overflow:auto;}
+.bockis-studio .studio-visual-field [data-picker-mode=fonts] .settings-design-tile{flex-direction:row;align-items:center;text-align:left;min-height:36px;gap:8px;}
+.bockis-studio .studio-visual-field [data-picker-mode=fonts] .settings-design-sample{aspect-ratio:auto;width:86px;min-height:26px;flex:none;}
+.bockis-studio .studio-visual-field [data-picker-mode=fonts] .settings-design-label{font-size:15px;}
+.bockis-studio .studio-font-sample{font-size:16px;line-height:1.3;white-space:nowrap;}
+@media(prefers-reduced-motion:reduce){.bockis-studio .studio-visual-field .studio-picker-mini{transition:none!important;transform:none!important;}}
+/* The surrounding Settings styles impose a compact button height. Give tiles a real preview area. */
+.bockis-studio .studio-visual-field [data-picker-mode=tiles] .settings-design-tile{height:auto!important;min-height:84px!important;justify-content:flex-start;}
+.bockis-studio .studio-visual-field [data-picker-mode=tiles] .settings-design-tile>.settings-design-sample{width:100%;height:62px;min-height:62px;flex:none;aspect-ratio:auto;}
+.bockis-studio .studio-visual-field .studio-picker-mini{height:88%;}
+.bockis-studio .studio-visual-field [data-picker-mode=fonts] .settings-design-tile{height:auto!important;min-height:36px!important;}
+.bockis-studio .studio-visual-field .settings-design-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));}
+.bockis-studio .studio-scrollbar-settings .studio-frame-controls>.studio-visual-field{grid-column:1/-1;}
+.bockis-studio .studio-design-hover-note{margin:0 0 8px;padding:5px 8px;border-left:2px solid #72eaff;color:#b7f5ff;background:#142b36;font-size:12px;line-height:1.4;overflow-wrap:anywhere;}
+.bockis-studio .studio-design-hover-note[hidden]{display:none!important;}
+.settings-ux44 .settings-layout-preview[data-preview-page="studio-panels"] .studio-design-hover-note{order:-2;}

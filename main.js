@@ -5,6 +5,7 @@ const path = require("path");
 const os = require("os");
 const fs = require("fs");
 const crypto = require("crypto");
+const { escapePsLiteral } = require("./lib/powershell-literal");
 let nodePty = null;
 try {
   nodePty = require("node-pty");
@@ -17,9 +18,12 @@ for (const stream of [process.stdout, process.stderr]) {
   stream?.on("error", () => {});
 }
 
-const { scanRoot, listFolder, importFiles, buildPlan, executePlan, undoLast } = require("./lib/organizer");
+const { scanRoot, listFolder, importFiles, buildPlan, executePlan, undoLast, pendingRecovery } = require("./lib/organizer");
 const { dirIcon } = require("./lib/icons");
-const { loadSettings, refreshPresetForSave, saveSettings } = require("./lib/settings-store");
+const monitorLayout = require("./src/renderer/monitor-layout-settings");
+const { loadSettings, saveSettings, backupPresetState } = require("./lib/settings-store");
+const presetModel = require("./src/renderer/preset-model");
+const releaseOnboarding = require("./lib/release-onboarding");
 const desktopCustomStore = require("./lib/desktop-customization-store");
 const {
   FEATURES,
@@ -37,7 +41,7 @@ const { provisionSelected } = require("./lib/windhawk-mod-manager");
 const { RUNTIME, prepareVerifiedRuntime } = require("./lib/windhawk-runtime-on-demand");
 const { WALLPAPERS, listThemes, loadTheme, resolveThemeName, resolveDisplayedThemeName, themesDir, configureThemeStore } = require("./lib/themes");
 const { createStore: createThemeStudioStore } = require("./lib/theme-studio-store");
-const { createPanelTransferJournal } = require("./lib/panel-transfer-journal");
+const { createPanelTransferJournal, recoveryDecision } = require("./lib/panel-transfer-journal");
 const {
   applyAppWallpaper,
   restoreWallpaper,
@@ -63,6 +67,7 @@ const {
 const { listDesktopShortcuts } = require("./lib/desktop-shortcuts");
 const { listDrives } = require("./lib/drives");
 const fileSearch = require("./lib/file-search");
+const { commitLoginSettings } = require("./lib/login-settings-transaction");
 const { loadNotes, addNote, updateNote, removeNote } = require("./lib/calendar-store");
 const { getNetStatus, getLiveConnections, getTrafficSample, getCpuMetrics, getMemMetrics, getSysMetrics, loadGlobeGrid, getHardwareInfo, getTopProcesses, getWeather } = require("./lib/net-info");
 const { createHardwareMonitor } = require("./lib/hardware-monitor");
@@ -72,6 +77,47 @@ const hardwareMonitor = createHardwareMonitor({
   appPath: app.getAppPath(),
   resourcesPath: process.resourcesPath
 });
+const { createConnect } = require("./lib/touch-portal-connect");
+const { loadConnectPreferences, saveConnectPreferences } = require("./lib/connect-preferences");
+let connectPrefs = null;
+let connectTrayItem = null;
+function getConnectPrefs() {
+  return connectPrefs || (connectPrefs = loadConnectPreferences(app.getPath("userData")));
+}
+const connectManager = require("./lib/connect-manager").createManager({
+  load: getConnectPrefs,
+  save: prefs => { saveConnectPreferences(app.getPath("userData"), prefs); connectPrefs = prefs; },
+  create: token => createConnect({ rasterizer: require("./lib/overview-export").createRasterizer(BrowserWindow), token, getSnapshot: () => hardwareMonitor.getSnapshot(), getSettings: () => settings, getTheme: () => loadTheme(resolveDisplayedThemeName(settings)) }),
+  onChange: running => { if (connectTrayItem) connectTrayItem.checked = running; }
+});
+async function toggleTouchPortal(item) {
+  if (quitting) return;
+  const result = await connectManager.setEnabled(!connectManager.running);
+  item.checked = result.running;
+  if (result.error) dialog.showErrorBox("BOCKIS eDEX Connect", result.error);
+}
+function showConnectSettings() {
+  const primary = windows.get(screen.getPrimaryDisplay().id);
+  const target = primary && !primary.isDestroyed() ? primary : [...windows.values()].find(win => !win.isDestroyed());
+  if (!target || target.isDestroyed()) { dialog.showErrorBox("BOCKIS Connect", "Monitorfenster nicht verfügbar"); return; }
+  target.show();
+  target.webContents.send("open-monitor-settings", "connect");
+  target.focus();
+}
+function showConnectStatus() {
+  const status = connectManager.status().stats;
+  const detail = status ? `API: 127.0.0.1:8765\n${systemText("Erfolgreiche Hardwareabfragen", "Successful hardware requests", "成功的硬體請求")}: ${status.successes}\n${systemText("Letzte erfolgreiche Abfrage", "Last successful request", "最後成功請求")}: ${status.lastSuccess || "–"}\nHTTP 401: ${status.unauthorized}\nHTTP 503: ${status.failures}\n${systemText("Sensorstatus", "Sensor status", "感測器狀態")}: ${status.sensorState || "–"}` : systemText("Connect ist deaktiviert.", "Connect is disabled.", "Connect 已停用。");
+  dialog.showMessageBox({ type: "info", message: "BOCKIS Connect Manager", detail }).catch(() => {});
+}
+// On-demand only: no extra background timer for the resource diagnostic.
+function showResourceStatus() {
+  const rows = app.getAppMetrics();
+  const fmt = value => Number.isFinite(value) ? value.toFixed(1) : "–";
+  const detail = rows.map(row => `${row.type} · PID ${row.pid}: CPU ${fmt(row.cpu?.percentCPUUsage)} % · RAM ${fmt(Number.isFinite(row.memory?.workingSetSize) ? row.memory.workingSetSize / 1024 : NaN)} MiB`).join("\n");
+  const hw = hardwareMonitor.status();
+  const extra = systemText("Nur Electron-Prozesse; native Hilfsprozesse und Touch Portal sind nicht in dieser RAM-/CPU-Liste enthalten. Momentaufnahme.", "Electron processes only; native helpers and Touch Portal are not included in this RAM/CPU list. Point-in-time sample.", "僅包含 Electron 處理程序；原生輔助程式及 Touch Portal 不包含在此 CPU/RAM 清單。即時快照。 ");
+  dialog.showMessageBox({type:"info",message:"BOCKIS Resource Diagnostics",detail:`${extra}\n\n${detail}\n\nHardware helper PID: ${hw.pid || "–"}\n${hw.helperPath}\nSensor requests: ${hw.requests} · Cache hits: ${hw.cacheHits} · Coalesced: ${hw.coalesced}\nElevated: ${hw.lastSample?.elevated === true ? "yes" : hw.lastSample?.elevated === false ? "no" : "–"} · PawnIO: ${hw.lastSample?.pawnIoService || "–"}`}).catch(()=>{});
+}
 const fileOps = require("./lib/file-ops");
 const { PathPolicy } = require("./lib/path-policy");
 const { compareVersions, fetchLatestRelease } = require("./lib/update-checker");
@@ -127,7 +173,7 @@ function applyFileDragMouseMode(win) {
     win.setIgnoreMouseEvents(false);
     return;
   }
-  win.setIgnoreMouseEvents(true, { forward: true });
+  win.setIgnoreMouseEvents(settings?.desktopMouseMode === "overlay", { forward: true });
 }
 
 function ensureDragIconPath() {
@@ -145,16 +191,24 @@ app.commandLine.appendSwitch("enable-transparent-visuals");
 
 /** @type {Map<number, BrowserWindow>} */
 const windows = new Map();
-let themeStudioWindow = null;
 let activeThemePreviewOwnerId = null;
 let themeStudioStore = null;
 let currentRoot;
 let settings;
 let syncing = false;
+let syncSettleTimer = null;
+let fullDisplaySyncPending = false;
 let syncTimer = null;
 let updateTimer = null;
 let updateCheckInFlight = null;
+const { createShutdownGate } = require("./lib/shutdown-gate");
 let quitting = false;
+let startupTask = Promise.resolve();
+const startupTimers = new Set();
+function scheduleStartupJob(fn, delay) {
+  const timer = setTimeout(() => { startupTimers.delete(timer); if (!quitting) fn(); }, delay);
+  startupTimers.add(timer);
+}
 let exitDesktopRestore = null;
 let desktopOverlayReady = false;
 let desktopActivationAttempted = false;
@@ -237,7 +291,7 @@ function reportDesktopRecoveryError(message, error) {
 let tray = null;
 const terminalSessions = new Map();
 const terminalSessionShells = new Map();
-const terminalSessionStopping = new Set();
+const terminalSessionStopping = new WeakSet();
 const remoteListingRequests = new Map();
 
 function stopTerminalSession(key, session) {
@@ -261,6 +315,12 @@ function stopTerminalSession(key, session) {
   }
 }
 
+function stopWindowTerminalSessions(winId) {
+  for (const [key, session] of terminalSessions) {
+    if (key.startsWith(`${winId}:`)) stopTerminalSession(key, session);
+  }
+}
+
 async function stopAllTerminalSessions() {
   const active = [...terminalSessions.entries()];
   active.forEach(([key, session]) => stopTerminalSession(key, session));
@@ -274,6 +334,8 @@ async function stopAllTerminalSessions() {
   }
 }
 
+const { allowedWallpaper, wallpaperThumbnail } = require("./lib/wallpaper-thumbnail");
+const selectedWallpapers = new WeakMap();
 ipcMain.handle("pick-windows-wallpaper", async (event) => {
   requireTrustedWindow(event);
   const win = getSenderWindow(event);
@@ -285,7 +347,13 @@ ipcMain.handle("pick-windows-wallpaper", async (event) => {
     filters: [{ name: "Bilder", extensions: ["jpg", "jpeg", "png", "bmp"] }]
   });
   if (result.canceled || !result.filePaths[0]) return null;
+  selectedWallpapers.set(event.sender, result.filePaths[0]);
   return result.filePaths[0];
+});
+ipcMain.handle("settings-wallpaper-thumbnail", async (event, file) => {
+  requireTrustedWindow(event);
+  if (!allowedWallpaper(file, settings?.windowsWallpaper, selectedWallpapers.get(event.sender))) return null;
+  try { return await wallpaperThumbnail(file, nativeImage); } catch { return null; }
 });
 const approvedPathRoots = new PathPolicy();
 
@@ -355,6 +423,12 @@ function createTray() {
       click: () => syncAllWindows()
     },
     { type: "separator" },
+    { id: "touch-portal-connect", label: "Touch Portal Connect", type: "checkbox", checked: connectManager.running, click: toggleTouchPortal },
+    { label: systemText("Connect-Token kopieren", "Copy Connect token", "複製 Connect 權杖"), click: () => { try { clipboard.writeText(getConnectPrefs().token); } catch (error) { dialog.showErrorBox("BOCKIS Connect", error.message); } } },
+    { label: "Connect Manager / Status", click: showConnectStatus },
+    { label: systemText("BOCKIS Ressourcen-Diagnose", "BOCKIS Resource Diagnostics", "BOCKIS 資源診斷"), click: showResourceStatus },
+    { label: systemText("Connect Live-Vorschau", "Connect Live Preview", "Connect 即時預覽"), click: showConnectSettings },
+    { type: "separator" },
     {
       label: "Beenden",
       click: () => {
@@ -363,6 +437,7 @@ function createTray() {
       }
     }
   ]);
+  connectTrayItem = menu.getMenuItemById("touch-portal-connect");
   tray.setContextMenu(menu);
   tray.on("click", () => {
     for (const win of windows.values()) {
@@ -425,9 +500,10 @@ function getSenderWindow(event) {
   return BrowserWindow.fromWebContents(event.sender);
 }
 
+const { trustedDocument } = require("./lib/ipc-trust");
 function requireTrustedWindow(event) {
   const win = getSenderWindow(event);
-  if (!win || win.isDestroyed() || ![...windows.values(), themeStudioWindow].includes(win)) {
+  if (!win || win.isDestroyed() || !trustedDocument(event, path.join(__dirname, "src", "index.html")) || ![...windows.values()].includes(win)) {
     throw new Error("Nicht autorisierter IPC-Absender");
   }
   return win;
@@ -451,11 +527,16 @@ function fitWindowToDisplay(win, display) {
 }
 
 async function pinAndKeepBounds(win, display) {
-  if (!win || win.isDestroyed()) return;
+  if (quitting || !win || win.isDestroyed()) return;
   if (isFileDragActive()) return;
-  const target = display || findDisplay(getWindowDisplayId(win));
+  const displayId = display?.id ?? getWindowDisplayId(win);
+  const generation = (win.__bockisFitGeneration || 0) + 1;
+  win.__bockisFitGeneration = generation;
   await pinWindowBottom(win);
-  if (win.isDestroyed() || !target) return;
+  if (quitting || win.isDestroyed() || win.__bockisFitGeneration !== generation) return;
+  // A native Z-order response may arrive after a DPI change or monitor removal.
+  const target = screen.getAllDisplays().find(d => d.id === displayId);
+  if (!target) return;
   win.setBounds({
     x: target.bounds.x,
     y: target.bounds.y,
@@ -466,7 +547,7 @@ async function pinAndKeepBounds(win, display) {
 }
 
 function showBehindApps(win) {
-  if (!win || win.isDestroyed()) return;
+  if (quitting || !win || win.isDestroyed()) return;
   try {
     win.showInactive();
   } catch {
@@ -476,16 +557,16 @@ function showBehindApps(win) {
 }
 
 function softPinWindow(win) {
-  if (!win || win.isDestroyed() || isFileDragActive()) return;
-  pinWindowBottom(win, { force: true }).catch(() => {});
+  if (quitting || !win || win.isDestroyed() || win.__bockisUtilityWindow || isFileDragActive()) return;
+  return pinWindowBottom(win, { force: true }).catch(() => {});
 }
 
 /** Burst re-pin after taskbar / app switches raise our overlay above Explorer. */
 function burstPinBottom(win) {
+  if (quitting) return;
   softPinWindow(win);
-  for (const ms of [50, 120, 280, 600, 1200]) {
-    setTimeout(() => softPinWindow(win), ms);
-  }
+  for (const timer of win.__bockisPinTimers || []) clearTimeout(timer);
+  win.__bockisPinTimers = [50, 120, 280, 600, 1200].map(ms => setTimeout(() => softPinWindow(win), ms));
 }
 
 function bindDesktopZOrder(win) {
@@ -502,13 +583,14 @@ function bindDesktopZOrder(win) {
 }
 
 let zOrderKeepalive = null;
+let zOrderKeepaliveBusy = false;
 function startZOrderKeepalive() {
-  if (zOrderKeepalive) return;
-  zOrderKeepalive = setInterval(() => {
-    if (isFileDragActive()) return;
-    for (const win of BrowserWindow.getAllWindows()) {
-      softPinWindow(win);
-    }
+  if (quitting || zOrderKeepalive) return;
+  zOrderKeepalive = setInterval(async () => {
+    if (quitting || zOrderKeepaliveBusy || isFileDragActive()) return;
+    zOrderKeepaliveBusy = true;
+    try { await Promise.all(BrowserWindow.getAllWindows().map(softPinWindow)); }
+    finally { zOrderKeepaliveBusy = false; }
   }, 900);
 }
 
@@ -563,7 +645,7 @@ function createWindowForDisplay(display, index) {
   bindDesktopZOrder(win);
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (event, url) => {
-    if (!String(url || "").startsWith("file://")) event.preventDefault();
+    event.preventDefault();
   });
 
   win.loadFile(path.join(__dirname, "src", "index.html"), {
@@ -579,13 +661,14 @@ function createWindowForDisplay(display, index) {
 
   win.webContents.on("did-finish-load", () => {
     applyPhysicalZoom(win, findDisplay(display.id));
-    setTimeout(() => recoverPendingPanelTransfers(display.id, win), 0);
+
   });
   win.webContents.on("did-fail-load", (_e, code, desc) => {
     console.error("did-fail-load", display.id, code, desc);
   });
   win.webContents.on("render-process-gone", (_e, details) => {
     console.error("render-process-gone", display.id, details);
+    stopWindowTerminalSessions(win.id);
     if (!quitting && !win.isDestroyed()) {
       setTimeout(() => {
         if (!quitting && !win.isDestroyed()) win.webContents.reload();
@@ -597,7 +680,7 @@ function createWindowForDisplay(display, index) {
     fitWindowToDisplay(win, findDisplay(display.id));
     if (!win.isDestroyed()) {
       win.setBackgroundColor("#01000000");
-      win.setIgnoreMouseEvents(true, { forward: true });
+      applyFileDragMouseMode(win);
       showBehindApps(win);
       activateDesktopOverlay();
     }
@@ -611,7 +694,11 @@ function createWindowForDisplay(display, index) {
     });
   }
 
+  const terminalOwnerId = win.id;
   win.on("closed", () => {
+    clearTimeout(win.__bockisShowTimer);
+    for (const timer of win.__bockisPinTimers || []) clearTimeout(timer);
+    stopWindowTerminalSessions(terminalOwnerId);
     if (windows.get(display.id) === win) windows.delete(display.id);
   });
 
@@ -663,13 +750,11 @@ function syncAllWindows() {
       const win = createWindowForDisplay(display, index);
       fitWindowToDisplay(win, display);
       // Ensure hidden windows become visible after load/refit.
-      if (!win.isDestroyed() && !win.isVisible()) {
-        win.once("ready-to-show", () => {
-          if (!win.isDestroyed()) showBehindApps(win);
-        });
-        // ready-to-show may have already fired
-        setTimeout(() => {
-          if (!win.isDestroyed() && !win.isVisible()) showBehindApps(win);
+      if (!win.isDestroyed() && !win.isVisible() && !win.__bockisShowTimer) {
+        // The creation path already owns the ready-to-show listener.
+        win.__bockisShowTimer = setTimeout(() => {
+          win.__bockisShowTimer = null;
+          if (!quitting && !win.isDestroyed() && !win.isVisible()) showBehindApps(win);
         }, 300);
       }
       notifyDisplay(win, display, index);
@@ -677,29 +762,42 @@ function syncAllWindows() {
 
     console.log(`[edex] displays=${displays.length} windows=${windows.size}`);
   } finally {
-    setTimeout(() => {
+    clearTimeout(syncSettleTimer);
+    syncSettleTimer = setTimeout(() => {
+      syncSettleTimer = null;
       syncing = false;
     }, 500);
   }
 }
 
 function scheduleSync(reason) {
+  if (quitting) return;
+  // A metrics event must never downgrade a pending topology change.
+  fullDisplaySyncPending ||= reason !== "metrics";
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
-    console.log(`[edex] sync (${reason})`);
-    syncAllWindows();
+    syncTimer = null;
+    if (quitting) return;
+    const full = fullDisplaySyncPending;
+    fullDisplaySyncPending = false;
+    if (full) syncAllWindows();
+    else {
+      refitExistingWindows();
+      screen.getAllDisplays().forEach((display, index) => notifyDisplay(windows.get(display.id), display, index));
+    }
     scheduleWallpaper();
-  }, reason === "metrics" ? 250 : 50);
+  }, fullDisplaySyncPending ? 50 : 200);
 }
 
 function scheduleWallpaper() {
   clearTimeout(scheduleWallpaper.timer);
   if (!desktopOverlayReady || quitting || desktopRestoring) return;
   scheduleWallpaper.timer = setTimeout(() => {
+    if (quitting || desktopRestoring) return;
     desktopRecovery.update("desktop wallpaper", async () => {
       await applyAppWallpaper(
         app.getPath("userData"),
-        // Match the effective startup-preset theme used by the desktop and Windhawk.
+        // Match the committed desktop theme used by the desktop and Windhawk.
         loadTheme(resolveDisplayedThemeName(settings)),
         settings.wallpaper || "grid",
         settings.gridSize
@@ -724,15 +822,12 @@ function windowsAccentHex() {
 
 function broadcast(channel, payload) {
   for (const win of windows.values()) {
-    if (!win.isDestroyed()) win.webContents.send(channel, payload);
-  }
-  if ((channel === "settings-updated" || channel === "themes-updated")
-    && themeStudioWindow && !themeStudioWindow.isDestroyed()) {
-    themeStudioWindow.webContents.send(channel, payload);
+    if (!win.isDestroyed()) win.webContents.send(channel, channel === "settings-updated" && payload.settings ? { ...payload, settings: monitorLayout.effective(payload.settings, getWindowDisplayId(win)) } : payload);
   }
 }
 
 async function checkForUpdates(source = "manual") {
+  if (quitting) return { ok: false, source, currentVersion: APP_VERSION, error: "BOCKIS wird beendet" };
   if (updateCheckInFlight) return updateCheckInFlight;
   updateCheckInFlight = (async () => {
     try {
@@ -773,8 +868,23 @@ function rezoomAllWindows() {
 
 const desktopRecoveryOnly = process.argv.includes(RECOVERY_ARGUMENT);
 const gotLock = desktopRecoveryOnly || app.requestSingleInstanceLock();
+const adminStartup = gotLock && !desktopRecoveryOnly ? require("./lib/admin-startup") : null;
+const adminDecision = adminStartup ? adminStartup.startupDecision({
+  platform: process.platform, isPackaged: app.isPackaged,
+  recoveryOnly: desktopRecoveryOnly, argv: process.argv
+}) : "continue";
 if (!gotLock) {
   app.quit();
+} else if (adminDecision !== "continue") {
+  // No desktop changes, hardware process or terminal before the elevation decision.
+  if (adminDecision === "elevate") {
+    app.releaseSingleInstanceLock();
+    if (adminStartup.requestElevation(process.execPath)) app.exit(0);
+    else app.exit(1); // UAC declined or launch failed; no automatic retry.
+  } else {
+    dialog.showErrorBox("BOCKIS – Administratorrechte", "Administratorrechte konnten nicht bestätigt werden. / Administrator privileges could not be verified.");
+    app.exit(1);
+  }
 } else if (desktopRecoveryOnly) {
   app.whenReady().then(async () => {
     appLog.init(app.getPath("userData"));
@@ -796,8 +906,10 @@ if (!gotLock) {
     }
   });
 
-  app.whenReady().then(async () => {
+  startupTask = app.whenReady().then(async () => {
+    if (quitting) return;
     appLog.init(app.getPath("userData"));
+    if (process.platform === "win32" && app.isPackaged) appLog.info("app.admin", "Administratorrechte beim Start bestätigt");
     desktopRecovery = makeDesktopRecovery();
     try {
       await desktopRecovery.start();
@@ -811,6 +923,52 @@ if (!gotLock) {
     themeStudioStore = createThemeStudioStore(app.getPath("userData"), themesDir);
     configureThemeStore(themeStudioStore);
     settings = loadSettings(app.getPath("userData"));
+    try {
+      // Preserve the original settings before the first normal save on this version.
+      backupPresetState(app.getPath("userData"), "migration");
+    } catch (error) {
+      appLog.error("preset.migration", error.message || String(error));
+    }
+    recoverPendingPanelTransfers();
+    let releaseSelectionPending = false;
+    try {
+      const mode = releaseOnboarding.releaseMode(settings, APP_VERSION);
+      if (mode === "first") {
+        settings = saveSettings(app.getPath("userData"), { releaseOnboarding: {version:APP_VERSION,tourPending:false} });
+      } else if (mode === "update") {
+        // Do not run automatic startup presets before the user has chosen.
+        releaseSelectionPending = true;
+        const choice = await releaseOnboarding.chooseRelease(dialog, settings, APP_VERSION);
+        if (quitting) return;
+        if (choice) {
+          const next = releaseOnboarding.releasePatch(settings, APP_VERSION, choice, screen.getPrimaryDisplay().id);
+          if (next.theme) next.theme = resolveThemeName(next.theme);
+          backupPresetState(app.getPath("userData"), `release-${APP_VERSION}`);
+          settings = saveSettings(app.getPath("userData"), next, {replaceDisplayLayouts: choice.kind === "standard" || (choice.kind === "user" && Boolean(settings.presets.find(p=>p.name===choice.name)?.displayLayouts))});
+        }
+      }
+    } catch (error) {
+      releaseSelectionPending = true;
+      appLog.error("release.onboarding", error.message || String(error));
+      dialog.showErrorBox("BOCKIS Update", `Update-Auswahl nicht gespeichert / Update choice not saved: ${error.message}`);
+    }
+    if (quitting) return;
+    try {
+      if (!releaseSelectionPending) {
+        if (settings.startupPresetMode === "preset" && settings.startupPreset) {
+          const preset = settings.presets.find(p => p.name === settings.startupPreset);
+          if (preset) {
+            const next = presetModel.apply(settings, preset, screen.getPrimaryDisplay().id);
+            if (next.theme) next.theme = resolveThemeName(next.theme);
+            backupPresetState(app.getPath("userData"), "startup");
+            settings = saveSettings(app.getPath("userData"), next, { replaceDisplayLayouts: Boolean(preset.displayLayouts) });
+          }
+        }
+      }
+    } catch (error) {
+      appLog.error("preset.startup", error.message || String(error));
+      dialog.showErrorBox("BOCKIS Preset", `Start-Preset nicht geladen: ${error.message}`);
+    }
     if (process.platform === "win32") {
       const backupFile = path.join(app.getPath("userData"), "windows-theme-backup.json");
       const recoveryStatus = windowsThemeRegistryStore.inspect(backupFile);
@@ -869,11 +1027,28 @@ if (!gotLock) {
         });
       }
     }
-    if (process.platform === "win32") app.setLoginItemSettings(loginItemOptions(settings.startWithWindows));
+    if (quitting) return;
+    if (process.platform === "win32") {
+      try {
+        const expected = settings.startWithWindows === true;
+        const read = () => Boolean(app.getLoginItemSettings(loginItemOptions(true)).openAtLogin);
+        if (read() !== expected) app.setLoginItemSettings(loginItemOptions(expected));
+        if (read() !== expected) throw new Error("Windows-Autostart konnte beim Start nicht abgeglichen werden");
+      }
+      catch (error) { appLog.error("autostart.startup", error.message); dialog.showErrorBox("BOCKIS Autostart", error.message); }
+    }
+    try {
+      const interrupted = await pendingRecovery(journalPath());
+      if (interrupted.length) dialog.showMessageBox({ type: "warning", message: systemText("Unterbrochene Dateiorganisation", "Interrupted file organization", "檔案整理中斷"), detail: systemText("Bitte im Desktop-Kontextmenü „Letzte Organisation zurücksetzen“ ausführen. Bis dahin sind neue Organisationsvorgänge gesperrt.", "Use Undo in the file organizer. New organization runs are blocked until recovery.", "請在檔案整理器執行復原。") }).catch(() => {});
+    } catch (error) { appLog.error("organizer.recovery", error.message); }
+    if (quitting) return;
     currentRoot = resolveDesktop();
     approvePathRoot(currentRoot);
+    { const result = await connectManager.restore(); if (result.error) dialog.showErrorBox("BOCKIS Connect", result.error); }
+    if (quitting) return;
     createTray();
     await ensureDaemon();
+    if (quitting) return;
     warmOleDragDaemon();
     startZOrderKeepalive();
     fileSearch.configure({
@@ -882,37 +1057,43 @@ if (!gotLock) {
     });
     fileSearch.rebuild().catch((err) => console.error("file-search", err));
     syncAllWindows();
-    setTimeout(() => syncAllWindows(), 600);
+    scheduleStartupJob(() => syncAllWindows(), 600);
     [1500, 3500, 7000].forEach((delay) => {
-      setTimeout(() => {
+      scheduleStartupJob(() => {
         if (!desktopOverlayReady && !quitting) syncAllWindows();
       }, delay);
     });
-    setTimeout(() => { checkForUpdates("startup"); }, 5000);
+    scheduleStartupJob(() => { checkForUpdates("startup"); }, 5000);
     updateTimer = setInterval(() => { checkForUpdates("interval"); }, 6 * 60 * 60 * 1000);
 
     screen.on("display-added", () => scheduleSync("added"));
     screen.on("display-removed", () => scheduleSync("removed"));
-    screen.on("display-metrics-changed", () => {
-      clearTimeout(syncTimer);
-      syncTimer = setTimeout(() => {
-        refitExistingWindows();
-        scheduleWallpaper();
-      }, 200);
-    });
+    screen.on("display-metrics-changed", () => scheduleSync("metrics"));
   });
 
-  app.on("before-quit", async (event) => {
-    if (!quitting) {
-      event.preventDefault();
+  const shutdownGate = createShutdownGate(async () => {
       quitting = true;
+      // Do not race recovery against an unfinished startup transaction.
+      await startupTask.catch(error => console.error("startup during shutdown", error));
       clearTimeout(syncTimer);
+      clearTimeout(syncSettleTimer);
+      fullDisplaySyncPending = false;
       clearTimeout(scheduleWallpaper.timer);
       clearInterval(updateTimer);
+      clearInterval(zOrderKeepalive);
+      zOrderKeepalive = null;
+      for (const timer of startupTimers) clearTimeout(timer);
+      startupTimers.clear();
+      for (const win of windows.values()) {
+        clearTimeout(win.__bockisShowTimer);
+        for (const timer of win.__bockisPinTimers || []) clearTimeout(timer);
+      }
+      fileSearch.stop();
       try { tray?.destroy(); } catch { /* ignore */ }
       tray = null;
       stopZOrderDaemon();
       stopOleDragDaemon();
+      try { await connectManager.stop(); } catch (error) { console.error("stop Connect", error); }
       try { await hardwareMonitor.stop(); } catch (error) {
         console.error("stop hardware monitor", error);
       }
@@ -927,9 +1108,10 @@ if (!gotLock) {
         reportDesktopRecoveryError("Der Windows-Desktop konnte beim Beenden nicht vollständig wiederhergestellt werden.", err);
       }
       appLog.close();
-      app.quit();
-      return;
-    }
+  }, () => app.quit());
+  app.on("before-quit", event => {
+    quitting = true;
+    shutdownGate.handle(event);
   });
 
   app.on("window-all-closed", () => {
@@ -956,7 +1138,9 @@ ipcMain.handle("get-bootstrap", (event) => {
   const exactLayout = settings.displayLayouts?.[String(displayId)] || null;
   const indexedLayout = Object.values(settings.displayLayouts || {})
     .find((candidate) => Number(candidate?.displayIndex) === Number(meta?.index));
-  const layout = exactLayout || indexedLayout || null;
+  const rawLayout = exactLayout || (!settings.presetLayoutRevision ? indexedLayout : null) || null;
+  const localSettings = monitorLayout.effective(settings, displayId);
+  const layout = rawLayout?.layout ? { ...rawLayout, layout: monitorLayout.normalizeLayout(rawLayout.layout, localSettings) } : rawLayout;
   approveLayoutRoots(layout);
 
   return {
@@ -967,7 +1151,7 @@ ipcMain.handle("get-bootstrap", (event) => {
     hostname: os.hostname(),
     platform: process.platform,
     windowsThemeCapabilities: windowsThemeCapabilities(process.platform, os.release()),
-    settings,
+    settings: localSettings,
     displays,
     displayId,
     displayIndex: meta?.index ?? 0,
@@ -1196,7 +1380,7 @@ ipcMain.handle("theme-studio-windhawk-apply-selected", async (event, payload) =>
     const adapter = await createWindhawkBetaCli(await findWindhawkInstallation());
     const state = await adapter.inspect(payload.modId);
     if (!state.ready) throw new Error("Das benötigte Windhawk-Mod ist nicht eingerichtet. Bitte die Einrichtung abschließen.");
-    // Resolve the visible startup-preset theme, not a possibly stale global setting.
+    // Resolve the committed desktop theme.
     const currentTheme = loadTheme(resolveDisplayedThemeName(settings));
     const style = getWindhawkStyleSync();
     // Other cards may contain unsaved drafts. Persist only the element the user
@@ -1352,12 +1536,24 @@ function getPanelTransferJournal() {
   return panelTransferJournal;
 }
 
-function recoverPendingPanelTransfers(targetDisplayId, target) {
-  if (!target || target.isDestroyed()) return;
+function recoverPendingPanelTransfers() {
   try {
-    for (const entry of getPanelTransferJournal().pending()) {
-      if (String(entry.targetDisplayId) !== String(targetDisplayId)) continue;
-      target.webContents.send("recover-widget-transfer", entry.id, entry.panelId);
+    const journal = getPanelTransferJournal();
+    for (const entry of journal.pending()) {
+      const decision = recoveryDecision(entry, settings.displayLayouts);
+      if (decision === "defer") {
+        console.warn("Unklarer Panel-Transfer; Layouts bleiben unverändert:", entry.id);
+        continue;
+      }
+      if (decision === "rollback") {
+        const target = settings.displayLayouts[entry.targetDisplayId];
+        const layout = { ...target.layout };
+        delete layout[entry.panelId];
+        settings = saveSettings(app.getPath("userData"), {
+          displayLayoutPatch: { displayId: entry.targetDisplayId, layout: { ...target, layout } }
+        });
+      }
+      journal.update(entry.id, { status: "recovered" });
     }
   } catch (error) {
     console.error("Panel-Transferjournal konnte beim Start nicht verarbeitet werden:", error.message || String(error));
@@ -1637,28 +1833,141 @@ ipcMain.handle("get-start-with-windows", (event) => {
 
 ipcMain.handle("set-start-with-windows", (event, enabled) => {
   requireTrustedWindow(event);
-  const next = process.platform === "win32" && Boolean(enabled);
-  if (process.platform === "win32") app.setLoginItemSettings(loginItemOptions(next));
-  settings = saveSettings(app.getPath("userData"), { startWithWindows: next });
+  const next = process.platform === "win32" && enabled === true;
+  const persist = () => saveSettings(app.getPath("userData"), { startWithWindows: next });
+  settings = process.platform === "win32" ? commitLoginSettings({
+    enabled: next, read: () => Boolean(app.getLoginItemSettings(loginItemOptions(true)).openAtLogin),
+    write: value => app.setLoginItemSettings(loginItemOptions(value)), persist
+  }) : persist();
   return next;
+});
+
+ipcMain.handle("open-monitor-settings", (event, id) => {
+  requireTrustedWindow(event);
+  if (!Number.isSafeInteger(id) || !listDisplays().some(d => d.id === id)) throw new Error("Monitor nicht verbunden");
+  const target = windows.get(id);
+  if (!target || target.isDestroyed()) throw new Error("Monitorfenster nicht verfügbar");
+  target.webContents.send("open-monitor-settings");
+  target.focus();
+  return true;
 });
 
 ipcMain.handle("save-settings", (event, patch) => {
   requireTrustedWindow(event);
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new Error("Ungültige Einstellungen");
   const win = getSenderWindow(event);
   const displayId = getWindowDisplayId(win);
+  if (Object.hasOwn(patch, "updateTourCompleted")) {
+    if (Object.keys(patch).length !== 1 || patch.updateTourCompleted !== APP_VERSION || displayId !== screen.getPrimaryDisplay().id || settings.releaseOnboarding?.version !== APP_VERSION) throw new Error("Ungültiger Update-Tour-Abschluss");
+    if (settings.releaseOnboarding.tourPending) settings = saveSettings(app.getPath("userData"), {releaseOnboarding:{version:APP_VERSION,tourPending:false}});
+    return {settings:monitorLayout.effective(settings,displayId)};
+  }
+  if (Object.hasOwn(patch, "presetAction") && patch.presetAction?.type === "apply-standard") {
+    if (Object.keys(patch).length !== 1 || Object.keys(patch.presetAction).length !== 1) throw new Error("Ungültiger Standard-Preset-Auftrag");
+    if (pendingWidgetTransfers.size) throw new Error("Panel-Übertragung läuft noch");
+    const next = releaseOnboarding.standardPatch(settings);
+    backupPresetState(app.getPath("userData"), "apply");
+    settings = saveSettings(app.getPath("userData"), next, {replaceDisplayLayouts:true});
+    const themeName = resolveThemeName(settings.theme);
+    const payload = {settings, theme:loadTheme(themeName), themeName, displays:listDisplays(), presetApplied:true};
+    for (const notify of [() => broadcast("settings-updated",payload),scheduleWallpaper,rezoomAllWindows]) {
+      try {notify();} catch (error) {appLog.error("preset.standard.refresh",error.message || String(error));}
+    }
+    return {...payload,settings:monitorLayout.effective(settings,displayId)};
+  }
+  const profileCommit = Object.hasOwn(patch, "performanceCommit");
+  const storeOptions = profileCommit ? { displayId, performanceCommit: patch.performanceCommit } : {};
+  if (profileCommit && Object.hasOwn(patch, "presetAction")) throw new Error("Preset und Leistungsprofil getrennt speichern");
   const hasDisplayLayout = Object.prototype.hasOwnProperty.call(patch, "displayLayout");
   const displayLayout = patch.displayLayout;
   if (hasDisplayLayout && (!displayLayout || typeof displayLayout !== "object" || Array.isArray(displayLayout))) {
     throw new Error("Ungültiges Display-Layout");
   }
 
-  const globalPatch = { ...patch };
+  if (hasDisplayLayout && Number(displayLayout.layoutRevision || 0) !== Number(settings.presetLayoutRevision || 0)) {
+    throw new Error("Layout gehört zu einer älteren Preset-Sitzung; bitte neu laden");
+  }
+  if (Object.hasOwn(patch, "presetAction")) {
+    const action = patch.presetAction;
+    if (!action || typeof action !== "object" || !["create", "update", "delete", "apply"].includes(action.type)) throw new Error("Ungültiger Preset-Auftrag");
+    const name = typeof action.name === "string" ? action.name.trim().slice(0, 80) : "";
+    if (!name) throw new Error("Preset-Name fehlt");
+    const preset = settings.presets.find(p => p.name === name);
+    if (action.type === "create" ? Boolean(preset) : !preset) throw new Error(action.type === "create" ? "Preset existiert bereits" : "Preset nicht gefunden");
+    // Do not race a confirmed panel transfer whose journal may restore older layouts.
+    if (["create", "update", "apply"].includes(action.type) && pendingWidgetTransfers.size) throw new Error("Panel-Übertragung läuft noch");
+    let next;
+    if (action.type === "apply") {
+      next = presetModel.apply(settings, preset, screen.getPrimaryDisplay().id);
+      if (next.theme) next.theme = resolveThemeName(next.theme);
+    } else if (action.type === "delete") {
+      next = { presets: settings.presets.filter(p => p.name !== name) };
+    } else {
+      if (Number(action.layout?.layoutRevision || 0) !== Number(settings.presetLayoutRevision || 0)) throw new Error("Layout gehört zu einer älteren Preset-Sitzung; bitte neu laden");
+      const snapshot = presetModel.capture(settings, name, displayId, action.layout, listDisplays().map(d => d.id));
+      next = { activePresetName: name, presets: action.type === "create" ? [...settings.presets, snapshot] : settings.presets.map(p => p.name === name ? snapshot : p), displayLayoutPatch: { displayId, layout: snapshot.layout } };
+    }
+    if (action.type !== "create") backupPresetState(app.getPath("userData"), action.type);
+    settings = saveSettings(app.getPath("userData"), next, { replaceDisplayLayouts: action.type === "apply" && Boolean(preset.displayLayouts) });
+    const themeName = resolveThemeName(settings.theme);
+    const payload = { settings, theme: loadTheme(themeName), themeName, displays: listDisplays(), presetApplied: action.type === "apply" };
+    const warnings = [];
+    for (const notify of [() => broadcast("settings-updated", payload), ...(payload.presetApplied ? [scheduleWallpaper, rezoomAllWindows] : [])]) {
+      try { notify(); } catch (error) { warnings.push(error.message || String(error)); }
+    }
+    if (warnings.length) payload.warning = `Preset gespeichert, Anzeigeaktualisierung fehlgeschlagen: ${warnings.join("; ")}`;
+    return { ...payload, settings: monitorLayout.effective(settings, displayId) };
+  }
+  const allDisplays = patch.applyLayoutToAllDisplays === true;
+  const globalPatch = monitorLayout.scopedPatch(settings, patch, allDisplays ? listDisplays().map(d => d.id) : [displayId]);
+  delete globalPatch.applyLayoutToAllDisplays;
+  if (Object.prototype.hasOwnProperty.call(globalPatch, "hardwareSetupPatch")) {
+    const { initial, draft } = globalPatch.hardwareSetupPatch || {};
+    if (!initial || !draft || typeof initial !== "object" || typeof draft !== "object" || Array.isArray(initial) || Array.isArray(draft)) throw new Error("Invalid hardware setup patch");
+    globalPatch.hardwareDashboard = require("./src/panels/hardware-dashboard-options").mergeSetup(settings.hardwareDashboard, initial, draft);
+    delete globalPatch.hardwareSetupPatch;
+  }
+  if (Object.prototype.hasOwnProperty.call(globalPatch, "hardwareSensorMappingPatch")) {
+    const { patchMappings } = require("./src/panels/hardware-dashboard-options");
+    globalPatch.hardwareDashboard = patchMappings(globalPatch.hardwareDashboard || settings.hardwareDashboard, globalPatch.hardwareSensorMappingPatch);
+    delete globalPatch.hardwareSensorMappingPatch;
+  }
+  if (Object.prototype.hasOwnProperty.call(globalPatch, "hardwareOverviewPatch")) {
+    const { normalize } = require("./src/panels/hardware-dashboard-options");
+    const current = normalize(globalPatch.hardwareDashboard || settings.hardwareDashboard);
+    const incoming = globalPatch.hardwareOverviewPatch;
+    if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) throw new Error("Invalid overview patch");
+    globalPatch.hardwareDashboard = normalize({ ...current, ...(Object.hasOwn(incoming, "view") ? {view: incoming.view} : {}), ...(Object.hasOwn(incoming, "overviewSlots") ? {overviewSlots: incoming.overviewSlots} : {}), ...(Object.hasOwn(incoming, "overviewTemplate") ? {overviewTemplate: incoming.overviewTemplate} : {}), ...(Object.hasOwn(incoming, "customLayout") ? {customLayout: require("./src/panels/hardware-overview-model").validateLayout(incoming.customLayout)} : {}) });
+    delete globalPatch.hardwareOverviewPatch;
+  }
   delete globalPatch.displayLayout;
   delete globalPatch.displayLayoutPatch;
+  delete globalPatch.displayLayouts; // never replay a renderer's stale full layout map
+  delete globalPatch.displayPerformanceProfiles; // never accept a renderer-provided map
+  delete globalPatch.performanceCommit; // command consumed via storeOptions, never persisted
+  if (Object.hasOwn(globalPatch, "retiredPanelCleanup")) {
+    const cleanup = globalPatch.retiredPanelCleanup;
+    delete globalPatch.retiredPanelCleanup;
+    if (Number(cleanup?.layoutRevision || 0) !== Number(settings.presetLayoutRevision || 0)) throw new Error("Layout gehört zu einer älteren Preset-Sitzung; bitte neu laden");
+    const retired = new Set(["sysinfo", "hw", "netstat", "shortcuts"]);
+    const ids = Array.isArray(cleanup?.ids) ? cleanup.ids.filter(id => retired.has(id)) : [];
+    const next = {};
+    for (const [id, entry] of Object.entries(settings.displayLayouts || {})) {
+      if (!entry?.layout || !ids.some(key => Object.hasOwn(entry.layout, key))) continue;
+      const layout = {...entry.layout};
+      for (const key of ids) delete layout[key];
+      next[id] = {...entry, layout};
+    }
+    if (Object.keys(next).length) globalPatch.displayLayouts = next;
+  }
   delete globalPatch.desktopCustomizationDirectory; // only set through native folder picker
-  const refreshStartupPresetName = String(globalPatch.refreshStartupPreset || "").trim();
+  // Ignore obsolete implicit preset-refresh requests.
   delete globalPatch.refreshStartupPreset;
+  delete globalPatch.releaseOnboarding; // release state is main-process owned
+  delete globalPatch.activePresetName;
+  delete globalPatch.presets; // Preset writes require an explicit presetAction.
+  delete globalPatch.applyPreset;
+  delete globalPatch.presetLayoutRevision;
   if (Object.prototype.hasOwnProperty.call(globalPatch, "theme")) {
     globalPatch.theme = resolveThemeName(globalPatch.theme);
   }
@@ -1667,20 +1976,18 @@ ipcMain.handle("save-settings", (event, patch) => {
   const displays = listDisplays();
   if (Object.prototype.hasOwnProperty.call(globalPatch, "startWithWindows")) {
     const startWithWindows = process.platform === "win32" && globalPatch.startWithWindows === true;
-    if (process.platform === "win32") app.setLoginItemSettings(loginItemOptions(startWithWindows));
     globalPatch.startWithWindows = startWithWindows;
-  }
-  if (refreshStartupPresetName) {
-    const presetSettings = hasDisplayLayout
-      ? { ...settings, displayLayouts: { ...settings.displayLayouts, [String(displayId)]: displayLayout } }
-      : settings;
-    globalPatch.presets = refreshPresetForSave(presetSettings, refreshStartupPresetName, globalPatch, displayId);
   }
   const storePatch = hasDisplayLayout
     ? { ...globalPatch, displayLayoutPatch: { displayId, layout: displayLayout } }
     : globalPatch;
-  if (Object.keys(storePatch).length) {
-    settings = saveSettings(app.getPath("userData"), storePatch);
+  if (Object.keys(storePatch).length || profileCommit) {
+    const persist = () => saveSettings(app.getPath("userData"), storePatch, storeOptions);
+    settings = process.platform === "win32" && Object.hasOwn(storePatch, "startWithWindows")
+      ? commitLoginSettings({ enabled: storePatch.startWithWindows,
+        read: () => Boolean(app.getLoginItemSettings(loginItemOptions(true)).openAtLogin),
+        write: value => app.setLoginItemSettings(loginItemOptions(value)), persist })
+      : persist();
   } else {
     settings = loadSettings(app.getPath("userData"));
   }
@@ -1703,6 +2010,13 @@ ipcMain.handle("save-settings", (event, patch) => {
     themeName,
     displays
   };
+
+  if (Object.hasOwn(globalPatch, "desktopMouseMode") && settings.desktopMouseMode !== "overlay") {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win || win.isDestroyed() || win.__bockisUtilityWindow) continue;
+      try { applyFileDragMouseMode(win); } catch (error) { console.warn("desktop mouse mode", error); }
+    }
+  }
 
   // Sync appearance to every independent display page (layouts stay per-display).
   try {
@@ -1740,7 +2054,7 @@ ipcMain.handle("save-settings", (event, patch) => {
     }
   }
   if (warnings.length) payload.warning = warnings.join(" ");
-  return payload;
+  return { ...payload, settings: monitorLayout.effective(settings, displayId) };
 });
 
 ipcMain.handle("save-display-layout", (event, layout) => {
@@ -1750,6 +2064,7 @@ ipcMain.handle("save-display-layout", (event, layout) => {
   }
   const win = getSenderWindow(event);
   const displayId = getWindowDisplayId(win);
+  if (Number(layout.layoutRevision || 0) !== Number(settings.presetLayoutRevision || 0)) throw new Error("Layout gehört zu einer älteren Preset-Sitzung; bitte neu laden");
   settings = saveSettings(app.getPath("userData"), {
     displayLayoutPatch: { displayId, layout }
   });
@@ -1805,18 +2120,24 @@ ipcMain.handle("transfer-widget", async (event, payload) => {
       resolve(result);
     };
     const onReceipt = (reply, receipt) => {
-      if (reply.sender !== contents || receipt?.transferId !== transferId) return;
+      if (reply.sender !== contents || reply.senderFrame !== contents.mainFrame || receipt?.transferId !== transferId) return;
       if (typeof receipt.ok !== "boolean") {
         finish({ ok: false, uncertain: true, reason: "invalidReceipt", message: "Ungültige Bestätigung vom Zielbildschirm." });
         return;
       }
-      if (receipt.ok) {
-        transferStore.set(transferId, {
-          source: event.sender,
-          target,
-          expiresAt: Date.now() + 30000
-        });
-        if (panelId && journal) journal.update(transferId, { status: "target-persisted" });
+      try {
+        if (receipt.ok) {
+          if (panelId && journal) journal.update(transferId, { status: "target-persisted" });
+          transferStore.set(transferId, {
+            source: event.sender,
+            target,
+            expiresAt: Date.now() + 30000
+          });
+        }
+        if (!receipt.ok && receipt.uncertain !== true && panelId && journal) journal.update(transferId, { status: "canceled" });
+      } catch (error) {
+        finish({ ok: false, uncertain: true, reason: "journalError", message: error.message || String(error) });
+        return;
       }
       finish({
         ok: receipt.ok,
@@ -1830,7 +2151,12 @@ ipcMain.handle("transfer-widget", async (event, payload) => {
     ipcMain.on("widget-transfer-receipt", onReceipt);
     target.once("closed", onClosed);
     timer = setTimeout(() => {
-      if (panelId && journal) journal.update(transferId, { status: "uncertain" });
+      try {
+        if (panelId && journal) journal.update(transferId, { status: "uncertain" });
+      } catch (error) {
+        finish({ ok: false, uncertain: true, reason: "journalError", message: error.message || String(error) });
+        return;
+      }
       finish({ ok: false, uncertain: true, reason: "timeout", message: "Der Zielbildschirm hat die Übertragung nicht rechtzeitig bestätigt." });
     }, 15000);
     try {
@@ -1842,56 +2168,26 @@ ipcMain.handle("transfer-widget", async (event, payload) => {
   });
 });
 
-function showThemeStudio() {
-  if (themeStudioWindow && !themeStudioWindow.isDestroyed()) {
-    themeStudioWindow.show();
-    themeStudioWindow.focus();
-    return;
+function showThemeStudio(target) {
+  // Compatibility entry point: use the calling monitor's existing Settings UI.
+  if (!target || target.isDestroyed() || ![...windows.values()].includes(target)) {
+    throw new Error("Monitorfenster nicht verfügbar");
   }
-  themeStudioWindow = new BrowserWindow({
-    title: "Bockis Theme Studio",
-    width: 1080,
-    height: 780,
-    minWidth: 760,
-    minHeight: 560,
-    backgroundColor: "#07121b",
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true
-    }
-  });
-  themeStudioWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  themeStudioWindow.webContents.on("will-navigate", (event) => event.preventDefault());
-  themeStudioWindow.loadFile(path.join(__dirname, "src", "theme-studio.html"));
-  const studioSenderId = themeStudioWindow.webContents.id;
-  themeStudioWindow.on("closed", () => {
-    themeStudioWindow = null;
-    if (activeThemePreviewOwnerId === studioSenderId) {
-      activeThemePreviewOwnerId = null;
-      broadcast("theme-preview-reset", {});
-    }
-  });
+  target.webContents.send("open-monitor-settings", "theme-library");
+  target.focus();
+  return true;
 }
 
 ipcMain.handle("theme-studio-open", (event) => {
-  requireTrustedWindow(event);
-  showThemeStudio();
-  return true;
+  return showThemeStudio(requireTrustedWindow(event));
 });
 
 ipcMain.handle("theme-studio-list", (event) => {
   requireTrustedWindow(event);
   const categories = themeStudioStore?.categories?.() || { builtin: [], custom: [] };
   const active = resolveDisplayedThemeName(settings);
-  const preset = Array.isArray(settings.presets)
-    ? settings.presets.find((item) => item && item.name === settings.startupPreset)
-    : null;
   return { themes: listThemes(), builtinThemes: categories.builtin, customThemes: categories.custom, active, configured: resolveThemeName(settings.theme || "tron"),
-    preset: preset?.settings?.theme ? preset.name : "" };
+    preset: "" };
 });
 
 ipcMain.handle("theme-studio-load", (event, name) => {
@@ -2141,19 +2437,7 @@ ipcMain.handle("theme-studio-activate", (event, name) => {
   requireTrustedWindow(event);
   const resolved = resolveThemeName(name);
   if (resolved !== name) throw new Error("Theme nicht gefunden");
-  // If a startup preset overrides the theme on launch, keep its selection in sync.
-  // Otherwise "Activate" would appear to work now but revert at the next restart.
-  const presetName = String(settings.startupPreset || "").trim();
-  const presets = Array.isArray(settings.presets) ? settings.presets : [];
-  const presetOverridesTheme = presets.some((preset) =>
-    preset?.name === presetName && typeof preset.settings?.theme === "string");
-  const patch = { theme: resolved };
-  if (presetName && presetOverridesTheme) {
-    patch.presets = presets.map((preset) => preset.name === presetName
-      ? { ...preset, settings: { ...preset.settings, theme: resolved } }
-      : preset);
-  }
-  settings = saveSettings(app.getPath("userData"), patch);
+  settings = saveSettings(app.getPath("userData"), { theme: resolved });
   activeThemePreviewOwnerId = null;
   const warning = themeStudioStore?.recordActivityWarning("activate", resolved);
   const payload = {
@@ -2518,6 +2802,7 @@ ipcMain.handle("terminal-create", (event, paneId, cwd, shellType, options = {}) 
   let lastCwd = workingDirectory;
   let promptBuffer = "";
   const sendData = (data) => {
+    if (terminalSessions.get(key) !== session || win.isDestroyed()) return;
     let suppressTerminalData = false;
     promptBuffer = `${promptBuffer}${String(data || "")}`.slice(-8192);
     const cleanPromptBuffer = promptBuffer.replace(/\x1b(?:\[[0-?]*[ -\/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))/g, "");
@@ -2586,9 +2871,14 @@ ipcMain.handle("terminal-create", (event, paneId, cwd, shellType, options = {}) 
   session.onData(sendData);
   session.onExit(({ exitCode }) => {
     terminalSessionStopping.delete(session);
-    if (terminalSessions.get(key) === session) terminalSessions.delete(key);
-    if (terminalSessions.get(key) !== session && !terminalSessions.has(key)) {
-      terminalSessionShells.delete(key);
+    if (terminalSessions.get(key) !== session) return;
+    terminalSessions.delete(key);
+    terminalSessionShells.delete(key);
+    const pending = remoteListingRequests.get(key);
+    if (pending) {
+      clearTimeout(pending.timer);
+      remoteListingRequests.delete(key);
+      pending.resolve({ root: pending.root, items: [], error: "SSH-Sitzung wurde beendet" });
     }
     if (!win.isDestroyed()) win.webContents.send("terminal-exit", { paneId, exitCode: exitCode ?? 1 });
   });
@@ -2610,7 +2900,7 @@ ipcMain.on("terminal-cd", (event, paneId, target) => {
     session.write(`cd /d "${target.replace(/"/g, "")}"\r`);
     return;
   }
-  const escaped = target.replace(/'/g, "''");
+  const escaped = escapePsLiteral(target);
   session.write(`Set-Location -LiteralPath '${escaped}'\r`);
 });
 ipcMain.handle("terminal-list-remote", (event, paneId, target) => {
@@ -2665,7 +2955,7 @@ ipcMain.handle("terminal-admin", (event, cwd) => {
   const workingDirectory = typeof cwd === "string" && fs.existsSync(cwd) && fs.statSync(cwd).isDirectory()
     ? cwd
     : os.homedir();
-  const escaped = workingDirectory.replace(/'/g, "''");
+  const escaped = escapePsLiteral(workingDirectory);
   const child = spawn("powershell.exe", [
     "-NoLogo",
     "-NoProfile",
@@ -2785,28 +3075,7 @@ ipcMain.handle("import-files", async (event, destDir, sources) => {
 ipcMain.handle("read-file-preview", async (event, target) => {
   requireTrustedWindow(event);
   requireApprovedPath(target);
-  const stat = await fs.promises.stat(target);
-  if (stat.isDirectory()) throw new Error("Ordner haben keine Dateivorschau");
-  if (stat.size > 2 * 1024 * 1024) throw new Error("Die Datei ist für eine Vorschau zu groß");
-  const ext = path.extname(target).toLowerCase();
-  const imageTypes = {
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".gif": "image/gif",
-    ".webp": "image/webp",
-    ".bmp": "image/bmp"
-  };
-  if (imageTypes[ext]) {
-    const data = await fs.promises.readFile(target);
-    return { kind: "image", mime: imageTypes[ext], data: data.toString("base64") };
-  }
-  const textTypes = new Set([
-    ".txt", ".md", ".json", ".js", ".ts", ".tsx", ".jsx", ".css", ".html", ".htm",
-    ".xml", ".yml", ".yaml", ".csv", ".ini", ".log", ".bat", ".cmd", ".ps1"
-  ]);
-  if (!textTypes.has(ext)) throw new Error("Für diesen Dateityp ist keine Vorschau verfügbar");
-  return { kind: "text", text: await fs.promises.readFile(target, "utf8") };
+  return require("./lib/file-preview").readFilePreview(target);
 });
 
 ipcMain.handle("get-calendar-notes", (event) => {
@@ -2989,7 +3258,7 @@ function explorerExe() {
 
 /** Fallback open when shell.openPath fails (rare Unicode / association edge cases). */
 function invokeItem(targetPath) {
-  const literal = String(targetPath).replace(/'/g, "''");
+  const literal = escapePsLiteral(targetPath);
   return new Promise((resolve) => {
     const child = spawn(
       "powershell.exe",
@@ -3019,7 +3288,7 @@ function invokeItem(targetPath) {
 
 function pinAllOverlaysBottom({ blur = true } = {}) {
   for (const win of BrowserWindow.getAllWindows()) {
-    if (!win || win.isDestroyed()) continue;
+    if (!win || win.isDestroyed() || win.__bockisUtilityWindow) continue;
     // blur() while the cursor is over the taskbar fights Explorer and can freeze the UI.
     if (blur) {
       try {
@@ -3055,12 +3324,12 @@ ipcMain.handle("open-path", async (event, target) => {
   allowForeground();
   const win = getSenderWindow(event);
   // Click raised the overlay in z-order — pin every display back to HWND_BOTTOM
-  // and click-through so Explorer / apps can take the foreground.
+  // and, only in legacy overlay mode, temporary click-through.
   pinAllOverlaysBottom();
   for (const w of BrowserWindow.getAllWindows()) {
-    if (!w || w.isDestroyed()) continue;
+    if (!w || w.isDestroyed() || w.__bockisUtilityWindow) continue;
     try {
-      w.setIgnoreMouseEvents(true, { forward: true });
+      w.setIgnoreMouseEvents(settings?.desktopMouseMode === "overlay", { forward: true });
     } catch {
       // ignore
     }
@@ -3123,7 +3392,7 @@ ipcMain.handle("open-path", async (event, target) => {
       // open-path temporarily makes every overlay click-through so Explorer
       // can take focus. Restore hit-testing afterwards for the next click.
       for (const overlay of BrowserWindow.getAllWindows()) {
-        if (!overlay || overlay.isDestroyed()) continue;
+        if (!overlay || overlay.isDestroyed() || overlay.__bockisUtilityWindow) continue;
         try {
           overlay.setIgnoreMouseEvents(false, { forward: true });
         } catch {
@@ -3328,8 +3597,7 @@ function parentHwndOf(event) {
 }
 
 function resolveEmbedZone(payload = {}) {
-  if (payload.zone === "edge" || payload.zone === "workspace") return payload.zone;
-  return settings.windowZoneEnabled !== false ? "workspace" : "edge";
+  return payload.zone === "edge" ? "edge" : "workspace";
 }
 
 /** Map renderer CSS host rect → physical screen pixels for docking. */
@@ -3351,8 +3619,9 @@ function mapCssBoundsToScreen(event, bounds = {}, zone = "workspace") {
   let cssY = Number(bounds.y) || 0;
   let cssW = Math.max(40, Number(bounds.w) || 400);
   let cssH = Math.max(40, Number(bounds.h) || 300);
-  if (zone === "workspace" && settings.windowZoneEnabled !== false) {
-    const margins = settings.windowZoneMargins || {};
+  const localSettings = monitorLayout.effective(settings, getWindowDisplayId(win));
+  if ((zone === "workspace" || !monitorLayout.edgeAvailable(localSettings)) && localSettings.windowZoneEnabled !== false) {
+    const margins = localSettings.windowZoneMargins || {};
     const physicalSize = (item) => ({
       width: Math.round(item.bounds.width * (item.scaleFactor || 1)),
       height: Math.round(item.bounds.height * (item.scaleFactor || 1))
@@ -3367,24 +3636,24 @@ function mapCssBoundsToScreen(event, bounds = {}, zone = "workspace") {
       ? Math.min(currentShort / primaryShort, currentLong / primaryLong)
       : 1;
     const grid = Math.max(4, Math.round(
-      Math.max(12, Math.min(96, Math.round(Number(settings.gridSize) || 32)))
+      Math.max(12, Math.min(96, Math.round(Number(localSettings.gridSize) || 32)))
       * Math.min(1, Math.max(0.1, fitScale))
     ));
     const cssWidth = content.width / zoom;
     const cssHeight = content.height / zoom;
     const raster = (value) => Math.max(0, Math.min(45, Math.round(Number(value) || 0)));
     const percent = (value) => Math.max(0, Math.min(45, Number(value) || 0));
-    const marginPixels = (value, span) => settings.windowZoneUnit === "raster"
+    const marginPixels = (value, span) => localSettings.windowZoneUnit === "raster"
       ? raster(value) * grid
       : span * percent(value) / 100;
     const gridWidth = Math.floor(cssWidth / grid) * grid;
     const gridHeight = Math.floor(cssHeight / grid) * grid;
     const left = marginPixels(margins.left, cssWidth);
     const top = marginPixels(margins.top, cssHeight);
-    const right = settings.windowZoneUnit === "raster"
+    const right = localSettings.windowZoneUnit === "raster"
       ? gridWidth - marginPixels(margins.right, cssWidth)
       : cssWidth - marginPixels(margins.right, cssWidth);
-    const bottom = settings.windowZoneUnit === "raster"
+    const bottom = localSettings.windowZoneUnit === "raster"
       ? gridHeight - marginPixels(margins.bottom, cssHeight)
       : cssHeight - marginPixels(margins.bottom, cssHeight);
     const zoneWidth = Math.max(40, right - left);
@@ -3564,7 +3833,7 @@ ipcMain.on("set-mouse-ignore", (event, ignore) => {
   }
   // Only toggle hit-testing — never pinAndKeepBounds here (setBounds on every
   // hover-enter made holding/dragging file icons feel extremely stuttery).
-  win.setIgnoreMouseEvents(Boolean(ignore), { forward: true });
+  win.setIgnoreMouseEvents(settings?.desktopMouseMode === "overlay" && Boolean(ignore), { forward: true });
 });
 
 /** Screen cursor → renderer CSS client coords (works even while click-through). */
@@ -3581,6 +3850,30 @@ ipcMain.on("get-cursor-client-point", (event) => {
   } catch {
     event.returnValue = null;
   }
+});
+
+// Read-only resource metrics and a narrowly scoped performance preference write.
+// Local-only API management: no token is returned through IPC.
+function requireConnectWindow(event) {
+  const win = requireTrustedWindow(event);
+  if (![...windows.values()].includes(win)) throw new Error("Monitor renderer required");
+}
+ipcMain.handle("connect-manager-status", event => { requireConnectWindow(event); return connectManager.status(); });
+ipcMain.handle("connect-manager-enable", (event, enabled) => { requireConnectWindow(event); if (quitting) throw new Error("BOCKIS wird beendet"); return connectManager.setEnabled(enabled); });
+ipcMain.handle("connect-manager-copy-token", event => { requireConnectWindow(event); return connectManager.copyToken(token => clipboard.writeText(token)); });
+ipcMain.handle("connect-manager-test", event => { requireConnectWindow(event); return connectManager.test(); });
+ipcMain.handle("get-resource-status", (event) => {
+  requireTrustedWindow(event);
+  return require("./lib/resource-status").snapshot(app.getAppMetrics(), hardwareMonitor.status(), connectManager.status().stats);
+});
+ipcMain.handle("save-performance-profile", (event, profile, expected) => {
+  const win = requireTrustedWindow(event);
+  if (![...windows.values()].includes(win)) throw new Error("Monitor renderer required");
+  if (!profile || typeof profile !== "object" || Array.isArray(profile)) throw new Error("Invalid performance profile");
+  const id = getWindowDisplayId(win);
+  const model = require("./src/renderer/performance-profile");
+  settings = saveSettings(app.getPath("userData"), {}, { displayId: id, performanceCommit: { draft: profile, expected } });
+  return { profile: model.effective(settings, id), displayPerformanceProfiles: settings.displayPerformanceProfiles };
 });
 
 ipcMain.handle("get-net-status", async (event) => {
@@ -3613,10 +3906,16 @@ ipcMain.handle("get-hardware-info", async (event) => {
 });
 ipcMain.handle("scan-hardware-prerequisites", (event) => {
   requireTrustedWindow(event);
+  if (quitting) throw new Error("BOCKIS wird beendet");
   return hardwareMonitor.getSnapshot("scan");
+});
+ipcMain.handle("get-connect-preview", (event) => {
+  requireTrustedWindow(event);
+  return require("./lib/connect-preview").readConnectPreview(app.getPath("appData"));
 });
 ipcMain.handle("get-hardware-sensor-data", (event) => {
   requireTrustedWindow(event);
+  if (quitting) throw new Error("BOCKIS wird beendet");
   return hardwareMonitor.getSnapshot();
 });
 ipcMain.handle("get-top-processes", async (event) => {

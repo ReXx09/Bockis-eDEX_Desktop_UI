@@ -1,29 +1,49 @@
 {
-    "colors": {
-        "r": 3,
-        "g": 169,
-        "b": 244,
-        "black": "#f3f3f3",
-        "light_black": "#dedede",
-        "grey": "#bfbfbf"
-    },
-    "cssvars": {
-        "font_main": "United Sans Medium",
-        "font_main_light": "United Sans Light"
-    },
-    "terminal": {
-        "fontFamily": "Fira Mono",
-        "cursorStyle": "bar",
-        "foreground": "#03A9F4",
-        "background": "#dedede",
-        "cursor": "#03A9F4",
-        "cursorAccent": "#03A9F4",
-        "selection": "rgba(3,169,244,0.3)"
-    },
-    "globe": {
-        "base": "#03A9F4",
-        "marker": "#03A9F4",
-        "pin": "#03A9F4",
-        "satellite": "#03A9F4"
-    }
+  "colors": {
+    "r": 0,
+    "g": 101,
+    "b": 163,
+    "black": "#f7faff",
+    "light_black": "#e9f1fb",
+    "grey": "#aebfd0",
+    "text": "#162d46",
+    "heading": "#134679",
+    "secondaryText": "#365471",
+    "buttonText": "#00588a",
+    "red": "#a92436",
+    "yellow": "#795000"
+  },
+  "cssvars": {
+    "font_main": "Segoe UI",
+    "font_main_light": "Segoe UI"
+  },
+  "terminal": {
+    "fontFamily": "Consolas",
+    "cursorStyle": "bar",
+    "foreground": "#162d46",
+    "background": "#f7faff",
+    "cursor": "#0065a3",
+    "cursorAccent": "#f7faff",
+    "selection": "rgba(0,101,163,0.3)"
+  },
+  "globe": {
+    "base": "#f7faff",
+    "marker": "#0065a3",
+    "pin": "#134679",
+    "satellite": "#0065a3"
+  },
+  "panelStyle": "rounded",
+  "frameLayout": "instrument",
+  "frameDetails": {
+    "density": "wide",
+    "dividerStyle": "solid",
+    "lineWidth": 1,
+    "tickMarks": true,
+    "gridDots": false,
+    "sectionBorders": true
+  },
+  "scrollbar": {
+    "variant": "minimal",
+    "color": "#0065a3"
+  }
 }

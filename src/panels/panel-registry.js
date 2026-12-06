@@ -185,15 +185,14 @@ function panelBody(id) {
               <button type="button" class="globe-filter on" data-globe-view="globe">GLOBE</button>
               <button type="button" class="globe-filter" data-globe-view="list">LISTE</button>
             </div>
-            <div id="mod_globe_canvas_placeholder"></div>
-            <div class="globe-connections-list" hidden></div>
             <div class="globe-filters" role="group" aria-label="Verbindungsfilter" data-i18n-aria-label="panel.globe.connectionFilters">
               <button type="button" class="globe-filter on" data-globe-filter="world">WORLD</button>
               <button type="button" class="globe-filter" data-globe-filter="outgoing">OUT</button>
               <button type="button" class="globe-filter" data-globe-filter="incoming">IN</button>
               <button type="button" class="globe-filter" data-globe-filter="local">LOCAL</button>
             </div>
-            <h3>OFFLINE</h3>
+            <div id="mod_globe_canvas_placeholder" class="globe-stage"><h3>OFFLINE</h3></div>
+            <div class="globe-connections-list" hidden></div>
           </div>
         </div>`;
     case "conninfo":
@@ -411,11 +410,12 @@ function escapeHtml(text) {
 
 // Fullscreen tutorials must capture hits even outside their highlighted panel.
 // Otherwise the transparent Electron desktop drops clicks on Next/Skip to Windows.
-const HUD_HIT_SEL = ".hud-card, .path-card, .program-card, .desktop-card, .card-menu, .color-palette, #fab-bar, .modal_popup, .round-fab, .toast, .bockis-panel-tour, .bockis-first-run, .bockis-desktop-tour";
+const HUD_HIT_SEL = ".hud-card, .path-card, .program-card, .desktop-card, .card-menu, .color-palette, .snap-layout-picker, #fab-bar, .modal_popup, .round-fab, .toast, .bockis-panel-tour, .bockis-first-run, .bockis-desktop-tour, dialog[open]";
 
 function hasUiHold() {
   return document.body.classList.contains("is-ui-hold")
-    || document.body.classList.contains("is-ui-hold-temporary");
+    || document.body.classList.contains("is-ui-hold-temporary")
+    || Boolean(document.querySelector("dialog[open]"));
 }
 
 function pointHitsHud(x, y) {
@@ -454,8 +454,24 @@ function deskIconAt(x, y) {
   return null;
 }
 
-function setupDesktopClickThrough() {
+function setupDesktopClickThrough(mode = "desktop") {
   if (!window.edex?.setMouseIgnore) return;
+  mode = mode === "overlay" ? "overlay" : "desktop";
+  if (setupDesktopClickThrough._mode === mode) return;
+  setupDesktopClickThrough._cleanup?.();
+  setupDesktopClickThrough._mode = mode;
+  // Native desktop: main process owns temporary external drag exceptions.
+  // No cursor polling or hover hit-testing is needed for an interactive surface.
+  if (mode === "desktop") {
+    window.edex.setMouseIgnore(false);
+    setupDesktopClickThrough._cleanup = null;
+    return;
+  }
+  const subscriptions = [];
+  const listen = (target, type, listener, options) => {
+    target.addEventListener(type, listener, options);
+    subscriptions.push(() => target.removeEventListener?.(type, listener, options));
+  };
   let ignoring = true;
   window.edex.setMouseIgnore(true);
   const forceCapture = () => {
@@ -492,25 +508,35 @@ function setupDesktopClickThrough() {
     if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return;
     applyAt(pt.x, pt.y);
   };
-  clearInterval(setupDesktopClickThrough._timer);
   // ~12Hz is enough for hit-testing; 32ms (~31Hz) burned CPU for little gain.
   setupDesktopClickThrough._timer = setInterval(poll, 80);
-  document.addEventListener("pointermove", (event) => {
+  // Native modal dialogs occupy the top layer; capture immediately, including
+  // nested confirmations, rather than waiting for the next cursor poll.
+  listen(document, "edex:dialog-change", () => {
+    if (hasUiHold()) forceCapture();
+    else poll();
+  });
+  listen(document, "pointermove", (event) => {
     applyAt(event.clientX, event.clientY);
   }, { capture: true, passive: true });
-  document.addEventListener("pointerdown", (event) => {
+  listen(document, "pointerdown", (event) => {
     applyAt(event.clientX, event.clientY);
   }, true);
-  window.addEventListener("edex:file-drag-ended", () => {
+  listen(window, "edex:file-drag-ended", () => {
     // The main process restores click-through at drag end; resync its state with the hit-test.
     ignoring = true;
     const pt = window.edex.getCursorClientPoint?.();
     if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) applyAt(pt.x, pt.y);
   });
-  window.addEventListener("dragover", (event) => {
+  listen(window, "dragover", (event) => {
     if (![...event.dataTransfer.types].includes("Files")) return;
     if (pointHitsHud(event.clientX, event.clientY)) forceCapture();
   }, true);
+  setupDesktopClickThrough._cleanup = () => {
+    clearInterval(setupDesktopClickThrough._timer);
+    setupDesktopClickThrough._timer = null;
+    subscriptions.forEach(unsubscribe => unsubscribe());
+  };
 }
 
 function fileDragBlocksHitPoll() {

@@ -29,7 +29,7 @@ div#mod_globe_innercontainer {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     width: 100%;
 }
 
@@ -152,17 +152,14 @@ div#mod_globe i.mod_globe_headerInfo {
 }
 
 div#mod_globe canvas {
-    width: 109%;
-    margin: 0px;
-    margin-top: -1.5vh;
+    display: block;
+    margin: 0;
 }
 
 div#mod_globe_canvas_placeholder {
-    width: 109%;
-    height: 0px;
-    padding-bottom: 100%;
-    margin: 0px;
-    margin-top: -1.5vh;
+    width: 100%;
+    min-height: 0;
+    margin: 0;
 }
 
 div#mod_globe h3 {

@@ -115,9 +115,15 @@
     render();
   }
   // Independently launchable, dismissible spotlight tour. Never modifies user preferences.
-  function showTour({ openSettings, onClose } = {}) {
+  function showTour({ openSettings, onClose, updateVersion } = {}) {
     if (document.querySelector("#bockis-desktop-tour, #bockis-first-run, #bockis-panel-tour") || window.edexPanelTour?.isRunning?.()) return;
-    const steps = [
+    // The release-specific steps are maintained together with the version metadata.
+    const steps = updateVersion ? [
+      {key:"updateTourText1", title:"updateTourStep1", selectors:["#settings-fab"]},
+      {key:"updateTourText2", title:"updateTourStep2", selectors:["#settings-fab"], destination:"presets"},
+      {key:"updateTourText3", title:"updateTourStep3", selectors:["#settings-fab"], destination:"theme-library"},
+      {key:"updateTourText4", title:"updateTourStep4", selectors:["#settings-fab"], destination:"tours"}
+    ] : [
       {key:"introPanels", selectors:["#card_cpu", "#card_hwinfo", "#card_ram", ".hud-card"]},
       {key:"introThemes", selectors:["#settings-fab"], destination:"studio-colors"},
       {key:"introDisplays", selectors:["#card_desktop", "#settings-fab"], destination:"layout"},
@@ -131,7 +137,7 @@
     tour.className = "bockis-desktop-tour";
     tour.setAttribute("role", "dialog");
     tour.setAttribute("aria-modal", "true");
-    tour.setAttribute("aria-label", tr("introTitle"));
+    tour.setAttribute("aria-label", tr(updateVersion ? "updateTitle" : "introTitle"));
     const spotlight = document.createElement("div");
     spotlight.className = "fr-spotlight";
     const card = document.createElement("div");
@@ -197,7 +203,7 @@
     function render() {
       if (!tour.isConnected) return;
       const stepData = steps[step];
-      card.innerHTML = `<div class="fr-tour-top">BOCKIS // ${escape(tr("introTitle"))}<span>${step+1} / ${steps.length}</span></div><h2>${escape(tr("introStep"+String(step+1)))}</h2><p>${escape(tr(stepData.key))}</p>${stepData.destination && typeof openSettings === "function" ? `<button type="button" class="fr-tour-open-settings" data-open-settings>${escape(tr("openSettings"))}</button>` : ""}<div class="fr-tour-actions"><button type="button" data-skip>${escape(tr("introSkip"))}</button><span class="fr-tour-nav">${step>0?`<button type="button" data-back>${escape(tr("introBack"))}</button>`:""}<button type="button" data-next>${escape(step===steps.length-1 ? tr("introDone") : tr("introNext"))}</button></span></div>`;
+      card.innerHTML = `<div class="fr-tour-top">BOCKIS // ${escape(updateVersion ? tr("updateMessage",{version:updateVersion}) : tr("introTitle"))}<span>${step+1} / ${steps.length}</span></div><h2>${escape(tr(stepData.title || "introStep"+String(step+1)))}</h2><p>${escape(tr(stepData.key))}</p>${stepData.destination && typeof openSettings === "function" ? `<button type="button" class="fr-tour-open-settings" data-open-settings>${escape(tr("openSettings"))}</button>` : ""}<div class="fr-tour-actions"><button type="button" data-skip>${escape(tr("introSkip"))}</button><span class="fr-tour-nav">${step>0?`<button type="button" data-back>${escape(tr("introBack"))}</button>`:""}<button type="button" data-next>${escape(step===steps.length-1 ? tr("introDone") : tr("introNext"))}</button></span></div>`;
       card.querySelector("[data-skip]").addEventListener("click", dismiss);
       card.querySelector("[data-back]")?.addEventListener("click", () => {if (step > 0) {step--; render();}});
       card.querySelector("[data-open-settings]")?.addEventListener("click", () => {

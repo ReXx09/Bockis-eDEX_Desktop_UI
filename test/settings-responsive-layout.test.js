@@ -9,7 +9,17 @@ const css = fs.readFileSync(path.join(root, 'src/organizer.css'), 'utf8');
 const studio = fs.readFileSync(path.join(root, 'src/theme-studio.js'), 'utf8');
 test('settings navigation keeps the embedded preview behind the header and library actions', () => {
   assert.doesNotMatch(renderer, /id: "studio-preview"/);
-  assert.match(studio, /showPage\("preview"\)/);
+  assert.match(studio, /data-act="toggle-studio-preview"/);
+  const start = studio.indexOf('if (action === "toggle-studio-preview") {');
+  const end = studio.indexOf('if (action === "show-windows-preview")', start);
+  assert.ok(start >= 0 && end > start);
+  const root = { dataset: { previewOpen: "false" } };
+  const toggle = new Function('action', 'root', 'setStudioPreviewOpen', studio.slice(start, end));
+  const setOpen = (open) => { root.dataset.previewOpen = String(open); };
+  toggle("toggle-studio-preview", root, setOpen);
+  assert.equal(root.dataset.previewOpen, "true");
+  toggle("toggle-studio-preview", root, setOpen);
+  assert.equal(root.dataset.previewOpen, "false");
 });
 test('settings window overrides 760px default modal width for large studio', () => {
   assert.match(renderer, /placeCentered\(modal, \{ width: Math\.min\(1420, window\.innerWidth \* 0\.94\) \}\);/);
@@ -37,11 +47,12 @@ test('settings window exposes persistent width and height controls', () => {
   assert.match(renderer, /previewModalHeight/);
 });
 
-test('external eDEX preview has fixed default dimensions and viewport-safe docking', () => {
+test('standalone drawer remains separate from the size-controlled central Settings preview', () => {
   const previewCss = fs.readFileSync(path.join(root, 'src', 'theme-studio.css'), 'utf8');
   assert.match(previewCss, /\.studio-preview-drawer\{[\s\S]*?width:520px;height:720px;[\s\S]*?max-height:calc\(100vh - 32px\)/);
-  assert.match(studio, /style\.setProperty\("width", `\$\{previewWidth\}px`, "important"\)/);
-  assert.match(studio, /style\.setProperty\("height", `\$\{previewHeight\}px`, "important"\)/);
+  assert.doesNotMatch(studio, /syncExternalPreviewPosition/);
+  assert.match(css, /--settings-preview-width/);
+  assert.match(css, /--settings-preview-height/);
   assert.match(renderer, /settingsModalHeight/);
 });
 test('panel design submenu actually opens panel design instead of desktop tab', () => {

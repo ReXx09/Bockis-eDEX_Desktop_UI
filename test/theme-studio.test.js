@@ -184,15 +184,12 @@ test("Theme Studio keeps a shared draft and moves controls into separate pages",
   assert.doesNotMatch(studioCss, /\.studio-library-swatch|\.studio-library-font/);
   assert.match(studioCss, /\.studio-subpage\[data-studio-page="panels"\]\s*\{display:grid/);
   assert.match(studioCss, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(studioCss, /\.settings-modal\.settings-with-external-preview \.theme-studio-in-settings \.studio-preview-drawer[\s\S]*?width:min\(23vw,520px\)/);
-  assert.match(studioCss, /\.settings-modal\.settings-with-external-preview[\s\S]*?position:fixed/);
+  assert.doesNotMatch(studioCss, /settings-with-external-preview/);
+  assert.match(source, /centralTheme.append\(previewPage\);centralWindows.append\(windowsPreviewPage\)/);
   assert.match(studioCss, /\.studio-compare-viewport[\s\S]*?overflow:hidden/);
   assert.match(studioCss, /\.studio-compare-divider[\s\S]*?background:#fff/);
   assert.match(studioCss, /\.studio-compare-divider:after[\s\S]*?content:"↔"/);
-  assert.match(source, /syncExternalPreviewPosition/);
-  assert.match(source, /settings-modal-moved/);
-  assert.match(source, /event\?\.type === "settings-modal-moved"/);
-  assert.match(source, /const previewLeft = Math\.min\(left \+ settingsRect\.width \+ gap/);
+  assert.doesNotMatch(source, /syncExternalPreviewPosition|settings-with-external-preview/);
   const css = fs.readFileSync(path.join(__dirname, "..", "src", "organizer.css"), "utf8");
   assert.match(css, /\.settings-submenu\.active/);
   assert.match(css, /\.settings-navigation-children/);
@@ -205,6 +202,8 @@ test("Theme Studio attaches Windows pages and their moved controls to the root",
       this.dataset = {};
       this.classList = { toggle() {} };
     }
+    setAttribute(name, value) { this[name] = String(value); }
+    prepend(element) { element.remove(); element.parent = this; this.children.unshift(element); }
     append(...elements) {
       for (const element of elements) {
         element.remove();
@@ -255,7 +254,7 @@ test("Theme Studio attaches Windows pages and their moved controls to the root",
   add(profiles, '[data-id="compare"]');
   const source = fs.readFileSync(path.join(__dirname, "..", "src", "theme-studio.js"), "utf8");
   vm.runInNewContext(source.slice(source.indexOf("const legacyEdex ="), source.indexOf("const get =")),
-    { root, document: { createElement: () => new Element() } });
+    { root, embedded: false, previewSlots: null, document: { createElement: () => new Element() } });
 
   assert.equal(root.querySelector('[data-id="windows-import-preview"]'), imported);
   assert.equal(root.querySelector('[data-id="windows-style-mods"]'), mods);
@@ -339,6 +338,7 @@ test("Editing a selected custom theme saves to that theme and leaves the origina
     status: () => {}
   };
   vm.runInNewContext(source.slice(loadStart, loadEnd), context);
+  context.requestSaveAction = async () => "save";
   vm.runInNewContext(`async function saveDraft() { const action = "save"; ${source.slice(saveStart, saveEnd)} }`, context);
 
   themeDropdown.value = "blade-rexx";
@@ -414,6 +414,7 @@ test("Requires confirmation before overwriting a different custom theme", async 
     updateDraftStatus: () => {},
     status: () => {}
   };
+  context.requestSaveAction = async () => "save";
   vm.runInNewContext(`async function saveDraft() { const action = "save"; ${source.slice(start, end)} }`, context);
 
   await context.saveDraft();
@@ -468,6 +469,7 @@ test("Shows a successful save and its warning when history cannot be updated", a
     status: (message, error) => messages.push({ message, error })
   };
   vm.runInNewContext(source.slice(historyStart, historyEnd), context);
+  context.requestSaveAction = async () => "save";
   vm.runInNewContext(`async function saveDraft() { const action = "save"; ${source.slice(saveStart, saveEnd)} }`, context);
 
   await context.saveDraft();
@@ -636,7 +638,7 @@ test("Studio activation updates the open settings selection without losing unrel
   const context = {
     state,
     document: { querySelector: () => select },
-    window: { edex: { onSettingsUpdated: (handler) => { onSettingsUpdated = handler; } }, edexI18n: { setLocale: noop } },
+    window: { edexMonitorLayout: require("../src/renderer/monitor-layout-settings"), edex: { onSettingsUpdated: (handler) => { onSettingsUpdated = handler; } }, edexI18n: { setLocale: noop } },
     gridSize: () => 32, settingsGridSize: () => 32, clockScale: () => 1,
     layoutMode: () => "2k", displayUiScale: () => 1,
     applyTheme: noop, applyTerminalTheme: noop, applyUiMetrics: noop, applyClockMetrics: noop,
@@ -684,7 +686,7 @@ test("Closing or saving settings cannot silently discard a studio draft", () => 
   assert.equal(removed, true);
   assert.equal(reset, true);
   assert.match(studioSource, /root\.__bockisConfirmDiscardDraft = confirmDiscardDraft/);
-  assert.match(renderer, /#set-save"\)\.onclick = async \(\) => \{\s*if \(!confirmStudioDraftClose\(modal\)\) return;/);
+  assert.match(renderer, /#set-save"\)\.onclick = async \(\) => \{[\s\S]*?if \(pendingTheme\(\)\) \{[\s\S]*?data-act="save"[\s\S]*?return;/);
   assert.match(renderer, /#set-cancel"\)\.onclick = \(\) => \{\s*if \(!confirmStudioDraftClose\(modal\)\) return;/);
 });
 
@@ -714,6 +716,10 @@ test("Activating an edited theme requires saving the current draft first", async
       themeStudioResetPreview: async () => {}
     })
   };
+  const helperStart = source.indexOf("    async function activateSavedTheme(");
+  const helperEnd = source.indexOf("    async function lockThemeFields(", helperStart);
+  assert.ok(helperStart > 0 && helperEnd > helperStart);
+  vm.runInNewContext(source.slice(helperStart, helperEnd), context);
   vm.runInNewContext(`async function applyStudioTheme() { const action = "apply"; ${source.slice(start, end)} }`, context);
   await context.applyStudioTheme();
   assert.deepEqual(activated, []);
@@ -826,7 +832,7 @@ test("Windows theme import adopts system text and button colors into the eDEX dr
   assert.equal(result.theme.terminal.foreground,"#f0f5fa");
 });
 
-test("Theme list notifications reach display windows, the standalone studio and the preload bridge", () => {
+test("Theme list notifications reach display windows and the preload bridge", () => {
   const main = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
   const start = main.indexOf("function broadcast(channel, payload)");
   const end = main.indexOf("\nasync function checkForUpdates", start);
@@ -837,12 +843,11 @@ test("Theme list notifications reach display windows, the standalone studio and 
     webContents: { send: (channel, payload) => received.push({ id, channel, payload }) }
   });
   const context = {
-    windows: new Map([[1, makeWindow("first")], [2, makeWindow("second")]]),
-    themeStudioWindow: makeWindow("studio")
+    windows: new Map([[1, makeWindow("first")], [2, makeWindow("second")]])
   };
   vm.runInNewContext(main.slice(start, end), context);
   context.broadcast("themes-updated", ["blade", "blade-rexx"]);
-  assert.deepEqual(received.map((entry) => entry.id), ["first", "second", "studio"]);
+  assert.deepEqual(received.map((entry) => entry.id), ["first", "second"]);
 
   let api;
   const listeners = new Map();

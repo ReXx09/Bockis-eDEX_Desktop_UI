@@ -1,0 +1,33 @@
+/* Shared desktop and Studio scrollbar rules. Nested previews inherit their own
+   variant variables instead of accidentally using the active desktop variant. */
+[data-scrollbar-style] {
+    --theme-scroll-size: .55rem;
+    --theme-scroll-radius: 999px;
+    --theme-scroll-border: 2px solid var(--scrollbar-track, #05080d);
+    --theme-scroll-fill: var(--scrollbar-thumb, #00eaff);
+    --theme-scroll-shadow: 0 0 .45rem var(--scrollbar-thumb, #00eaff);
+}
+[data-scrollbar-style="square"] { --theme-scroll-radius: 0; --theme-scroll-shadow: none; }
+[data-scrollbar-style="minimal"] { --theme-scroll-size: .35rem; --theme-scroll-radius: 0; --theme-scroll-border: 0; --theme-scroll-shadow: none; }
+[data-scrollbar-style="glass"] { --theme-scroll-border: 2px solid transparent; --theme-scroll-fill: color-mix(in srgb, var(--scrollbar-thumb, #00eaff) 65%, transparent); --theme-scroll-shadow: 0 0 .7rem var(--scrollbar-thumb, #00eaff); }
+/* Chromium ignores ::-webkit-scrollbar styling when standard scrollbar-color
+   or scrollbar-width have non-auto values. */
+[data-scrollbar-style] * { scrollbar-color: auto; scrollbar-width: auto; }
+[data-scrollbar-style] *::-webkit-scrollbar {
+    display: block !important;
+    width: var(--theme-scroll-size) !important;
+    height: var(--theme-scroll-size) !important;
+    background: var(--scrollbar-track, #05080d);
+}
+[data-scrollbar-style] *::-webkit-scrollbar-thumb {
+    min-height: 2rem;
+    min-width: 2rem;
+    border: var(--theme-scroll-border);
+    border-radius: var(--theme-scroll-radius);
+    background: var(--theme-scroll-fill);
+    box-shadow: var(--theme-scroll-shadow);
+}
+[data-scrollbar-style] *::-webkit-scrollbar-corner { background: var(--scrollbar-track, #05080d); }
+/* Some desktop panels deliberately specify their own standard scrollbar color.
+   Keep the shared theme authoritative when a theme is selected. */
+html[data-scrollbar-style] * { scrollbar-color: auto; scrollbar-width: auto; }

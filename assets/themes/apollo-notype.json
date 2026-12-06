@@ -1,30 +1,50 @@
 {
-    "colors": {
-        "r": 235,
-        "g": 235,
-        "b": 235,
-        "black": "#000000",
-        "light_black": "#191919",
-        "grey": "#262827"
-    },
-    "cssvars": {
-        "font_main": "United Sans Medium",
-        "font_main_light": "United Sans Light"
-    },
-    "terminal": {
-        "fontFamily": "Fira Mono",
-        "cursorStyle": "block",
-        "foreground": "#ebebeb",
-        "background": "#191919",
-        "cursor": "#ebebeb",
-        "cursorAccent": "#ebebeb",
-        "selection": "rgba(235,235,235,0.3)"
-    },
-    "globe": {
-        "base": "#000000",
-        "marker": "#ebebeb",
-        "pin": "#ebebeb",
-        "satellite": "#ebebeb"
-    },
-    "injectCSS": "section#filesystem{left:0;width:100vw}section#filesystem>h3.title,section#filesystem>div{width:100vw}section#keyboard{display:none;}"
+  "colors": {
+    "r": 187,
+    "g": 201,
+    "b": 223,
+    "black": "#0d131e",
+    "light_black": "#161e2d",
+    "grey": "#35455a",
+    "text": "#e7edf7",
+    "heading": "#dbe7ff",
+    "secondaryText": "#aebfd8",
+    "buttonText": "#d0e0fc",
+    "red": "#ff8b98",
+    "yellow": "#f7d27b"
+  },
+  "cssvars": {
+    "font_main": "Segoe UI",
+    "font_main_light": "Segoe UI"
+  },
+  "terminal": {
+    "fontFamily": "Cascadia Mono",
+    "cursorStyle": "underline",
+    "foreground": "#e7edf7",
+    "background": "#0d131e",
+    "cursor": "#bbc9df",
+    "cursorAccent": "#0d131e",
+    "selection": "rgba(187,201,223,0.3)"
+  },
+  "globe": {
+    "base": "#0d131e",
+    "marker": "#bbc9df",
+    "pin": "#dbe7ff",
+    "satellite": "#bbc9df"
+  },
+  "injectCSS": "section#filesystem{left:0;width:100vw}section#filesystem>h3.title,section#filesystem>div{width:100vw}section#keyboard{display:none;}",
+  "panelStyle": "rounded",
+  "frameLayout": "hud-divider",
+  "frameDetails": {
+    "density": "wide",
+    "dividerStyle": "solid",
+    "lineWidth": 1,
+    "tickMarks": true,
+    "gridDots": false,
+    "sectionBorders": true
+  },
+  "scrollbar": {
+    "variant": "glass",
+    "color": "#bbc9df"
+  }
 }

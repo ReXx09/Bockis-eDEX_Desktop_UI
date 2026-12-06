@@ -1,29 +1,49 @@
 {
-    "colors": {
-        "r": 204,
-        "g": 0,
-        "b": 34,
-        "black": "#000000",
-        "light_black": "#090B0A",
-        "grey": "#0f2e3d"
-    },
-    "cssvars": {
-        "font_main": "United Sans Medium",
-        "font_main_light": "United Sans Light"
-    },
-    "terminal": {
-        "fontFamily": "Fira Mono",
-        "cursorStyle": "underline",
-        "foreground": "#cc0022",
-        "background": "#090B0A",
-        "cursor": "#cc0022",
-        "cursorAccent": "#cc0022",
-        "selection": "rgba(204,0,34,0.3)"
-    },
-    "globe": {
-        "base": "#cc0022",
-        "marker": "#cc0022",
-        "pin": "#cc0022",
-        "satellite": "#cc0022"
-    }
+  "colors": {
+    "r": 255,
+    "g": 83,
+    "b": 110,
+    "black": "#190a11",
+    "light_black": "#2b111b",
+    "grey": "#582a3d",
+    "text": "#ffe5ea",
+    "heading": "#ffa8b3",
+    "secondaryText": "#e6b3be",
+    "buttonText": "#ffb8c2",
+    "red": "#ff8b98",
+    "yellow": "#f7d27b"
+  },
+  "cssvars": {
+    "font_main": "Rajdhani",
+    "font_main_light": "Rajdhani"
+  },
+  "terminal": {
+    "fontFamily": "Consolas",
+    "cursorStyle": "block",
+    "foreground": "#ffe5ea",
+    "background": "#190a11",
+    "cursor": "#ff536e",
+    "cursorAccent": "#190a11",
+    "selection": "rgba(255,83,110,0.3)"
+  },
+  "globe": {
+    "base": "#190a11",
+    "marker": "#ff536e",
+    "pin": "#ffa8b3",
+    "satellite": "#ff536e"
+  },
+  "panelStyle": "double",
+  "frameLayout": "tactical-grid",
+  "frameDetails": {
+    "density": "compact",
+    "dividerStyle": "double",
+    "lineWidth": 1,
+    "tickMarks": true,
+    "gridDots": true,
+    "sectionBorders": true
+  },
+  "scrollbar": {
+    "variant": "square",
+    "color": "#ff536e"
+  }
 }

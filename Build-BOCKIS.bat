@@ -17,7 +17,7 @@ echo ==============================================================
 echo             BOCKIS-eDEX - WINDOWS INSTALLER BUILD
 echo ==============================================================
 echo.
-echo Projekt: %CD%
+echo Projekt: "%CD%"
 echo Der Vorgang installiert nur BUILD-Abhaengigkeiten und erzeugt
 echo eine Setup-EXE. Windhawk wird NICHT auf diesem PC installiert.
 echo.
@@ -33,11 +33,25 @@ if not exist "package-lock.json" (
     goto :failed
 )
 
+rem A child cmd inherits the refreshed PATH and selected Python after installation.
+if /I "%~1"=="--prepared" goto :prepared
+if not exist "scripts\prepare-windows-build.ps1" (
+    echo [FEHLER] Build-Abhaengigkeitsassistent fehlt.
+    goto :failed
+)
+if not exist "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" (
+    echo [FEHLER] Windows PowerShell fehlt. Bitte Windows-Komponenten reparieren.
+    goto :failed
+)
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\prepare-windows-build.ps1" -Build
+exit /b %errorlevel%
+
+:prepared
 where node >nul 2>&1
 if errorlevel 1 (
     echo [FEHLER] Node.js ist nicht installiert oder nicht im PATH.
     echo Offizielle Downloadseite: https://nodejs.org/
-    echo Installiere Node.js 22 LTS oder neuer und starte die BAT neu.
+    echo Installiere Node.js 22.12 LTS oder neuer und starte die BAT neu.
     goto :failed
 )
 where npm >nul 2>&1
@@ -47,14 +61,9 @@ if errorlevel 1 (
     goto :failed
 )
 
-set "NODE_MAJOR="
-for /f "delims=" %%V in ('node -p "process.versions.node.split('.')[0]"') do set "NODE_MAJOR=%%V"
-if not defined NODE_MAJOR (
-    echo [FEHLER] Node.js-Version konnte nicht gelesen werden.
-    goto :failed
-)
-if %NODE_MAJOR% LSS 22 (
-    echo [FEHLER] Node.js %NODE_MAJOR% ist zu alt. Benoetigt: 22 oder neuer.
+node -e "const v=process.versions.node.split('.').map(Number);process.exit(process.arch==='x64' && (v[0]>22 || (v[0]===22 && v[1]>=12)) ? 0 : 1)"
+if errorlevel 1 (
+    echo [FEHLER] Node.js x64 22.12 oder neuer wird benoetigt.
     goto :failed
 )
 
@@ -115,7 +124,7 @@ if errorlevel 1 goto :failed
 set "STEP=npm ci"
 echo.
 echo [2/5] npm ci - gesperrte Abhaengigkeiten installieren ...
-call npm ci
+call npm ci --foreground-scripts
 if errorlevel 1 goto :failed
 
 set "STEP=Automatische Tests"
@@ -126,9 +135,10 @@ if errorlevel 1 goto :failed
 
 set "STEP=Windows EXE erstellen"
 echo.
-echo [4/5] npm run dist - NSIS und grafischen BOCKIS-Installer bauen ...
+echo [4/5] Native Module, NSIS und grafischen BOCKIS-Installer bauen ...
 echo Hinweis: Fuer optionale Installer-Komponenten sind Downloads noetig.
-call npm run dist -- --publish never
+rem Lokaler Build mit direkter Exitcode-Pruefung statt npm-Lifecycle-Kette.
+node scripts/build-windows-local.js
 if errorlevel 1 goto :failed
 
 set "STEP=Installer verifizieren"
@@ -168,6 +178,7 @@ echo ==============================================================
 echo.
 echo Fehlgeschlagener Schritt: %STEP%
 echo Lies die Fehlermeldung direkt ueber dieser Zeile.
+if exist "BOCKIS-Build.log" echo Native Build-Diagnose: "%CD%\BOCKIS-Build.log"
 echo Dieses Fenster bleibt offen, damit du den Fehler lesen kannst.
 echo.
 pause

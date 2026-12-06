@@ -33,7 +33,9 @@ test("font check distinguishes valid originals from missing and corrupt files", 
     fs.writeFileSync(file, Buffer.from("not a font"));
     assert.equal(ensure.missingFonts(root).length, 5);
     fs.writeFileSync(file, validBytes());
-    assert.equal(ensure.missingFonts(root).length, 4);
+    assert.equal(ensure.missingFonts(root).length, 5, "correct header alone is not the pinned original");
+    const manifest = [{...core.CORE_FONTS[0], gitBlob: ensure.gitBlobHash(validBytes())}];
+    assert.equal(ensure.missingFonts(root, manifest).length, 0);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -96,7 +98,11 @@ test("font installer is a no-op if all five valid fonts already exist", async ()
     const fonts = path.join(root, "assets", "fonts");
     fs.mkdirSync(fonts, { recursive: true });
     for (const item of core.CORE_FONTS) fs.writeFileSync(path.join(fonts, item.name), validBytes());
-    const result = await ensure.installCoreFonts(root, async () => { throw new Error("No network should be needed"); });
+    const license = Buffer.from("SIL OPEN FONT LICENSE Version 1.1\n");
+    fs.mkdirSync(path.join(fonts,"licenses"));
+    const manifest = { fonts:core.CORE_FONTS.map(item=>({...item,gitBlob:ensure.gitBlobHash(validBytes())})), licenses:Object.fromEntries(Object.keys(core.LICENSE_BLOBS).map(family=>[family,ensure.gitBlobHash(license)])), url:core.upstreamUrl };
+    for (const family of Object.keys(manifest.licenses)) fs.writeFileSync(path.join(fonts,"licenses",`${family}-OFL.txt`),license);
+    const result = await ensure.installCoreFonts(root, async () => { throw new Error("No network should be needed"); },manifest);
     assert.deepEqual(result, { installed: 0, required: 5 });
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
@@ -110,3 +116,14 @@ test("batch build offers font restoration before release preflight, CI restores 
   const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "windows-release.yml"), "utf8");
   assert.ok(workflow.indexOf("npm run fonts:core") < workflow.indexOf("npm run release:preflight"));
 });
+
+ test("verified existing fonts still require their matching OFL licenses", async () => {
+  const root=tempRoot(),font=validBytes(),license=Buffer.from("SIL OPEN FONT LICENSE Version 1.1\n");
+  const manifest={fonts:[{name:"example.ttf",family:"example",upstream:"Example.ttf",gitBlob:ensure.gitBlobHash(font)}],licenses:{example:ensure.gitBlobHash(license)},url:(family,name)=>name};
+  try {
+    const dir=path.join(root,"assets/fonts");fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,"example.ttf"),font);
+    assert.deepEqual(ensure.missingLicenses(root,manifest.licenses),["example"]);
+    const calls=[];const result=await ensure.installCoreFonts(root,async name=>{calls.push(name);return license;},manifest);
+    assert.deepEqual(calls,["OFL.txt"]);assert.equal(result.installed,0);assert.deepEqual(ensure.missingLicenses(root,manifest.licenses),[]);
+  } finally {fs.rmSync(root,{recursive:true,force:true});}
+ });
