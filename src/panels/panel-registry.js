@@ -326,39 +326,61 @@ function openCardMenu(anchorBtn, items, pos) {
   closeCardMenus();
   const menu = document.createElement("div");
   menu.className = "card-menu";
-  menu.innerHTML = items.map((item, i) => {
-    if (item.sep) return `<div class="card-menu-sep"></div>`;
+  const renderItem = (item, i) => {
+    const separator = item.sep ? `<div class="card-menu-sep"></div>` : "";
     if (item.kind === "tags") {
       const selected = new Set(item.tags || []);
       const dots = MACOS_TAGS.map((tag) => `
         <button type="button" class="macos-tag${selected.has(tag.id) ? " on" : ""}" data-tag="${tag.id}" title="${escapeHtml(tag.label)}" style="--tag:${tag.color}"></button>
       `).join("");
-      return `<div class="macos-tags" data-tags-idx="${i}">
+      return `${separator}<div class="macos-tags" data-tags-idx="${i}">
         <div class="macos-tags-label">Markierung</div>
         <div class="macos-tags-row">${dots}<button type="button" class="macos-tag none" data-tag="" title="Keine">×</button></div>
       </div>`;
     }
+    if (item.sep) return separator;
     return `<button type="button" data-menu-idx="${i}">${escapeHtml(item.label)}</button>`;
-  }).join("");
+  };
+  const menuParts = [];
+  for (let i = 0; i < items.length;) {
+    const item = items[i];
+    if (!item.group) {
+      menuParts.push(renderItem(item, i));
+      i += 1;
+      continue;
+    }
+    const group = item.group;
+    const groupItems = [];
+    while (i < items.length && items[i].group === group) {
+      groupItems.push(renderItem(items[i], i));
+      i += 1;
+    }
+    menuParts.push(`<details class="card-menu-group"><summary>${escapeHtml(group)}</summary><div class="card-menu-group-items">${groupItems.join("")}</div></details>`);
+  }
+  menu.innerHTML = menuParts.join("");
   document.body.appendChild(menu);
   window.edexI18n?.translatePage?.(menu);
-  const mw = menu.offsetWidth;
-  const mh = menu.offsetHeight;
-  let left;
-  let top;
-  if (pos) {
-    left = pos.x;
-    top = pos.y;
-  } else {
-    const rect = anchorBtn.getBoundingClientRect();
-    left = rect.right - mw;
-    top = rect.bottom + 4;
-  }
-  if (left + mw > window.innerWidth - 8) left = Math.max(8, window.innerWidth - mw - 8);
-  if (left < 8) left = 8;
-  if (top + mh > window.innerHeight - 8) top = Math.max(8, (pos ? pos.y : top) - mh - 4);
-  menu.style.left = `${left}px`;
-  menu.style.top = `${top}px`;
+  const positionMenu = () => {
+    const mw = menu.offsetWidth;
+    const mh = menu.offsetHeight;
+    let left;
+    let top;
+    if (pos) {
+      left = pos.x;
+      top = pos.y;
+    } else {
+      const rect = anchorBtn.getBoundingClientRect();
+      left = rect.right - mw;
+      top = rect.bottom + 4;
+    }
+    if (left + mw > window.innerWidth - 8) left = Math.max(8, window.innerWidth - mw - 8);
+    if (left < 8) left = 8;
+    if (top + mh > window.innerHeight - 8) top = Math.max(8, (pos ? pos.y : top) - mh - 4);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  };
+  positionMenu();
+  menu.querySelectorAll(".card-menu-group").forEach((group) => group.addEventListener("toggle", positionMenu));
   menu.querySelectorAll("[data-menu-idx]").forEach((btn) => {
     btn.onclick = (event) => {
       event.stopPropagation();

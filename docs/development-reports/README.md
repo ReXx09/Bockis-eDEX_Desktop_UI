@@ -16,7 +16,7 @@ Hier liegen technische Entwicklungs-, Audit-, Reparatur- und Testergebnisbericht
 
 Jedes Entwicklungsthema hat einen eigenen Report im passenden Bereich. Kommt zu einem bestehenden Thema eine Änderung hinzu, wird dessen Report fortgeschrieben: neue Zeile im Abschnitt „Änderungsverlauf“, Ursache, Lösung, Dateien und Tests ergänzen. Für ein neues Thema entsteht ein neuer Report. Das [CHANGELOG](../../CHANGELOG.md) bleibt die kurze Zusammenfassung für Benutzer.
 
-## Aktuelle Themenreports (1.2.8.2)
+## Aktuelle Themenreports (1.2.8.3)
 
 | Thema | Report |
 | --- | --- |
@@ -26,5 +26,7 @@ Jedes Entwicklungsthema hat einen eigenen Report im passenden Bereich. Kommt zu 
 | Update-Installation und Update-Auswahl | [BOCKIS-1.2.8.2-Update-Installation-und-Auswahl](./audits-and-releases/BOCKIS-1.2.8.2-Update-Installation-und-Auswahl.md) |
 | Panel-Setup, Live-Vorschau und Dock-Rahmen | [PANEL-SETUP-LIVE-VORSCHAU](./settings/PANEL-SETUP-LIVE-VORSCHAU.md) |
 | HUD-Dialoge und Sprachkataloge | [HUD-DIALOGE-KONSISTENZ](./settings/HUD-DIALOGE-KONSISTENZ.md) |
+| Repository-Prüfung und Abhängigkeiten | [BOCKIS-1.2.8.2-Repository-Pruefung](./audits-and-releases/BOCKIS-1.2.8.2-Repository-Pruefung.md) |
+| Drei-Punkte-Menüs und Versionswechsel | [PANEL-MENUES-KONSISTENZ](./desktop-and-system/PANEL-MENUES-KONSISTENZ.md) |
 
 Benutzeranleitungen und aktuelle Projektdokumentation bleiben außerhalb dieses Archivs, insbesondere in der [Projektübersicht](../../README.md) und den [Touch-Portal-Unterlagen](../../touch-portal/README.md).

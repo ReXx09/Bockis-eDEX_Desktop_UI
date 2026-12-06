@@ -1,4 +1,17 @@
-# Bockis-eDEX Desktop UI v1.2.8.2 – Unified Settings 4.9.10
+# Bockis-eDEX Desktop UI v1.2.8.3 – Konsistente Panel-Menüs
+
+## Was ist neu?
+
+- Drei-Punkte-Menüs zeigen häufige Aktionen direkt. Anordnungsoptionen, Größen, Monitorwechsel und Panel-spezifische Aktionen sind thematisch gruppiert und bei Bedarf aufklappbar.
+- Die Menüs haben ein gemeinsames, begrenztes Layout mit Scrollen bei langen Listen. Das separate Snap-Grid für die schnelle Fensteranordnung bleibt erhalten.
+
+## Versionshinweis
+
+Die Windows-, Anzeige- und Installer-Versionen lauten v1.2.8.3; die npm-Paketmetadaten verwenden `1.2.8+3`. Interne Testbuilds 1.2.9.0 bis 1.2.19.0 haben weiterhin höhere Versionsnummern und werden durch das Update-System nicht automatisch auf diese Version zurückgestuft.
+
+---
+
+# Vorherige Version: Bockis-eDEX Desktop UI v1.2.8.2 – Unified Settings 4.9.10
 
 Dieses Release bündelt die Entwicklung seit v1.2.8.1. Herausgeber: ReXx09.
 

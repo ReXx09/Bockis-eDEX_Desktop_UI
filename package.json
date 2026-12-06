@@ -1,9 +1,9 @@
 {
   "name": "bockis-edex-desktop-ui",
   "productName": "Bockis-eDEX Desktop UI",
-  "version": "1.2.8+2",
-  "displayVersion": "1.2.8.2",
-  "shortVersionWindows": "1.2.8.2",
+  "version": "1.2.8+3",
+  "displayVersion": "1.2.8.3",
+  "shortVersionWindows": "1.2.8.3",
   "settingsVersion": "4.9.10",
   "description": "Desktop UI using the eDEX-UI sci-fi HUD layout",
   "main": "main.js",
@@ -46,7 +46,7 @@
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "buildVersion": "1.2.8.2",
+    "buildVersion": "1.2.8.3",
     "appId": "com.bockis.edex-desktop-ui",
     "productName": "Bockis-eDEX Desktop UI",
     "copyright": "Copyright © Bockis-eDEX Desktop UI",

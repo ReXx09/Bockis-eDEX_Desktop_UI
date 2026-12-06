@@ -152,3 +152,41 @@ test('manual panel size is bounded by the grid and minimum size, with a safe emp
  assert.equal(inputSpan('',400,20,40,1000),400);
  assert.equal(inputSpan('abc',400,20,40,1000),400);
 });
+
+test('panel drag hint uses a readable custom tooltip clamped to the viewport',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const src=fs.readFileSync(require.resolve('../src/renderer.js'),'utf8');
+ const start=src.indexOf('let panelDragHintTimer = 0;'),end=src.indexOf('\nfunction makeInteractive',start);
+ assert.ok(start>=0&&end>start);
+ let queued,removed=false,created;
+ const tooltip={style:{},attrs:{},textContent:'',setAttribute(k,v){this.attrs[k]=v;},getBoundingClientRect:()=>({width:260,height:58}),remove(){removed=true;}};
+ const context={document:{createElement:()=>{created=tooltip;return tooltip;},body:{appendChild(){}},documentElement:{clientWidth:800,clientHeight:500}},window:{innerWidth:800,innerHeight:500,setTimeout(fn){queued=fn;return 1;},clearTimeout(){}}};
+ vm.runInNewContext(src.slice(start,end),context);
+ const handle={dataset:{dragHint:'Umschalt + Ziehen: Live Grid über alle Zonen'},isConnected:true,getBoundingClientRect:()=>({left:750,top:460,right:790,bottom:490})};
+ context.showPanelDragHint(handle);queued();
+ assert.equal(created.className,'panel-drag-tooltip');
+ assert.equal(created.attrs.role,'tooltip');
+ assert.equal(created.textContent,handle.dataset.dragHint);
+ assert.equal(created.style.left,'532px');
+ assert.equal(created.style.top,'394px');
+ context.hidePanelDragHint();assert.equal(removed,true);
+});
+
+test('panel drag guidance is attached without restoring the native title tooltip',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const src=fs.readFileSync(require.resolve('../src/renderer.js'),'utf8');
+ const start=src.indexOf('  if (opts.widgetType === "panel" && !handle.title) {');
+ const end=src.indexOf('\n\n  handle.addEventListener("pointerdown"',start);
+ assert.ok(start>=0&&end>start);
+ const events={},attributes={},shown=[],hidden=[];
+ const handle={title:'',dataset:{},addEventListener:(name,fn)=>events[name]=fn,setAttribute:(name,value)=>attributes[name]=value,contains:()=>false};
+ const context={opts:{widgetType:'panel'},handle,state:{settings:{liveGridOnDrag:false}},liveGridText:(key,fallback)=>fallback,showPanelDragHint:target=>shown.push(target),hidePanelDragHint:()=>hidden.push(true)};
+ vm.runInNewContext(src.slice(start,end),context);
+ assert.equal(handle.title,'');
+ assert.equal(handle.dataset.dragHint,'Umschalt + Ziehen: Live Grid über alle Zonen');
+ assert.equal(attributes['aria-description'],handle.dataset.dragHint);
+ events.pointerenter();assert.equal(shown[0],handle);
+ events.focusin();events.pointerleave();assert.equal(hidden.length,0);
+ events.focusout({relatedTarget:null});assert.equal(hidden.length,1);
+ events.pointerdown();assert.equal(hidden.length,2);
+});

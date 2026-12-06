@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.8.3] – Konsistente Panel-Menüs
+
+The application version is 1.2.8.3 (npm SemVer `1.2.8+3`); the Settings version remains 4.9.10.
+
+### Changed
+
+- Shorten and group the three-dot menus. Layouts, size presets, monitor transfers and panel-specific actions are now collapsed by category; the dedicated snap-grid button remains available. All card menus use the same bounded, scrollable styling.
+
 ## [1.2.8.2] – Unified Settings 4.9.10 · Consolidated release
 
 This release consolidates internal development milestones 4.0–4.9.10 since the 1.2.8.1 baseline. Internal build identifiers below are retained for traceability, not presented as additional public releases. The application version is 1.2.8.2 (npm SemVer `1.2.8+2`); the Settings version remains 4.9.10.
@@ -21,6 +29,7 @@ This release consolidates internal development milestones 4.0–4.9.10 since the
 - Coordinate shutdown, monitor topology and DPI changes, terminal sessions, helpers and slow background polling.
 - Set publisher metadata to ReXx09 while preserving historical attribution and licenses.
 - Adding a panel opens the Live Grid in placement mode. Free areas are highlighted, a click places the new panel, and the closest free spot is preselected. "Place automatically" and Esc/Cancel remain available. Previously, new panels were placed automatically and could overlap existing panels when space was short.
+- Panel drag instructions now use a readable BOCKIS tooltip instead of the tiny native hover hint. The text wraps, stays within the screen, uses the theme accent border and maintains a 14 px minimum font size.
 - Panel setup now uses the same layout as Settings: a sidebar (General, Appearance, Panel options, Help & tour), a scrollable detail area, and an amber live preview. The preview shows the draft name, icon, background, font size and, for the clock, the real time in the selected digital/analog mode, format, colour and frame. Nothing is applied until "Save". The clock setup now offers "Show as panel" (previously only in Settings).
 - Settings › Dock frame: the selection tiles now show a large frame preview with the tile label inside the frame. Previously, the global modal button height squeezed the preview to a thin strip above the label.
 - In-app dialogs are consistent: every confirmation, notice and name prompt in the renderer (closing settings with unsaved changes, preset save/load/delete, monitor switch, quit, reset, Theme Studio drafts, desktop categories, file properties, preset and theme names) now uses the BOCKIS HUD dialog instead of native Windows/browser boxes. Esc cancels, Enter in a name field confirms. Startup/tray errors and the recycle-bin confirmation intentionally stay native in the main process; the latter is a security gate the renderer cannot bypass.
@@ -40,6 +49,7 @@ This release consolidates internal development milestones 4.0–4.9.10 since the
 - Harden directory identity, organizer plans, IPC sender/document validation, bounded file previews and update requests. Correct Windows file-preview identity handling without disabling security checks.
 - Remove active standalone Settings/Theme/Connect preview routes; exclude obsolete preview files from packages.
 - Strengthen release metadata, font integrity and installer verification. Enable update signature verification in build configuration; signing itself is still outstanding.
+- Build tooling: update transitive build dependencies via `npm audit fix` (removes the critical `cross-spawn` advisory). The `tar` advisory in electron-builder remains until upstream allows `tar` 8; shipped app dependencies have no known advisories.
 
 ### Release and compatibility notes
 

@@ -132,8 +132,8 @@ test('F06 monitor-specific invalid scale falls back to global scale, preserving 
 
 test('release metadata checks app, lockfile, Windows build number and exact release tag',()=>{
  const {verifyVersionMetadata}=require('../scripts/release-tools'),p=require('../package.json'),l=require('../package-lock.json');
- assert.equal(verifyVersionMetadata(p,l,'v1.2.8.2'),'1.2.8.2');
- assert.throws(()=>verifyVersionMetadata(p,l,'v1.2.8.1'),/Tag/);
+ assert.equal(verifyVersionMetadata(p,l,'v1.2.8.3'),'1.2.8.3');
+ assert.throws(()=>verifyVersionMetadata(p,l,'v1.2.8.2'),/Tag/);
  assert.throws(()=>verifyVersionMetadata(p,{...l,version:'1.2.8+1'}),/Versionskonflikt/);
  assert.throws(()=>verifyVersionMetadata({...p,shortVersionWindows:'1.2.8.1'},l),/identisch/);
 });

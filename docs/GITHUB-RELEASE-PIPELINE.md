@@ -22,7 +22,7 @@ GitHub → **Actions** → **BOCKIS Windows Installer** → **Run workflow**. Na
 
 ## Versions-Release vorbereiten
 
-Die drei Versionsfelder `displayVersion`, `shortVersionWindows`, `build.buildVersion` in `package.json` müssen gleich sein. Dann einen Tag nach Schema `v<displayVersion>` pushen, z.B. `v1.2.8.2` für diese Quelle. Der Preflight blockiert einen falschen Tag.
+Die drei Versionsfelder `displayVersion`, `shortVersionWindows`, `build.buildVersion` in `package.json` müssen gleich sein. Dann einen Tag nach Schema `v<displayVersion>` pushen, z.B. `v1.2.8.3` für diese Quelle. Der Preflight blockiert einen falschen Tag.
 
 Nach erfolgreichem Build legt die Pipeline einen **Draft Release** mit folgenden Dateien an:
 

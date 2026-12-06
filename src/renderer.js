@@ -1246,10 +1246,75 @@ function isCardLocked(el) {
   return el?.classList.contains("locked");
 }
 
+let panelDragHintTimer = 0;
+let panelDragHintElement = null;
+function hidePanelDragHint() {
+  window.clearTimeout(panelDragHintTimer);
+  panelDragHintTimer = 0;
+  panelDragHintElement?.remove();
+  panelDragHintElement = null;
+}
+function showPanelDragHint(handle) {
+  hidePanelDragHint();
+  const text = handle.dataset.dragHint;
+  if (!text) return;
+  panelDragHintTimer = window.setTimeout(() => {
+    panelDragHintTimer = 0;
+    if (!handle.isConnected) return;
+    const tooltip = document.createElement("div");
+    tooltip.className = "panel-drag-tooltip";
+    tooltip.setAttribute("role", "tooltip");
+    tooltip.textContent = text;
+    document.body.appendChild(tooltip);
+    const anchor = handle.getBoundingClientRect();
+    const bounds = tooltip.getBoundingClientRect();
+    const viewportWidth = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
+    const viewportHeight = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
+    const padding = 8;
+    const left = Math.max(padding, Math.min(anchor.left, viewportWidth - bounds.width - padding));
+    let top = anchor.bottom + padding;
+    if (top + bounds.height > viewportHeight - padding) top = anchor.top - bounds.height - padding;
+    top = Math.max(padding, Math.min(top, viewportHeight - bounds.height - padding));
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${top}px`;
+    panelDragHintElement = tooltip;
+  }, 350);
+}
+
 function makeInteractive(el, opts) {
   const handle = el.classList.contains("clock-bare") ? el : (el.querySelector(".card-title") || el);
   const resize = el.querySelector(".resize-handle");
-  if(opts.widgetType==="panel"&&!handle.title)handle.title=state.settings.liveGridOnDrag===true?liveGridText("normalDragHint","Ziehen: Live Grid · Alt + Ziehen: Monitortransfer"):liveGridText("dragHint","Umschalt + Ziehen: Live Grid über alle Zonen");
+  if (opts.widgetType === "panel" && !handle.title) {
+    handle.dataset.dragHint = state.settings.liveGridOnDrag === true
+      ? liveGridText("normalDragHint", "Ziehen: Live Grid · Alt + Ziehen: Monitortransfer")
+      : liveGridText("dragHint", "Umschalt + Ziehen: Live Grid über alle Zonen");
+    handle.setAttribute("aria-description", handle.dataset.dragHint);
+    if (handle.dataset.dragHintBound !== "true") {
+      handle.dataset.dragHintBound = "true";
+      let pointerWithin = false;
+      let focusWithin = false;
+      const hideIfInactive = () => {
+        if (!pointerWithin && !focusWithin) hidePanelDragHint();
+      };
+      handle.addEventListener("pointerenter", () => {
+        pointerWithin = true;
+        showPanelDragHint(handle);
+      });
+      handle.addEventListener("pointerleave", () => {
+        pointerWithin = false;
+        hideIfInactive();
+      });
+      handle.addEventListener("focusin", () => {
+        focusWithin = true;
+        showPanelDragHint(handle);
+      });
+      handle.addEventListener("focusout", (event) => {
+        if (!handle.contains(event.relatedTarget)) focusWithin = false;
+        hideIfInactive();
+      });
+      handle.addEventListener("pointerdown", hidePanelDragHint);
+    }
+  }
 
   handle.addEventListener("pointerdown", (event) => {
     if (event.target.closest(
@@ -3255,8 +3320,8 @@ function menuItemsForCard(kind, ctx) {
     },
     ...(ctx.setFixedDisplay ? [{
       label: fixedDisplayId === state.displayId
-        ? `Monitorbindung lösen (${currentDisplay?.label || "aktueller Monitor"})`
-        : `Auf ${currentDisplay?.label || "aktuellen Monitor"} fixieren`,
+        ? "Monitorbindung lösen"
+        : "Auf diesem Monitor fixieren",
       action: () => {
         ctx.setFixedDisplay(fixedDisplayId === state.displayId ? null : state.displayId);
         toast(fixedDisplayId === state.displayId ? "Monitorbindung gelöst" : "Auf diesem Monitor fixiert");
@@ -3286,6 +3351,7 @@ function menuItemsForCard(kind, ctx) {
     items.push({ sep: true });
     Object.entries(effectLabels).forEach(([key, label]) => {
       items.push({
+        group: "CPU-Effekte",
         label: `${state.settings?.cpuRailEffects?.[key] === false ? "Aktivieren" : "Deaktivieren"}: ${label}`,
         action: async () => {
           const nextEffects = {
@@ -3300,7 +3366,8 @@ function menuItemsForCard(kind, ctx) {
       });
     });
     items.push({
-      label: "CPU-Panel aktualisieren",
+      group: "CPU-Effekte",
+      label: "Panel aktualisieren",
       action: () => window.cpuRailPanel?.refresh?.()
     });
   }
@@ -3313,18 +3380,18 @@ function menuItemsForCard(kind, ctx) {
   if ((kind === "panel" && !isEdgeZonePanel(ctx.widgetId)) || kind === "desktop" || kind === "path") {
     items.push(
       { sep: true },
-      { label: "1/2 links", layout: "half-left", action: () => snapCardToQuarter(kind, ctx, { x: 0, y: 0, w: 50, h: 100, label: "Halb links" }) },
-      { label: "1/2 rechts", layout: "half-right", action: () => snapCardToQuarter(kind, ctx, { x: 50, y: 0, w: 50, h: 100, label: "Halb rechts" }) },
-      { label: "1/4 links oben", layout: "quarter-tl", action: () => snapCardToQuarter(kind, ctx, { x: 0, y: 0, label: "Links oben" }) },
-      { label: "1/4 rechts oben", layout: "quarter-tr", action: () => snapCardToQuarter(kind, ctx, { x: 50, y: 0, label: "Rechts oben" }) },
-      { label: "1/4 links unten", layout: "quarter-bl", action: () => snapCardToQuarter(kind, ctx, { x: 0, y: 50, label: "Links unten" }) },
-      { label: "1/4 rechts unten", layout: "quarter-br", action: () => snapCardToQuarter(kind, ctx, { x: 50, y: 50, label: "Rechts unten" }) }
+      { group: "Fenster anordnen", label: "1/2 links", layout: "half-left", action: () => snapCardToQuarter(kind, ctx, { x: 0, y: 0, w: 50, h: 100, label: "Halb links" }) },
+      { group: "Fenster anordnen", label: "1/2 rechts", layout: "half-right", action: () => snapCardToQuarter(kind, ctx, { x: 50, y: 0, w: 50, h: 100, label: "Halb rechts" }) },
+      { group: "Fenster anordnen", label: "1/4 links oben", layout: "quarter-tl", action: () => snapCardToQuarter(kind, ctx, { x: 0, y: 0, label: "Links oben" }) },
+      { group: "Fenster anordnen", label: "1/4 rechts oben", layout: "quarter-tr", action: () => snapCardToQuarter(kind, ctx, { x: 50, y: 0, label: "Rechts oben" }) },
+      { group: "Fenster anordnen", label: "1/4 links unten", layout: "quarter-bl", action: () => snapCardToQuarter(kind, ctx, { x: 0, y: 50, label: "Links unten" }) },
+      { group: "Fenster anordnen", label: "1/4 rechts unten", layout: "quarter-br", action: () => snapCardToQuarter(kind, ctx, { x: 50, y: 50, label: "Rechts unten" }) }
     );
     items.push(
       { sep: true },
-      { label: "Panelgröße: kompakt", action: () => resizePanelPreset(kind, ctx, "compact") },
-      { label: "Panelgröße: Standard", action: () => resizePanelPreset(kind, ctx, "standard") },
-      { label: "Panelgröße: groß", action: () => resizePanelPreset(kind, ctx, "large") }
+      { group: "Größe ändern", label: "Kompakt", action: () => resizePanelPreset(kind, ctx, "compact") },
+      { group: "Größe ändern", label: "Standard", action: () => resizePanelPreset(kind, ctx, "standard") },
+      { group: "Größe ändern", label: "Groß", action: () => resizePanelPreset(kind, ctx, "large") }
     );
   }
   if ((kind === "panel" && ctx.widgetId !== "dock") || kind === "desktop" || kind === "path") {
@@ -3343,6 +3410,7 @@ function menuItemsForCard(kind, ctx) {
     items.push({ sep: true });
     others.forEach((d) => {
       items.push({
+        group: "Monitor wechseln",
         label: `Zu ${d.label || `Monitor ${d.id}`}`,
         action: async () => {
           const el = ctx.el;
@@ -3374,16 +3442,18 @@ function menuItemsForCard(kind, ctx) {
     items.push(
       { sep: true },
       {
+        group: "Uhr-Einstellungen",
         label: clockShowDate() ? "Datum ausblenden" : "Datum anzeigen",
         action: () => setClockShowDate(!clockShowDate())
       },
-      { label: "Hervorhebung: Weiß", action: () => setClockLedColor("#ffffff") },
-      { label: "Hervorhebung: Theme-Farbe", action: () => setClockLedColor(accent) },
-      { label: "Hervorhebung: Rot", action: () => setClockLedColor("#ff3c3c") },
-      { label: "Hervorhebung: Gelb", action: () => setClockLedColor("#ffd23c") },
-      { label: "Hervorhebung: Cyan", action: () => setClockLedColor("#2ee6c7") },
+      { group: "Uhr-Einstellungen", label: "Hervorhebung: Weiß", action: () => setClockLedColor("#ffffff") },
+      { group: "Uhr-Einstellungen", label: "Hervorhebung: Theme-Farbe", action: () => setClockLedColor(accent) },
+      { group: "Uhr-Einstellungen", label: "Hervorhebung: Rot", action: () => setClockLedColor("#ff3c3c") },
+      { group: "Uhr-Einstellungen", label: "Hervorhebung: Gelb", action: () => setClockLedColor("#ffd23c") },
+      { group: "Uhr-Einstellungen", label: "Hervorhebung: Cyan", action: () => setClockLedColor("#2ee6c7") },
       {
-        label: `Benutzerdefinierte Hervorhebung (${clockLedColor()})`,
+        group: "Uhr-Einstellungen",
+        label: `Benutzerdefinierte Farbe (${clockLedColor()})`,
         action: () => openInputDialog("Uhr-Hervorhebung", [
           { id: "value", label: "Farbe (#RRGGBB)", value: clockLedColor() }
         ]).then((result) => {
@@ -3391,14 +3461,17 @@ function menuItemsForCard(kind, ctx) {
         })
       },
       {
+        group: "Uhr-Einstellungen",
         label: "Uhr kleiner",
         action: () => setClockScale(clockScale() - 0.05)
       },
       {
+        group: "Uhr-Einstellungen",
         label: "Uhr größer",
         action: () => setClockScale(clockScale() + 0.05)
       },
       {
+        group: "Uhr-Einstellungen",
         label: `Raster ${clockScale().toFixed(2)}× (verkleinerbar)`,
         action: () => openInputDialog("Uhr-Rasterfaktor", [
           { id: "value", label: "Faktor (0,25–2,0)", value: String(clockScale()) }
@@ -3412,6 +3485,7 @@ function menuItemsForCard(kind, ctx) {
     items.push(
       { sep: true },
       {
+        group: "Laufwerke",
         label: "Aktualisieren",
         action: () => fillDrivesStage()
       }
@@ -3420,28 +3494,32 @@ function menuItemsForCard(kind, ctx) {
   if (kind === "panel" && ctx.widgetId === "filesearch") {
     items.push(
       { sep: true },
-      { label: "Ordner/Netzlaufwerk hinzufügen", action: () => addSearchFolder() },
-      { label: "LAN-Pfad hinzufügen", action: () => openLanPathPrompt() },
-      { label: "Suchpfade verwalten", action: () => openSearchRootsEditor() },
-      { label: "Index neu erstellen", action: () => rebuildFileSearch() }
+      { group: "Suchpfade", label: "Ordner/Netzlaufwerk hinzufügen", action: () => addSearchFolder() },
+      { group: "Suchpfade", label: "LAN-Pfad hinzufügen", action: () => openLanPathPrompt() },
+      { group: "Suchpfade", label: "Suchpfade verwalten", action: () => openSearchRootsEditor() },
+      { group: "Suchpfade", label: "Index neu erstellen", action: () => rebuildFileSearch() }
     );
   }
   if (kind === "desktop") {
     items.push(
       { sep: true },
       {
+        group: "Desktop",
         label: state.iconView === "list" ? "Als Raster anzeigen" : "Als Liste anzeigen",
         action: () => toggleIconView("desktop")
       },
       {
+        group: "Desktop",
         label: "Erneut scannen",
         action: () => doScan()
       },
       {
+        group: "Desktop",
         label: "Desktop-Ordner in VS Code öffnen",
         action: () => openInVsCode(state.bootstrap?.desktop)
       },
       {
+        group: "Desktop",
         label: "Organisation anzeigen",
         action: async () => {
           try {
@@ -3458,22 +3536,27 @@ function menuItemsForCard(kind, ctx) {
         }
       },
       {
+        group: "Desktop",
         label: "Organisation ausführen",
         action: () => runOrganize()
       },
       {
+        group: "Desktop",
         label: "Organisation konfigurieren",
         action: () => openOrganizerSettings()
       },
       {
+        group: "Desktop",
         label: "Desktop-Layout speichern",
         action: () => saveDesktopLayout()
       },
       {
+        group: "Desktop",
         label: "Desktop-Layout zurücksetzen",
         action: () => resetDesktopLayout()
       },
       {
+        group: "Desktop",
         label: "Letzte Organisation zurücksetzen",
         action: async () => {
           try {
@@ -3491,15 +3574,16 @@ function menuItemsForCard(kind, ctx) {
     items.push(
       { sep: true },
       {
+        group: "Ordner",
         label: view === "list" ? "Als Raster anzeigen" : "Als Liste anzeigen",
         action: () => toggleIconView("path", ctx.id)
       },
-      { label: "Diesen Ordner aktivieren", action: () => setActivePath(ctx.id) },
-      { label: "Als eDEX-Ordnerfenster öffnen", action: () => setActivePath(ctx.id) },
-      { label: "In VS Code öffnen", action: () => openInVsCode(ctx.path) },
-      { label: "Pfad ändern", action: () => changePath(ctx.id) },
-      { label: "Panel-Namen ändern", action: () => renamePathPanel(ctx.id) },
-      { label: "Erneut scannen", action: () => scanCard(state.pathCards.find((c) => c.id === ctx.id)) }
+      { group: "Ordner", label: "Diesen Ordner aktivieren", action: () => setActivePath(ctx.id) },
+      { group: "Ordner", label: "Als eDEX-Ordnerfenster öffnen", action: () => setActivePath(ctx.id) },
+      { group: "Ordner", label: "In VS Code öffnen", action: () => openInVsCode(ctx.path) },
+      { group: "Ordner", label: "Pfad ändern", action: () => changePath(ctx.id) },
+      { group: "Ordner", label: "Panel-Namen ändern", action: () => renamePathPanel(ctx.id) },
+      { group: "Ordner", label: "Erneut scannen", action: () => scanCard(state.pathCards.find((c) => c.id === ctx.id)) }
     );
   }
   items.push(

@@ -13,11 +13,11 @@ Mehrmonitor-Ansicht.
 
 **[▶ Release-Trailer v1.2.8.2 ansehen](BOCKIS-v1.2.8.2-Release-Trailer.mp4)** (MP4, ca. 23 MB)
 
-## Version 1.2.8.2 – Unified Settings 4.9.10
+## Version 1.2.8.3 – Konsistente Panel-Menüs
 
-Visual Theme Studio: aufklappbare Auswahl für 9 Panel-Rahmen, 7 HUD-Innenlayouts und 4 Scrollleistenstile. Panel- und Terminal-Schriften werden in einer visuellen Liste dargestellt; fehlende Schriften verwenden eine Ersatzschrift. Unverbindliche Hover-Vorschau ohne Änderung des Entwurfs. Alle 22 Standard-Themes, Clean Settings und zentrale gelbe Live-Vorschau bleiben erhalten. Siehe [`BOCKIS-4.9.10-Visual-Theme-Studio-Report.md`](docs/development-reports/audits-and-releases/BOCKIS-4.9.10-Visual-Theme-Studio-Report.md).
+Die öffentliche Version v1.2.8.3 vereinheitlicht und verkürzt die Drei-Punkte-Menüs. Häufige Aktionen bleiben direkt erreichbar; umfangreiche Optionen sind nach Thema aufklappbar. Vollständige Historie: [CHANGELOG.md](CHANGELOG.md); Neuerungen für Benutzer: [release-notes.md](release-notes.md).
 
-Die öffentliche Version v1.2.8.2 bündelt die internen Meilensteine 4.0–4.9.10. Vollständige Historie: [CHANGELOG.md](CHANGELOG.md); Neuerungen für Benutzer: [release-notes.md](release-notes.md). Die internen Testbuilds mit höheren Versionsnummern gelten bei der Updateprüfung weiterhin als neuer.
+Die Vorgängerversion v1.2.8.2 bündelte die internen Meilensteine 4.0–4.9.10, darunter das überarbeitete Visual Theme Studio. Interne Testbuilds mit höheren Versionsnummern werden vom Update-System weiterhin als neuer eingestuft.
 
 ## Windows-Installer per Doppelklick erstellen
 
