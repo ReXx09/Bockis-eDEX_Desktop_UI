@@ -2,7 +2,7 @@
 
 ## Ziel und tatsächlicher Stand
 
-Die wiederhergestellte `.github/workflows/windows-release.yml` baut auf einem GitHub-Windows-Runner einen fertigen **grafischen BOCKIS-Bootstrapper**. Der Nutzer muss kein npm installieren. Ein Tag erzeugt **nur einen GitHub-Release-Entwurf**; er wird nicht ohne menschliche Prüfung veröffentlicht. Ein manueller Actions-Start erstellt ausschließlich ein temporär herunterladbares Workflow-Artefakt.
+Die wiederhergestellte `.github/workflows/windows-release.yml` baut auf einem GitHub-Windows-Runner einen fertigen **grafischen BOCKIS-Bootstrapper**. Der Nutzer muss kein npm installieren. Tags erzeugen grundsätzlich einen GitHub-Release-Entwurf mit Notes aus dem aktuellen Abschnitt von `release-notes.md`. Auf ausdrücklichen Veröffentlichungswunsch wird `v1.2.9.0` nach erfolgreichem Build und erfolgreicher Paketprüfung veröffentlicht; spätere Tags bleiben Entwürfe. Ein manueller Actions-Start erstellt ausschließlich ein temporär herunterladbares Workflow-Artefakt.
 
 Die wiederhergestellte Pipeline muss nach dem Push auf einem Windows-Runner ausgeführt werden. Ein erfolgreicher Quellcode-Check ersetzt keinen realen Installer-, UI- und Installationstest.
 
@@ -30,7 +30,7 @@ Nach erfolgreichem Build legt die Pipeline einen **Draft Release** mit folgenden
 - `latest.yml` – aktuell vom Wrapper erzeugte Update-Metadaten; **noch kein Nachweis für einen funktionierenden automatischen Updater**
 - `SHA256SUMS.txt` – SHA-256 für EXE und Manifest
 
-Vor dem **Publish release** auf GitHub Release-Notizen ergänzen und den Installer als Nutzer manuell testen. Die Pipeline veröffentlicht niemals automatisch live.
+Die Notes des Release-Entwurfs werden aus dem aktuellen Abschnitt von `release-notes.md` übernommen. Bei erneutem Tag-Build wird ein vorhandener Entwurf aktualisiert, ohne seine geprüften Assets zu überschreiben; veröffentlichte Releases werden nicht nachträglich bearbeitet. Die gezielte Veröffentlichung von `v1.2.9.0` erfolgt erst nach erfolgreichen Windows-Tests und Paketprüfungen und ändert nicht das manuelle Draft-Verhalten künftiger Tags. Eine zusätzliche manuelle Windows-Abnahme bleibt für künftige Releases empfohlen.
 
 ## Technischer Ablauf
 
@@ -40,7 +40,7 @@ Vor dem **Publish release** auf GitHub Release-Notizen ergänzen und den Install
 4. `npm run dist` führt den vorhandenen `predist`- und `postdist`-Ablauf aus: Assets, native Module, Windhawk- und Rainmeter-Installer, .NET-Helfer, NSIS-Setup und danach den grafischen C#-Bootstrapper. `--publish never` ist fest im npm-Script gesetzt, damit npm den Schalter nicht als eigenes Argument interpretiert.
 5. `release:verify` prüft die fertige PE-Datei, deren Größe und die zu ihr passende `latest.yml`.
 6. `release:checksums` schreibt Prüfsummen und der Workflow lädt die drei Artefakte hoch.
-7. Nur bei einem gepushten Tag legt ein separater Job einen **Entwurf** an.
+7. Nur bei einem gepushten Tag erstellt oder aktualisiert ein separater Job einen **Entwurf**. Für `v1.2.9.0` veröffentlicht ein zusätzlicher, exakt auf diesen Tag begrenzter Job den geprüften Entwurf.
 
 ## Grenzen und bewusst nicht enthalten
 
