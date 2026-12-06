@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using Microsoft.Win32;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Drawing;
@@ -12,6 +16,36 @@ using System.ServiceProcess;
 internal static class TronBootstrap
 {
     private const string PayloadResource = "TRON_PAYLOAD.exe";
+    private const string UpdatePathPrefix = "/BOCKISUPDATE=";
+    private const uint SnapshotProcesses = 0x00000002;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    private struct ProcessEntry
+    {
+        public uint Size;
+        public uint Usage;
+        public uint ProcessId;
+        public IntPtr DefaultHeapId;
+        public uint ModuleId;
+        public uint ThreadCount;
+        public uint ParentProcessId;
+        public int BasePriority;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string ExecutableName;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    private static extern bool Process32First(IntPtr snapshot, ref ProcessEntry entry);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    private static extern bool Process32Next(IntPtr snapshot, ref ProcessEntry entry);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
 
     private static void WriteLine(string text, ConsoleColor color)
     {
@@ -389,6 +423,97 @@ internal static class TronBootstrap
         catch (Exception error) { WriteLine("  [WARN] Die vorhandene BOCKIS-Version konnte nicht erneut gestartet werden: " + error.Message, ConsoleColor.DarkYellow); }
     }
 
+    private static bool TryGetParentInstallPath(out string installPath)
+    {
+        installPath = null;
+        IntPtr snapshot = CreateToolhelp32Snapshot(SnapshotProcesses, 0);
+        if (snapshot == IntPtr.Zero || snapshot == new IntPtr(-1)) return false;
+        try
+        {
+            ProcessEntry entry = new ProcessEntry { Size = (uint)Marshal.SizeOf(typeof(ProcessEntry)) };
+            uint parentProcessId = 0;
+            uint currentProcessId = (uint)Process.GetCurrentProcess().Id;
+            if (Process32First(snapshot, ref entry))
+            {
+                do
+                {
+                    if (entry.ProcessId == currentProcessId)
+                    {
+                        parentProcessId = entry.ParentProcessId;
+                        break;
+                    }
+                } while (Process32Next(snapshot, ref entry));
+            }
+            if (parentProcessId == 0) return false;
+            using (Process parent = Process.GetProcessById((int)parentProcessId))
+            {
+                if (!String.Equals(parent.ProcessName, "Bockis-eDEX Desktop UI", StringComparison.OrdinalIgnoreCase)) return false;
+                try
+                {
+                    string executable = parent.MainModule.FileName;
+                    if (!String.Equals(Path.GetFileName(executable), "Bockis-eDEX Desktop UI.exe", StringComparison.OrdinalIgnoreCase)) return true;
+                    installPath = Path.GetDirectoryName(executable);
+                }
+                catch
+                {
+                    installPath = "";
+                }
+                return true;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            CloseHandle(snapshot);
+        }
+    }
+
+    private static bool IsAdministrator()
+    {
+        using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+        {
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+    }
+
+    private static int RelaunchElevated(bool silent, bool updateInstall, string installPath)
+    {
+        List<string> arguments = new List<string>();
+        if (silent) arguments.Add("/S");
+        if (updateInstall)
+        {
+            string encodedPath = Convert.ToBase64String(Encoding.Unicode.GetBytes(installPath));
+            arguments.Add(UpdatePathPrefix + encodedPath);
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = Assembly.GetExecutingAssembly().Location,
+                Arguments = String.Join(" ", arguments.ToArray()),
+                UseShellExecute = true,
+                Verb = "runas",
+                WorkingDirectory = Path.GetTempPath()
+            });
+            return 0;
+        }
+        catch (Win32Exception error)
+        {
+            WriteLine("  [FAIL] Administratorrechte wurden nicht erteilt: " + error.Message, ConsoleColor.Red);
+            if (updateInstall) RestartExistingApp(installPath);
+            return 1;
+        }
+        catch (InvalidOperationException error)
+        {
+            WriteLine("  [FAIL] Der Installer konnte nicht erhöht gestartet werden: " + error.Message, ConsoleColor.Red);
+            if (updateInstall) RestartExistingApp(installPath);
+            return 1;
+        }
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -396,6 +521,8 @@ internal static class TronBootstrap
         bool invalidUpdatePath = false;
         bool updateInstall = false;
         string updatePath = null;
+        string parentInstallPath;
+        bool launchedByBockis = TryGetParentInstallPath(out parentInstallPath);
         foreach (string argument in args)
         {
             if (string.Equals(argument, "/S", StringComparison.OrdinalIgnoreCase)
@@ -403,19 +530,24 @@ internal static class TronBootstrap
             {
                 silent = true;
             }
-            const string updatePathPrefix = "/BOCKISUPDATE=";
-            if (argument.StartsWith(updatePathPrefix, StringComparison.OrdinalIgnoreCase))
+            if (argument.StartsWith(UpdatePathPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 updateInstall = true;
                 try
                 {
-                    updatePath = Encoding.Unicode.GetString(Convert.FromBase64String(argument.Substring(updatePathPrefix.Length)));
+                    updatePath = Encoding.Unicode.GetString(Convert.FromBase64String(argument.Substring(UpdatePathPrefix.Length)));
                 }
                 catch (FormatException)
                 {
                     invalidUpdatePath = true;
                 }
             }
+        }
+        if (!updateInstall && launchedByBockis)
+        {
+            updateInstall = true;
+            updatePath = parentInstallPath;
+            invalidUpdatePath = string.IsNullOrWhiteSpace(updatePath);
         }
 
         Console.Title = "Bockis-eDEX :: TRON INSTALL TERMINAL";
@@ -461,6 +593,17 @@ internal static class TronBootstrap
             }
             defaultPath = updatePath;
         }
+        else if (!launchedByBockis)
+        {
+            string workingDirectory = Environment.CurrentDirectory;
+            if (File.Exists(Path.Combine(workingDirectory, "Bockis-eDEX Desktop UI.exe")))
+            {
+                updateInstall = true;
+                defaultPath = workingDirectory;
+            }
+        }
+        if (!IsAdministrator()) return RelaunchElevated(silent, updateInstall, defaultPath);
+
         SetupChoice choice = new SetupChoice { Path = defaultPath, LaunchAfter = updateInstall };
         if (!silent)
         {

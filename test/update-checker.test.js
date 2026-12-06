@@ -59,6 +59,73 @@ test("Selects only the exact GitHub setup asset of the release", () => {
   assert.equal(pick(asset({ size: 0 })), null);
 });
 
+test("Update check falls back to the published latest.yml metadata on GitHub API rate limits", async () => {
+  const crypto = require("node:crypto");
+  const { fetchLatestRelease } = require("../lib/update-checker");
+  const originalGet = https.get;
+  const body = Buffer.from("installer bytes");
+  const sha512 = crypto.createHash("sha512").update(body).digest("base64");
+  const name = "Bockis-eDEX-Desktop-UI-Setup-1.2.10.0.exe";
+  const latestYml = [
+    "version: 1.2.10.0",
+    "files:",
+    `  - url: ${name}`,
+    `    sha512: ${sha512}`,
+    `    size: ${body.length}`,
+    `path: ${name}`,
+    `sha512: ${sha512}`,
+    "releaseDate: '2026-12-06T00:00:00.000Z'",
+    ""
+  ].join("\n");
+  const calls = [];
+  https.get = (options, requestOptions, callback) => {
+    const responseCallback = typeof requestOptions === "function" ? requestOptions : callback;
+    const url = options instanceof URL ? options : new URL(`https://${options.hostname}${options.path}`);
+    calls.push(url.hostname);
+    const request = new EventEmitter();
+    request.setTimeout = () => {};
+    request.destroy = () => {};
+    setImmediate(() => {
+      const { PassThrough } = require("node:stream");
+      const response = new PassThrough();
+      response.complete = true;
+      if (url.hostname === "api.github.com") {
+        response.statusCode = 403;
+        response.headers = {};
+        responseCallback(response);
+        response.end('{"message":"API rate limit exceeded"}');
+        return;
+      }
+      if (url.hostname === "github.com") {
+        response.statusCode = 302;
+        response.headers = { location: "https://release-assets.githubusercontent.com/latest.yml" };
+        responseCallback(response);
+        response.end();
+        return;
+      }
+      response.statusCode = 200;
+      response.headers = {};
+      responseCallback(response);
+      response.end(latestYml);
+    });
+    return request;
+  };
+  try {
+    const release = await fetchLatestRelease("o", "r", 1000);
+    assert.deepEqual(calls, ["api.github.com", "github.com", "release-assets.githubusercontent.com"]);
+    assert.equal(release.version, "1.2.10.0");
+    assert.equal(release.url, "https://github.com/o/r/releases/latest");
+    assert.deepEqual(release.installer, {
+      name,
+      url: `https://github.com/o/r/releases/latest/download/${name}`,
+      size: body.length,
+      sha512
+    });
+  } finally {
+    https.get = originalGet;
+  }
+});
+
 function fakeDownload(t, routes) {
   const { PassThrough } = require("node:stream");
   return (url, _options, callback) => {
@@ -94,6 +161,15 @@ test("Update installer download verifies host, size and SHA-256", async (t) => {
   const ok = fakeDownload(t, { [start]: { status: 302, headers: { location: cdn } }, [cdn]: { body } });
   const file = await downloadInstaller(installer, dir, { get: ok });
   assert.deepEqual(fs.readFileSync(file), body);
+
+  const sha512 = crypto.createHash("sha512").update(body).digest("base64");
+  const sha512File = await downloadInstaller({
+    name: "Setup-512.exe",
+    url: start,
+    size: body.length,
+    sha512
+  }, dir, { get: ok });
+  assert.deepEqual(fs.readFileSync(sha512File), body);
 
   const tampered = fakeDownload(t, { [start]: { body: Buffer.from("installer-bytez") } });
   await assert.rejects(downloadInstaller({ ...installer, name: "Bad.exe" }, dir, { get: tampered }), /SHA-256/);

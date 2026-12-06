@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.10.0] – Zuverlässige Updates
+
+The application version is 1.2.10.0 (npm SemVer `1.2.10`); the Settings version remains 4.9.10.
+
+### Fixed
+
+- **In-app update installation:** launch the administrator-required bootstrapper
+  through Windows UAC, reuse the running installation directory and start BOCKIS
+  after a successful update. If installation is cancelled or fails, restart the
+  existing version when possible.
+
+### Added
+
+- **Manual update download:** provide a localized Settings link to the latest
+  GitHub release page as a fallback when the automatic update check is unavailable.
+
 ## [1.2.9.0] – BOCKIS Connect & Bootscreen
 
 The application version is 1.2.9.0 (npm SemVer `1.2.9`); the Settings version remains 4.9.10.
@@ -283,18 +299,8 @@ This release consolidates internal development milestones 4.0–4.9.10 since the
 - Release metadata no longer describes Windhawk as a mandatory installer
   component; Windhawk remains an optional, consent-controlled integration.
 
-### Added
-
-- **Manual update download:** add a localized link in Settings › Start & Updates
-  to the latest GitHub release page, where the Windows EXE can be downloaded
-  even when the automatic update check is unavailable.
-
 ### Fixed
-- **In-app update installation:** start the administrator-required bootstrapper
-  through Windows UAC instead of direct process spawning, which cannot elevate
-  the installer. Preserve the running app's install directory and enable
-  launching BOCKIS after a successful update by default. If UAC cannot start
-  the installer, report the error and reopen the current app.
+
 - **Desktop recovery:** restore the saved Windows wallpaper and desktop-icon
   visibility at the next login after an abrupt shutdown, even when eDEX itself
   is not configured to start with Windows. A separate temporary recovery

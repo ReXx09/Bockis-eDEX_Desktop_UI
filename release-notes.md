@@ -1,3 +1,23 @@
+# Bockis-eDEX Desktop UI v1.2.10.0 – Zuverlässige Updates
+
+## Automatische Updates
+
+- Der Update-Installer wird mit Windows-UAC gestartet und verwendet den
+  bestehenden Installationsordner. Nach erfolgreicher Installation startet
+  BOCKIS automatisch wieder.
+- Wird die Installation abgebrochen oder schlägt sie fehl, wird die vorhandene
+  Version nach Möglichkeit erneut geöffnet.
+- In **Einstellungen → Start & Updates** gibt es zusätzlich einen Link zur
+  aktuellen GitHub-Release-Seite, falls die automatische Versionsprüfung nicht
+  erreichbar ist.
+
+## Versionshinweis
+
+Die Windows-, Anzeige- und Installer-Versionen lauten v1.2.10.0; die npm-Version
+ist `1.2.10`. Das Release enthält den Installer-Fix, der in v1.2.9.0 noch fehlte.
+
+# Vorherige Version: Bockis-eDEX Desktop UI v1.2.9.0 – BOCKIS Connect & Bootscreen
+
 # Bockis-eDEX Desktop UI v1.2.9.0 – alle Neuerungen seit v1.2.8.0
 
 Diese Veröffentlichung bündelt die Änderungen aus v1.2.8.1, v1.2.8.2, v1.2.8.3 und v1.2.9.0. Die internen Zwischenstände sind keine zusätzlichen öffentlichen Releases.

@@ -122,7 +122,7 @@ test('F09 tray route opens the existing monitor settings Connect page, not anoth
  assert.deepEqual(calls,['show',['open-monitor-settings','connect'],'focus']);
 });
 test('F10 build versions distinguish 4.9 from the old application release and reject prerelease/overflow tags',()=>{
- const pkg=require('../package.json'),lock=require('../package-lock.json');assert.equal(pkg.settingsVersion,'4.9.10');assert.equal(pkg.displayVersion,pkg.build.buildVersion);assert.equal(pkg.displayVersion,pkg.shortVersionWindows);assert.equal(pkg.version,lock.version);assert.equal(pkg.version,lock.packages[''].version);assert.equal(compareVersions(pkg.displayVersion,'1.2.8.3'),1);assert.equal(compareVersions(pkg.displayVersion,'1.2.9'),0);assert.equal(versionParts('1.2.9-beta'),null);assert.equal(versionParts('9999999999999999999999.1.1'),null);
+ const pkg=require('../package.json'),lock=require('../package-lock.json');assert.equal(pkg.settingsVersion,'4.9.10');assert.equal(pkg.displayVersion,pkg.build.buildVersion);assert.equal(pkg.displayVersion,pkg.shortVersionWindows);assert.equal(pkg.version,lock.version);assert.equal(pkg.version,lock.packages[''].version);assert.equal(compareVersions(pkg.displayVersion,'1.2.8.3'),1);assert.equal(compareVersions(pkg.displayVersion,'1.2.9.0'),1);assert.equal(compareVersions(pkg.displayVersion,'1.2.10'),0);assert.equal(versionParts('1.2.9-beta'),null);assert.equal(versionParts('9999999999999999999999.1.1'),null);
  assert.match(pkg.scripts.predist,/fonts:core && npm run release:preflight/);
  assert.match(pkg.scripts.dist,/--publish never/);
 });
@@ -134,8 +134,8 @@ test('F06 monitor-specific invalid scale falls back to global scale, preserving 
 
 test('release metadata checks app, lockfile, Windows build number and exact release tag',()=>{
  const {verifyVersionMetadata}=require('../scripts/release-tools'),p=require('../package.json'),l=require('../package-lock.json');
- assert.equal(verifyVersionMetadata(p,l,'v1.2.9.0'),'1.2.9.0');
- assert.throws(()=>verifyVersionMetadata(p,l,'v1.2.8.3'),/Tag/);
+ assert.equal(verifyVersionMetadata(p,l,`v${p.displayVersion}`),p.displayVersion);
+ assert.throws(()=>verifyVersionMetadata(p,l,'v1.2.9.0'),/Tag/);
  assert.throws(()=>verifyVersionMetadata(p,{...l,version:'1.2.8+1'}),/Versionskonflikt/);
  assert.throws(()=>verifyVersionMetadata({...p,shortVersionWindows:'1.2.8.1'},l),/identisch/);
 });
