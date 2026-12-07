@@ -1,5 +1,16 @@
 /* Auto-generated from en.json; edit JSON instead. */
 window.edexI18n.register("en", {
+  "explorer.back": "Back",
+  "explorer.closeTab": "Close {name}",
+  "explorer.directory": "Current folder path",
+  "explorer.forward": "Forward",
+  "explorer.refresh": "Refresh folder",
+  "explorer.scrollLeft": "Scroll tabs left",
+  "explorer.scrollRight": "Scroll tabs right",
+  "explorer.search": "Search files in this folder",
+  "explorer.searchPlaceholder": "Search files …",
+  "explorer.tabs": "Folder tabs",
+  "explorer.up": "Open parent folder",
   "fileProperties.created": "Created",
   "fileProperties.extension": "File extension",
   "fileProperties.file": "File",

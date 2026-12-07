@@ -6284,6 +6284,7 @@ function renderPathCards() {
   state.pathCards.forEach((card, index) => {
     if (card.minimized) return;
     const tabs = ensurePathTabs(card);
+    const selectedTab = tabs.find((tab) => tab.id === card.activeTabId);
     const el = document.createElement("section");
     const locked = Boolean(card.locked);
     el.className = `path-card${card.id === state.activePathId ? " active-path" : ""}${locked ? " locked" : ""}`;
@@ -6296,7 +6297,7 @@ function renderPathCards() {
         <button type="button" class="path-tab-scroll" data-path-tab-scroll="-1" aria-label="${label("scrollLeft")}" title="${label("scrollLeft")}">‹</button>
         <div class="path-tab-bar" role="tablist" aria-label="${label("tabs")}">${tabs.map((tab, tabIndex) => {
           const active = tab.id === card.activeTabId;
-          const name = pathTitle(tab, tabIndex);
+          const name = tab.name || pathTitle(tab, tabIndex);
           const tabId = escapeHtml(tab.id);
           const closeLabel = label("closeTab", { name });
           return `<div class="path-tab${active ? " active" : ""}" role="presentation">
@@ -6312,8 +6313,8 @@ function renderPathCards() {
       </header>
       <div class="path-browser-toolbar">
         <div class="path-browser-navigation">
-          <button type="button" data-path-back aria-label="${label("back")}" title="${label("back")}" ${tabs.find((tab) => tab.id === card.activeTabId)?.backStack?.length ? "" : "disabled"}>←</button>
-          <button type="button" data-path-forward aria-label="${label("forward")}" title="${label("forward")}" ${tabs.find((tab) => tab.id === card.activeTabId)?.forwardStack?.length ? "" : "disabled"}>→</button>
+          <button type="button" data-path-back aria-label="${label("back")}" title="${label("back")}" ${selectedTab?.backStack?.length ? "" : "disabled"}>←</button>
+          <button type="button" data-path-forward aria-label="${label("forward")}" title="${label("forward")}" ${selectedTab?.forwardStack?.length ? "" : "disabled"}>→</button>
           <button type="button" data-path-up aria-label="${label("up")}" title="${label("up")}">↑</button>
           <button type="button" data-path-refresh aria-label="${label("refresh")}" title="${label("refresh")}">↻</button>
         </div>

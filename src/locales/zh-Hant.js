@@ -1,5 +1,16 @@
 /* Auto-generated from zh-Hant.json; edit JSON instead. */
 window.edexI18n.register("zh-Hant", {
+  "explorer.back": "上一頁",
+  "explorer.closeTab": "關閉 {name}",
+  "explorer.directory": "目前的資料夾路徑",
+  "explorer.forward": "下一頁",
+  "explorer.refresh": "重新整理資料夾",
+  "explorer.scrollLeft": "向左捲動分頁",
+  "explorer.scrollRight": "向右捲動分頁",
+  "explorer.search": "搜尋這個資料夾內的檔案",
+  "explorer.searchPlaceholder": "搜尋檔案…",
+  "explorer.tabs": "資料夾分頁",
+  "explorer.up": "開啟上層資料夾",
   "fileProperties.created": "建立時間",
   "fileProperties.extension": "副檔名",
   "fileProperties.file": "檔案",

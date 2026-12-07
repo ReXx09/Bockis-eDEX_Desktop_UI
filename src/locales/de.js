@@ -1,5 +1,16 @@
 /* Auto-generated from de.json; edit JSON instead. */
 window.edexI18n.register("de", {
+  "explorer.back": "Zurück",
+  "explorer.closeTab": "{name} schließen",
+  "explorer.directory": "Aktueller Ordnerpfad",
+  "explorer.forward": "Vorwärts",
+  "explorer.refresh": "Ordner aktualisieren",
+  "explorer.scrollLeft": "Tabs nach links scrollen",
+  "explorer.scrollRight": "Tabs nach rechts scrollen",
+  "explorer.search": "Dateien in diesem Ordner suchen",
+  "explorer.searchPlaceholder": "Dateien suchen …",
+  "explorer.tabs": "Ordner-Tabs",
+  "explorer.up": "Übergeordneten Ordner öffnen",
   "fileProperties.created": "Erstellt",
   "fileProperties.extension": "Dateiendung",
   "fileProperties.file": "Datei",
