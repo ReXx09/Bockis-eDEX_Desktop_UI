@@ -1,0 +1,129 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { EventEmitter, getEventListeners } = require("node:events");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const main = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
+const renderer = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
+
+function section(source, first, next) {
+  const start = source.indexOf(first);
+  const end = source.indexOf(next, start);
+  assert.ok(start >= 0 && end > start);
+  return source.slice(start, end);
+}
+
+test("Program tiles send the original Windows link to open-path", async () => {
+  const opened = [];
+  const noop = () => {};
+  const context = {
+    document: { body: { classList: { remove: noop } } },
+    hideFileDragGhost: noop, holdOverlayHits: noop, resolveFolderForTab: () => null,
+    itemLabel: (item) => item.path, toast: assert.fail,
+    window: { edex: { openPath: async (target) => { opened.push(target); return { ok: true }; } } }
+  };
+  vm.runInNewContext(section(renderer, "function activateDesktopItem(", "async function openInVsCode("), context);
+  context.activateDesktopItem({ path: "C:\\Links\\Discord.lnk", targetPath: "C:\\Discord\\Update.exe" });
+  context.activateDesktopItem({ path: "C:\\Links\\Game.url", targetPath: "steam://rungameid/123" });
+  assert.deepEqual(opened, ["C:\\Links\\Discord.lnk", "C:\\Links\\Game.url"]);
+});
+
+test("Windows opens a shortcut itself and Explorer can still raise a linked folder", async () => {
+  const link = "C:\\Links\\Folder.lnk";
+  const folder = "C:\\Documents";
+  const opened = [];
+  const raised = [];
+  let handler;
+  const noop = () => {};
+  const context = {
+    ipcMain: { handle: (_channel, callback) => { handler = callback; } },
+    requireTrustedWindow: noop, getSenderWindow: noop, allowForeground: noop, pinAllOverlaysBottom: noop,
+    BrowserWindow: { getAllWindows: () => [] },
+    console: { log: noop, error: noop }, setTimeout: noop,
+    path: path.win32,
+    fs: { existsSync: (file) => file === link, statSync: (file) => ({ isDirectory: () => file === folder }) },
+    clipboardFiles: { resolveShortcutTarget: () => folder },
+    shell: { openPath: async (file) => { opened.push(file); return ""; } },
+    invokeItem: async (file) => { opened.push(file); return { ok: true }; },
+    raiseExplorerPath: async (file) => { raised.push(file); }
+  };
+  vm.runInNewContext(section(main, 'ipcMain.handle("open-path"', "\n});") + "\n});", context);
+  const result = await handler({}, link);
+  assert.equal(result.isDirectory, true);
+  assert.deepEqual(opened, [link]);
+  assert.deepEqual(raised, [folder]);
+
+  context.shell.openPath = async () => "test fallback";
+  await handler({}, link);
+  assert.deepEqual(opened, [link, link]);
+});
+
+test("A renderer gets two retries and repeated failures take the normal quit path", () => {
+  const timers = new Map();
+  const webContents = new EventEmitter();
+  let loads = 0;
+  let quits = 0;
+  let now = 0;
+  webContents.reload = () => { loads += 1; };
+  const context = {
+    win: { id: 1, webContents, isDestroyed: () => false }, display: { id: 2 }, quitting: false,
+    performance: { now: () => now }, console: { error() {} }, appLog: { error() {} },
+    stopWindowTerminalSessions() {},
+    app: { quit() { quits += 1; context.quitting = true; } },
+    setTimeout(callback, delay) {
+      assert.equal(delay, 750);
+      timers.set(Symbol(), callback);
+      return [...timers.keys()].at(-1);
+    },
+    clearTimeout: (handle) => timers.delete(handle)
+  };
+  vm.runInNewContext(section(main, "  const rendererFailures = [];", '  win.once("ready-to-show"'), context);
+  const crash = () => webContents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
+  const fireRetry = () => {
+    assert.equal(timers.size, 1);
+    const [handle, callback] = timers.entries().next().value;
+    timers.delete(handle);
+    callback();
+  };
+  crash(); fireRetry();
+  now += 60_001;
+  crash(); fireRetry();
+  crash(); fireRetry();
+  assert.equal(loads, 3);
+  assert.equal(quits, 0);
+  crash(); crash();
+  assert.equal(timers.size, 0);
+  assert.equal(quits, 1);
+});
+
+test("Closing the task menu releases its document listeners", () => {
+  class Element extends EventTarget {
+    children = [];
+    dataset = {};
+    style = {};
+    setAttribute() {}
+    remove() {}
+    focus() {}
+    appendChild(child) { this.children.push(child); }
+    querySelectorAll() { return this.children.filter((child) => child.dataset.action); }
+    contains(target) { return this.children.includes(target); }
+  }
+  const document = new EventTarget();
+  document.createElement = () => new Element();
+  document.body = new Element();
+  const context = { document, AbortController, closeTaskDockContextMenu: null, window: {} };
+  vm.runInNewContext(section(renderer, "function showTaskDockContextMenu(", "function taskEmbedNativeBounds("), context);
+  const open = () => context.showTaskDockContextMenu({ clientX: 0, clientY: 0 }, {
+    pinned: true, item: { name: "Discord", path: "Discord.lnk" }
+  });
+  for (let index = 0; index < 20; index += 1) {
+    open();
+    open();
+    assert.equal(getEventListeners(document, "keydown").length, 1);
+    document.dispatchEvent(new Event("pointerdown"));
+    assert.equal(getEventListeners(document, "keydown").length, 0);
+    assert.equal(getEventListeners(document, "pointerdown").length, 0);
+  }
+});

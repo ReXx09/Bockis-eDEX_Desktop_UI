@@ -281,6 +281,8 @@ test('Shares recent successful snapshots, but manual scans bypass the cache', as
   let time = 1000;
   const spawned = fakeSpawn(() => ({state:'ready', sensors:[]}));
   const monitor = createHardwareMonitor({platform:'win32',spawnImpl:()=>spawned.child,now:()=>time,cacheMs:750});
+  assert.equal(monitor.peekSnapshot(), null);
+  assert.equal(spawned.requests.length, 0);
   const first = await monitor.getSnapshot();
   time += 500;
   assert.equal(await monitor.getSnapshot(),first);
@@ -288,6 +290,9 @@ test('Shares recent successful snapshots, but manual scans bypass the cache', as
   await monitor.getSnapshot('scan');
   assert.equal(spawned.requests.length,2);
   time += 751;
+  assert.equal(monitor.peekSnapshot(), null);
+  assert.equal(monitor.peekSnapshot(5000)?.state, "ready");
+  assert.equal(spawned.requests.length, 2);
   await monitor.getSnapshot();
   assert.equal(spawned.requests.length,3);
   await monitor.stop();

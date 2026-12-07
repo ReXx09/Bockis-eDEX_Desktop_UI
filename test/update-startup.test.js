@@ -6,6 +6,7 @@ const vm = require("node:vm");
 
 const root = path.join(__dirname, "..");
 const main = fs.readFileSync(path.join(root, "main.js"), "utf8");
+const renderer = fs.readFileSync(path.join(root, "src", "renderer.js"), "utf8");
 
 function updateHandlers(fetchLatestRelease) {
   const handlers = new Map();
@@ -80,29 +81,142 @@ test("a failed refresh replaces the previously installable update result", async
 
 test("startup update results remain available after the renderer boot sequence", () => {
   const preload = fs.readFileSync(path.join(root, "preload.js"), "utf8");
-  const renderer = fs.readFileSync(path.join(root, "src", "renderer.js"), "utf8");
 
   assert.match(main, /ipcMain\.handle\("get-update-result",/);
   assert.match(main, /return lastUpdateResult;/);
   assert.match(preload, /getUpdateResult: \(\) => ipcRenderer\.invoke\("get-update-result"\)/);
   assert.match(renderer, /window\.edex\.getUpdateResult\?\.\(\)/);
   assert.match(renderer, /if \(result\.updateAvailable\) handleUpdateAvailable\(result\)/);
-  assert.match(renderer, /data-boot-update/);
   assert.match(renderer, /window\.edex\?\.checkForStartupUpdates\?\.\(\)/);
   assert.match(preload, /checkForStartupUpdates: \(\) => ipcRenderer\.invoke\("check-for-startup-updates"\)/);
-  assert.match(main, /scheduleStartupJob\(checkForStartupUpdates, 5000\)/);
-  assert.match(main, /broadcast\("update-check-progress", \{ phase: "connecting", percent: 10/);
-  assert.match(main, /phase: "verifying", percent: 75/);
-  assert.match(preload, /onUpdateCheckProgress: \(fn\) =>/);
-  assert.match(renderer, /data-boot-update-fill/);
-  assert.match(renderer, /setUpdateProgress/);
-  assert.match(renderer, /data-boot-update-install/);
-  assert.match(renderer, /data-boot-update-later/);
-  assert.match(renderer, /UPDATE DOWNLOAD/);
-  assert.match(renderer, /INSTALLER STARTING \/\/ BOCKIS WILL RESTART/);
-  assert.match(renderer, /Keep the live update controls above the final screen/);
-  assert.match(renderer, /30 \* 1000/);
-  assert.match(renderer, /event\.key !== "Escape"/);
-  assert.match(renderer, /if \(fast\) \{\s*bootScreen\.remove\(\);\s*return;/);
-  assert.match(renderer, /bootText\("install",/);
+  assert.match(main, /scheduleStartupJob\(checkForStartupUpdates, 45000\)/);
+  assert.match(preload, /ipcRenderer\.removeListener\("update-check-progress", listener\)/);
+  assert.match(renderer, /bootText\("componentsRead",[^\n]*\)[\s\S]*await runBootUpdate\(log,/);
+  assert.doesNotMatch(renderer, /systemctl start bockis-edex/);
+});
+
+function bootUpdateRenderer({ primary, check, install = () => Promise.resolve() }) {
+  const createElement = (tagName) => ({
+    tagName,
+    children: [],
+    append(...children) { this.children.push(...children); },
+    appendChild(child) { this.children.push(child); },
+    setAttribute() {},
+    focus() { this.focused = true; }
+  });
+  const log = createElement("log");
+  log.scrollHeight = 1200;
+  log.appendChild({ textContent: "Component files read" });
+  const listeners = {};
+  const listen = (name, callback) => {
+    listeners[name] = callback;
+    return () => { delete listeners[name]; };
+  };
+  let skip;
+  let startingInstaller = false;
+  let requests = 0;
+  const context = vm.createContext({
+    window: { edex: {
+      checkForStartupUpdates: () => { requests++; return check(); },
+      getUpdateResult: async () => null,
+      installUpdate: install,
+      onUpdateCheckProgress: (callback) => listen("check", callback),
+      onUpdateInstallProgress: (callback) => listen("install", callback)
+    } },
+    state: { primary },
+    document: { createElement },
+    updatePromptedVersions: new Set(),
+    setTimeout, clearTimeout
+  });
+  vm.runInContext(renderer.slice(renderer.indexOf("function bootBytes("), renderer.indexOf("async function boot()")), context);
+  const run = context.runBootUpdate(log, {
+    skipPromise: new Promise((resolve) => { skip = resolve; }),
+    bootText: (_key, fallback, values = {}) => fallback.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match),
+    setInstalling: (active) => { startingInstaller = active; }
+  });
+  return {
+    run, log, listeners, skip,
+    requestCount: () => requests,
+    isInstalling: () => startingInstaller
+  };
+}
+
+test("the last log section shows the real check phases and download bytes", async () => {
+  let checked;
+  let finishDownload;
+  const boot = bootUpdateRenderer({
+    primary: true,
+    check: () => new Promise((resolve) => { checked = resolve; }),
+    install: () => new Promise((resolve) => { finishDownload = resolve; })
+  });
+  const section = boot.log.children.at(-1);
+  const [heading, status] = section.children;
+  assert.equal(boot.log.children[0].textContent, "Component files read");
+  assert.equal(heading.textContent, ":: Updatecheck");
+  boot.listeners.check({ phase: "connecting" });
+  assert.match(status.textContent, /GitHub/);
+  boot.listeners.check({ phase: "verifying" });
+  assert.match(status.textContent, /Release-Daten/);
+
+  checked({ ok: true, updateAvailable: true, installable: true, latestVersion: "1.2.11.0" });
+  await new Promise(setImmediate);
+  const controls = section.children.at(-1);
+  assert.equal(controls.children[0].focused, true);
+  assert.equal(boot.isInstalling(), false);
+  controls.children[0].onclick();
+  await new Promise(setImmediate);
+  assert.equal(boot.isInstalling(), true);
+  assert.equal(controls.hidden, true);
+  boot.listeners.install({ phase: "download", version: "1.2.11.0", percent: 25, received: 1024, total: 4096 });
+  assert.match(status.textContent, /25 % · 1\.0 KiB \/ 4\.0 KiB/);
+  boot.listeners.install({ phase: "installing", version: "1.2.11.0" });
+  finishDownload();
+  assert.equal(await boot.run, true);
+  assert.deepEqual(Object.keys(boot.listeners), []);
+});
+
+test("a secondary display mirrors the primary result without starting another check", async () => {
+  const boot = bootUpdateRenderer({ primary: false });
+  const section = boot.log.children.at(-1);
+  boot.listeners.check({ phase: "verifying" });
+  assert.match(section.children[1].textContent, /Release-Daten/);
+  boot.listeners.check({
+    phase: "complete", result: { ok: true, updateAvailable: true, installable: true, latestVersion: "1.2.11.0" }
+  });
+  assert.equal(await boot.run, false);
+  assert.equal(boot.requestCount(), 0);
+  assert.match(section.children[1].textContent, /1\.2\.11\.0/);
+  assert.equal(section.children.length, 2);
+  assert.deepEqual(Object.keys(boot.listeners), []);
+});
+
+test("skipping boot releases the log even while the update check is pending", async () => {
+  const boot = bootUpdateRenderer({ primary: true, check: () => new Promise(() => {}) });
+  boot.skip();
+  assert.equal(await boot.run, false);
+  assert.equal(boot.requestCount(), 1);
+  assert.deepEqual(Object.keys(boot.listeners), []);
+});
+
+test("a slow boot data source does not discard the metrics that already arrived", async () => {
+  let deadline;
+  const context = vm.createContext({
+    window: { edex: {
+      getCpuMetrics: () => ({ cores: 8 }),
+      getMemMetrics: async () => ({ total: 1024, used: 0 }),
+      getTopProcesses: () => new Promise(() => {}),
+      getNetStatus: async () => { throw new Error("offline"); }
+    } },
+    setTimeout: (callback) => { deadline = callback; },
+    clearTimeout() {}
+  });
+  vm.runInContext(renderer.slice(renderer.indexOf("async function loadBootSnapshot"), renderer.indexOf("async function runBootUpdate")), context);
+  const snapshot = context.loadBootSnapshot();
+  await new Promise(setImmediate);
+  deadline();
+  const data = await snapshot;
+  assert.equal(data.cpu.cores, 8);
+  assert.equal(data.mem.used, 0);
+  assert.equal(data.processes, undefined);
+  assert.equal(data.network, undefined);
 });

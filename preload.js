@@ -121,6 +121,7 @@ contextBridge.exposeInMainWorld("edex", {
   undo: () => ipcRenderer.invoke("undo"),
   importFiles: (dest, files) => ipcRenderer.invoke("import-files", dest, files),
   readFilePreview: (target) => ipcRenderer.invoke("read-file-preview", target),
+  readFileProperties: (target) => ipcRenderer.invoke("read-file-properties", target),
   pathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file);
@@ -222,10 +223,14 @@ contextBridge.exposeInMainWorld("edex", {
     ipcRenderer.on("update-available", (_e, payload) => fn(payload));
   },
   onUpdateCheckProgress: (fn) => {
-    ipcRenderer.on("update-check-progress", (_e, payload) => fn(payload));
+    const listener = (_event, payload) => fn(payload);
+    ipcRenderer.on("update-check-progress", listener);
+    return () => ipcRenderer.removeListener("update-check-progress", listener);
   },
   onUpdateInstallProgress: (fn) => {
-    ipcRenderer.on("update-install-progress", (_e, payload) => fn(payload));
+    const listener = (_event, payload) => fn(payload);
+    ipcRenderer.on("update-install-progress", listener);
+    return () => ipcRenderer.removeListener("update-install-progress", listener);
   },
   onReceiveWidget: (fn) => {
     ipcRenderer.on("receive-widget", (_e, widget, transferId) => fn(widget, transferId));

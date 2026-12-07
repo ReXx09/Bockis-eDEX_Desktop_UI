@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, screen, Tray, Menu, nativeImage, clipboard, desktopCapturer, systemPreferences, nativeTheme } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, screen, Tray, Menu, nativeImage, clipboard, desktopCapturer, systemPreferences, nativeTheme, powerMonitor } = require("electron");
 const APP_VERSION = String(require("./package.json").displayVersion || app.getVersion());
 const LATEST_RELEASE_URL = "https://github.com/ReXx09/Bockis-eDEX_Desktop_UI/releases/latest";
 const { execFile, spawn } = require("child_process");
@@ -678,14 +678,31 @@ function createWindowForDisplay(display, index) {
   win.webContents.on("did-fail-load", (_e, code, desc) => {
     console.error("did-fail-load", display.id, code, desc);
   });
+  const rendererFailures = [];
+  let rendererReloadTimer = null;
   win.webContents.on("render-process-gone", (_e, details) => {
     console.error("render-process-gone", display.id, details);
     stopWindowTerminalSessions(win.id);
-    if (!quitting && !win.isDestroyed()) {
-      setTimeout(() => {
-        if (!quitting && !win.isDestroyed()) win.webContents.reload();
-      }, 750);
+    if (quitting || win.isDestroyed()) return;
+
+    const now = performance.now();
+    while (rendererFailures.length && now - rendererFailures[0] >= 60000) rendererFailures.shift();
+    rendererFailures.push(now);
+    if (rendererFailures.length >= 3) {
+      clearTimeout(rendererReloadTimer);
+      rendererReloadTimer = null;
+      appLog.error("desktop.renderer-recovery", "Wiederholte Renderer-Ausfälle. Der Windows-Desktop wird wiederhergestellt.", {
+        displayId: display.id, reason: details.reason, exitCode: details.exitCode
+      });
+      // The normal quit path releases embedded windows and restores the desktop.
+      app.quit();
+      return;
     }
+    if (rendererReloadTimer !== null) return;
+    rendererReloadTimer = setTimeout(() => {
+      rendererReloadTimer = null;
+      if (!quitting && !win.isDestroyed()) win.webContents.reload();
+    }, 750);
   });
 
   win.once("ready-to-show", () => {
@@ -709,6 +726,7 @@ function createWindowForDisplay(display, index) {
   const terminalOwnerId = win.id;
   win.on("closed", () => {
     clearTimeout(win.__bockisShowTimer);
+    clearTimeout(rendererReloadTimer);
     for (const timer of win.__bockisPinTimers || []) clearTimeout(timer);
     stopWindowTerminalSessions(terminalOwnerId);
     if (windows.get(display.id) === win) windows.delete(display.id);
@@ -849,10 +867,10 @@ async function checkForUpdates(source = "manual") {
   check.promise = (async () => {
     try {
       const currentVersion = APP_VERSION;
-      broadcast("update-check-progress", { phase: "connecting", percent: 10, source: check.source });
+      broadcast("update-check-progress", { phase: "connecting", source: check.source });
       const release = await fetchLatestRelease("ReXx09", "Bockis-eDEX_Desktop_UI");
       const source = check.source;
-      broadcast("update-check-progress", { phase: "verifying", percent: 75, source });
+      broadcast("update-check-progress", { phase: "verifying", source });
       const comparison = compareVersions(release.version, currentVersion);
       if (comparison == null) throw new Error("Versionsformat konnte nicht verglichen werden");
       const result = {
@@ -867,7 +885,6 @@ async function checkForUpdates(source = "manual") {
       lastUpdateResult = result;
       broadcast("update-check-progress", {
         phase: "complete",
-        percent: 100,
         source,
         result
       });
@@ -887,9 +904,8 @@ async function checkForUpdates(source = "manual") {
       lastUpdateResult = result;
       broadcast("update-check-progress", {
         phase: "error",
-        percent: 100,
         source,
-        error: result.error
+        result
       });
       appLog.error("update.check", "Updateprüfung fehlgeschlagen", {
         source,
@@ -924,7 +940,7 @@ async function installUpdate() {
           const percent = Math.floor((received / total) * 100);
           if (percent === lastPercent) return;
           lastPercent = percent;
-          broadcast("update-install-progress", { phase: "download", percent, version: result.latestVersion });
+          broadcast("update-install-progress", { phase: "download", percent, received, total, version: result.latestVersion });
         }
       });
       if (quitting) throw new Error("BOCKIS wird beendet");
@@ -1157,7 +1173,8 @@ if (!gotLock) {
         if (!desktopOverlayReady && !quitting) syncAllWindows();
       }, delay);
     });
-    scheduleStartupJob(checkForStartupUpdates, 5000);
+    // The boot log normally starts this check. Keep a fallback when the renderer cannot finish booting.
+    scheduleStartupJob(checkForStartupUpdates, 45000);
     updateTimer = setInterval(() => { checkForUpdates("interval"); }, 6 * 60 * 60 * 1000);
 
     screen.on("display-added", () => scheduleSync("added"));
@@ -3231,6 +3248,19 @@ ipcMain.handle("read-file-preview", async (event, target) => {
   return require("./lib/file-preview").readFilePreview(target);
 });
 
+ipcMain.handle("read-file-properties", async (event, target) => {
+  requireTrustedWindow(event);
+  const file = requireApprovedPath(target);
+  const stat = await fs.promises.stat(file);
+  return {
+    isDirectory: stat.isDirectory(),
+    size: stat.isFile() ? stat.size : null,
+    created: stat.birthtimeMs,
+    modified: stat.mtimeMs,
+    targetPath: /\.lnk$/i.test(file) ? clipboardFiles.resolveShortcutTarget(file) : ""
+  };
+});
+
 ipcMain.handle("get-calendar-notes", (event) => {
   requireTrustedWindow(event);
   return loadNotes(app.getPath("userData"));
@@ -3470,7 +3500,7 @@ ipcMain.handle("pin-overlays-bottom-soft", (event) => {
 ipcMain.handle("open-path", async (event, target) => {
   requireTrustedWindow(event);
   if (!target) return { ok: false, message: "空路徑" };
-  let value = String(target).trim();
+  const value = String(target).trim();
   if (!value) return { ok: false, message: "空路徑" };
   fileDragArmed = false;
   fileDragInFlight = false;
@@ -3497,16 +3527,12 @@ ipcMain.handle("open-path", async (event, target) => {
       }, 200);
       return { ok: true, path: value };
     }
-    if (/\.lnk$/i.test(value)) {
-      const dest = clipboardFiles.resolveShortcutTarget(value);
-      if (dest) value = dest;
-    }
     const resolved = path.resolve(value);
     if (!fs.existsSync(resolved)) {
       return { ok: false, message: `路徑不存在：${resolved}`, path: resolved };
     }
-    const isDir = fs.statSync(resolved).isDirectory();
-    // ShellExecute first — no PowerShell cold start. Invoke-Item only as fallback.
+    let explorerPath = fs.statSync(resolved).isDirectory() ? resolved : "";
+    // Let Windows open the original link, which carries its arguments and working directory.
     let shellErr = "";
     try {
       shellErr = await shell.openPath(resolved);
@@ -3522,16 +3548,22 @@ ipcMain.handle("open-path", async (event, target) => {
     }
     allowForeground();
     pinAllOverlaysBottom();
+    if (!explorerPath && /\.lnk$/i.test(resolved)) {
+      const destination = clipboardFiles.resolveShortcutTarget(resolved);
+      try {
+        if (destination && fs.statSync(destination).isDirectory()) explorerPath = destination;
+      } catch { /* The shell may resolve links to targets the file system cannot stat. */ }
+    }
     // Raise Explorer in background via warm z-order daemon (does not block open).
-    if (isDir) {
-      raiseExplorerPath(resolved).catch(() => {});
+    if (explorerPath) {
+      raiseExplorerPath(explorerPath).catch(() => {});
       setTimeout(() => {
         allowForeground();
         pinAllOverlaysBottom();
       }, 280);
     }
-    console.log("[edex] open-path ok", resolved, isDir ? "(dir)" : "(file)");
-    return { ok: true, path: resolved, isDirectory: isDir };
+    console.log("[edex] open-path ok", resolved, explorerPath ? "(dir)" : "(file)");
+    return { ok: true, path: resolved, isDirectory: Boolean(explorerPath) };
   } catch (err) {
     console.error("open-path", err);
     return { ok: false, message: err.message || "開啟失敗" };
@@ -4111,15 +4143,36 @@ async function describeBootComponent([name, relPath, readVersion]) {
   }
 }
 
-function queryBootSystem() {
-  const script = "$g=Get-CimInstance Win32_VideoController|Select-Object -First 1;$b=Get-CimInstance Win32_BIOS;$o=Get-CimInstance Win32_OperatingSystem;"
-    + "@{gpu=$g.Name;driver=$g.DriverVersion;vram=[int64]$g.AdapterRAM;bios=$b.Manufacturer;biosVersion=$b.SMBIOSBIOSVersion;os=$o.Caption;build=$o.BuildNumber}|ConvertTo-Json -Compress";
-  return new Promise((resolve) => {
-    execFile("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true, timeout: 4000 }, (error, stdout) => {
+let bootInventory = null;
+let bootInventoryAt = 0;
+function queryBootSystem(system32) {
+  if (process.platform !== "win32") return Promise.resolve({});
+  if (bootInventory && Date.now() - bootInventoryAt < 10000) return bootInventory;
+  const script = [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    "[Console]::OutputEncoding = [Text.Encoding]::UTF8",
+    "$os = Get-CimInstance Win32_OperatingSystem",
+    "$computer = Get-CimInstance Win32_ComputerSystem | Select-Object -First 1",
+    "$bios = Get-CimInstance Win32_BIOS | Select-Object -First 1",
+    "$cpus = @(Get-CimInstance Win32_Processor)",
+    "$gpus = @(Get-CimInstance Win32_VideoController | Where-Object Name | ForEach-Object { @{name = $_.Name; driver = $_.DriverVersion} })",
+    "$battery = Get-CimInstance Win32_Battery | Where-Object { $null -ne $_.EstimatedChargeRemaining -and $_.EstimatedChargeRemaining -le 100 } | Select-Object -First 1",
+    "@{os = $os.Caption; build = $os.BuildNumber; bios = $bios.Manufacturer; biosVersion = $bios.SMBIOSBIOSVersion;",
+    "  manufacturer = $computer.Manufacturer; model = $computer.Model;",
+    "  bootAt = $(if ($os.LastBootUpTime) { $os.LastBootUpTime.ToUniversalTime().ToString('o') });",
+    "  physicalCores = ($cpus | Measure-Object NumberOfCores -Sum).Sum;",
+    "  logicalThreads = ($cpus | Measure-Object NumberOfLogicalProcessors -Sum).Sum;",
+    "  gpus = $gpus; batteryPercent = $battery.EstimatedChargeRemaining} | ConvertTo-Json -Compress -Depth 3"
+  ].join("\n");
+  bootInventoryAt = Date.now();
+  bootInventory = new Promise((resolve) => {
+    const powershell = path.join(system32, "WindowsPowerShell", "v1.0", "powershell.exe");
+    execFile(powershell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true, timeout: 4000 }, (error, stdout) => {
       if (error) return resolve({});
       try { resolve(JSON.parse(String(stdout).trim()) || {}); } catch { resolve({}); }
     });
   });
+  return bootInventory;
 }
 
 ipcMain.handle("get-boot-diagnostics", async (event) => {
@@ -4130,9 +4183,11 @@ ipcMain.handle("get-boot-diagnostics", async (event) => {
   try { fs.accessSync(app.getPath("userData"), fs.constants.W_OK); } catch { userDataWritable = false; }
 
   const [system, packages] = await Promise.all([
-    queryBootSystem(),
+    queryBootSystem(system32),
     Promise.all(BOOT_COMPONENTS.map(describeBootComponent))
   ]);
+  const uptime = os.uptime();
+  const sensorSample = hardwareMonitor.peekSnapshot(5000);
 
   return {
     versions: { app: APP_VERSION, electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node },
@@ -4141,12 +4196,17 @@ ipcMain.handle("get-boot-diagnostics", async (event) => {
       arch: os.arch(),
       kernel: os.release(),
       build: system.build || String(build),
-      os: system.os || `Windows ${os.release()}`,
-      gpu: system.gpu || "",
-      gpuDriver: system.driver || "",
-      vram: Number(system.vram) || 0,
+      os: system.os || `${os.type()} ${os.release()}`,
+      manufacturer: system.manufacturer || "",
+      model: system.model || "",
+      gpus: Array.isArray(system.gpus) ? system.gpus : [],
       bios: system.bios ? `${system.bios} ${system.biosVersion || ""}`.trim() : "",
-      uptime: os.uptime()
+      uptime,
+      bootAt: system.bootAt || new Date(Date.now() - uptime * 1000).toISOString(),
+      physicalCores: system.physicalCores || null,
+      logicalThreads: system.logicalThreads || os.cpus().length || null,
+      batteryPercent: system.batteryPercent ?? null,
+      onBattery: system.batteryPercent != null ? powerMonitor.isOnBatteryPower() : null
     },
     deps: [
       { id: "arch", label: "Windows x64", ok: process.arch === "x64" || os.arch() === "x64" },
@@ -4156,7 +4216,8 @@ ipcMain.handle("get-boot-diagnostics", async (event) => {
       { id: "node-pty", label: "node-pty native module", ok: Boolean(nodePty) },
       { id: "userdata", label: "User data directory writable", ok: userDataWritable }
     ],
-    packages
+    packages,
+    sensorSample
   };
 });
 ipcMain.handle("get-weather", async (event, location) => {

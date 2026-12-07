@@ -208,9 +208,12 @@
 
   function itemFromIcon(node) {
     if (!node?.dataset?.path) return null;
+    let details = {};
+    try { if (node.dataset.itemJson) details = JSON.parse(node.dataset.itemJson); } catch { /* use the tile attributes below */ }
     let tags = [];
     try { tags = JSON.parse(node.dataset.tags || "[]"); } catch { tags = []; }
     return {
+      ...details,
       path: node.dataset.path,
       name: node.dataset.name || node.querySelector("h3")?.textContent || "",
       isDirectory: node.dataset.dir === "1",
@@ -577,6 +580,38 @@
     }
   }
 
+  async function showFileProperties(item) {
+    const i18n = window.edexI18n;
+    const label = (key) => i18n.t(`fileProperties.${key}`);
+    const locale = i18n.locale();
+    // Keep details from the listing if the entry moved or its location is no longer available.
+    const stat = await window.edex.readFileProperties(item.path).catch(() => null);
+    const name = item.name || folderTabTitle(item.path);
+    const isDirectory = stat?.isDirectory ?? item.isDirectory;
+    const isShortcut = !isDirectory && /\.(lnk|url)$/i.test(name);
+    const dot = name.lastIndexOf(".");
+    const extension = !isDirectory && dot > 0 ? name.slice(dot) : "";
+    const categories = deskFilterBuckets();
+    const category = categories.find((bucket) => window.edexDesktopCustomizations?.matches(item, bucket.id))
+      || categories.find((bucket) => bucket.id === itemKindBucket(item));
+    const date = (timestamp) => Number.isFinite(timestamp) && timestamp > 0
+      ? new Date(timestamp).toLocaleString(locale)
+      : "—";
+    const size = stat?.size ?? item.size;
+    const details = [
+      [label("name"), name],
+      [label("type"), label(isDirectory ? "folder" : isShortcut ? "shortcut" : "file")],
+      [label("extension"), extension],
+      [label("size"), !isDirectory && Number.isFinite(size) ? new Intl.NumberFormat(locale, { style: "unit", unit: "byte", unitDisplay: "long" }).format(size) : ""],
+      [label("created"), date(stat?.created)],
+      [label("modified"), date(stat?.modified ?? item.mtime)],
+      [i18n.t("desktopCustom.category"), category ? i18n.translateDynamic(category.label) : ""],
+      [label("path"), item.path],
+      [label("target"), stat?.targetPath || item.targetPath]
+    ].filter(([, value]) => value);
+    await window.edexDialog.alert("", { title: label("title"), details });
+  }
+
   function fileMenuItems(stage, item, ctx) {
     const current = state();
     const destDir = ctx.allowCreate === false
@@ -644,12 +679,7 @@
       { label: "Vorschau", action: () => window.edexFilePreview?.showFilePreview(item) },
       { label: "Kopieren", action: () => copyFileItem(item) },
       { label: "Ausschneiden", action: () => copyFileItem(item, true) },
-      { label: "Eigenschaften", action: () => {
-        const modified = Number(item.mtime) > 0 ? new Date(item.mtime).toLocaleString() : "Nicht verfügbar";
-        const size = item.isDirectory ? "Ordner" : (item.sizeLabel || "Nicht verfügbar");
-        const details = `Name: ${item.name || ""}\nPfad: ${item.path || ""}\nTyp: ${item.isDirectory ? "Ordner" : "Datei"}\nGröße: ${size}\nGeändert: ${modified}`;
-        (window.edexDialog || window).alert(details, { title: "Eigenschaften" });
-      } },
+      { label: window.edexI18n.t("fileProperties.title"), action: () => showFileProperties(item) },
       { sep: true },
       { label: "刪除", action: () => trashFileItem(item, ctx.onRefresh) },
       { label: "重新命名", action: () => {

@@ -101,6 +101,7 @@ let taskbarDockLoaded = false;
 let taskbarDockLoadPromise = null;
 let taskbarDockRetryTimer = null;
 let taskbarDockLoadAttempts = 0;
+let closeTaskDockContextMenu = null;
 
 function logUiAction(event, message, details) {
   window.edex?.logAction?.(event, message, details);
@@ -287,7 +288,7 @@ function activateDesktopItem(item, { ctrl = false } = {}) {
     toast("請對資料夾（或資料夾捷徑）使用 Ctrl+雙擊");
     return;
   }
-  const openPath = folder?.path || item.targetPath || item.path;
+  const openPath = folder?.path || item.path || item.targetPath;
   if (!openPath) {
     toast("Dieser Eintrag kann nicht geöffnet werden");
     return;
@@ -1124,25 +1125,11 @@ function itemLabel(item) {
   return item?.displayName || item?.name || "";
 }
 
-function fileBrowserTooltipText(item) {
-  const name = itemLabel(item) || "Unbenannt";
-  const type = item?.isDirectory ? "Ordner" : item?.kind === "shortcut" ? "Verknüpfung" : "Datei";
-  const size = item?.isDirectory ? "Ordner" : String(item?.sizeLabel || "Nicht verfügbar");
-  const modified = Number(item?.mtime) > 0
-    ? new Date(item.mtime).toLocaleString()
-    : "Nicht verfügbar";
-  const category = item?.category ? String(item.category) : "Nicht verfügbar";
-  const target = item?.targetPath ? String(item.targetPath) : "";
-  return [
-    `Name: ${name}`,
-    `Typ: ${type}`,
-    `Größe: ${size}`,
-    `Geändert: ${modified}`,
-    `Kategorie: ${category}`,
-    `Pfad: ${String(item?.path || "Nicht verfügbar")}`,
-    target ? `Ziel: ${target}` : ""
-  ].filter(Boolean).join("\n");
-}
+let fileNameFocus = null;
+
+window.addEventListener("scroll", () => hideFileNameFocus(), { capture: true, passive: true });
+window.addEventListener("resize", () => hideFileNameFocus());
+window.addEventListener("blur", () => hideFileNameFocus());
 
 function ensureFileBrowserTooltip() {
   let tooltip = document.getElementById("file-browser-tooltip");
@@ -1151,25 +1138,41 @@ function ensureFileBrowserTooltip() {
   tooltip.id = "file-browser-tooltip";
   tooltip.className = "file-browser-tooltip";
   tooltip.setAttribute("role", "tooltip");
+  tooltip.dir = "auto";
   tooltip.hidden = true;
   document.body.appendChild(tooltip);
   return tooltip;
 }
 
-function showFileBrowserTooltip(item, event) {
+function showFileNameFocus(node, name) {
+  if (!name || document.querySelector(".card-menu, dialog[open]")) return;
+  hideFileNameFocus();
+  const liveBox = node.closest(".desktop-card")?.querySelector("[data-file-name-live]");
+  fileNameFocus = { node, liveBox, tooltip: null };
+  if (liveBox) {
+    liveBox.textContent = name;
+    if (liveBox.clientWidth > 0 && liveBox.scrollWidth <= liveBox.clientWidth) return;
+  }
   const tooltip = ensureFileBrowserTooltip();
-  tooltip.textContent = fileBrowserTooltipText(item);
+  fileNameFocus.tooltip = tooltip;
+  tooltip.textContent = name;
   tooltip.hidden = false;
-  const margin = 14;
-  const rect = tooltip.getBoundingClientRect();
-  const left = Math.min(event.clientX + margin, window.innerWidth - rect.width - margin);
-  const top = Math.min(event.clientY + margin, window.innerHeight - rect.height - margin);
-  tooltip.style.left = `${Math.max(margin, left)}px`;
+  const tile = node.getBoundingClientRect();
+  const { width, height } = tooltip.getBoundingClientRect();
+  const margin = 10;
+  const gap = 4;
+  const left = tile.left + (tile.width - width) / 2;
+  const below = tile.bottom + gap;
+  const top = below + height <= window.innerHeight - margin ? below : tile.top - height - gap;
+  tooltip.style.left = `${Math.max(margin, Math.min(left, window.innerWidth - width - margin))}px`;
   tooltip.style.top = `${Math.max(margin, top)}px`;
 }
 
-function hideFileBrowserTooltip() {
-  const tooltip = document.getElementById("file-browser-tooltip");
+function hideFileNameFocus(scope) {
+  if (!fileNameFocus || (scope && !scope.contains(fileNameFocus.node))) return;
+  const { liveBox, tooltip } = fileNameFocus;
+  fileNameFocus = null;
+  if (liveBox) liveBox.textContent = "";
   if (tooltip) tooltip.hidden = true;
 }
 
@@ -1469,23 +1472,161 @@ function bootBytes(value) {
 async function loadBootSnapshot() {
   const api = window.edex;
   if (!api) return null;
-  const results = await Promise.allSettled([
-    api.getCpuMetrics?.(),
-    api.getMemMetrics?.(),
-    api.getHardwareInfo?.(),
-    api.getTopProcesses?.(),
-    api.getNetStatus?.(),
-    api.listDrives?.()
-  ]);
-  const value = (result) => result?.status === "fulfilled" ? result.value : null;
-  return {
-    cpu: value(results[0]),
-    mem: value(results[1]),
-    hardware: value(results[2]),
-    processes: value(results[3]),
-    network: value(results[4]),
-    drives: value(results[5])
+  const methods = {
+    cpu: "getCpuMetrics", mem: "getMemMetrics",
+    processes: "getTopProcesses", network: "getNetStatus", drives: "listDrives"
   };
+  const snapshot = {};
+  const reads = Object.entries(methods).map(async ([name, method]) => {
+    const result = await api[method]?.();
+    if (result != null) snapshot[name] = result;
+  });
+  let deadline;
+  try {
+    await Promise.race([
+      Promise.allSettled(reads),
+      new Promise((resolve) => { deadline = setTimeout(resolve, 4500); })
+    ]);
+  } finally {
+    clearTimeout(deadline);
+  }
+  return Object.keys(snapshot).length ? { ...snapshot } : null;
+}
+
+async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
+  const api = window.edex;
+  const section = document.createElement("section");
+  section.className = "boot-update-log";
+  section.setAttribute("aria-label", bootText("updateHeading", "Updatecheck"));
+  const heading = document.createElement("div");
+  heading.className = "boot-line w";
+  heading.textContent = `:: ${bootText("updateHeading", "Updatecheck")}`;
+  const status = document.createElement("div");
+  status.setAttribute("role", "status");
+  section.append(heading, status);
+  log.appendChild(section);
+
+  const scrollToEnd = () => { log.scrollTop = log.scrollHeight; };
+  const showStatus = (text, tone = "d") => {
+    status.className = `boot-line ${tone}`;
+    status.textContent = text;
+    scrollToEnd();
+  };
+  showStatus(state.primary
+    ? bootText("updateInitializing", "Updateprüfung wird gestartet …")
+    : bootText("secondaryChannel", "Warte auf die Updateprüfung am Hauptmonitor …"));
+
+  let finishFromProgress;
+  const fromProgress = new Promise((resolve) => { finishFromProgress = resolve; });
+  const unsubscribeCheck = api?.onUpdateCheckProgress?.((progress) => {
+    if (progress.phase === "connecting") showStatus(bootText("updateConnecting", "Verbinde mit GitHub …"));
+    if (progress.phase === "verifying") showStatus(bootText("updateVerifying", "Prüfe Release-Daten …"));
+    if (progress.result) finishFromProgress(progress.result);
+  });
+  let secondaryDeadline;
+  let result;
+  try {
+    const readResult = state.primary ? api?.checkForStartupUpdates?.() : api?.getUpdateResult?.();
+    const pending = state.primary
+      ? Promise.resolve(readResult)
+      : Promise.resolve(readResult).then((cached) => cached || fromProgress);
+    const responses = [pending, skipPromise.then(() => null)];
+    if (!state.primary) {
+      responses.push(new Promise((resolve) => { secondaryDeadline = setTimeout(() => resolve(null), 6500); }));
+    }
+    result = await Promise.race(responses);
+  } catch {
+    result = { ok: false };
+  } finally {
+    clearTimeout(secondaryDeadline);
+    unsubscribeCheck?.();
+  }
+
+  if (!result) return false;
+  if (!result.ok) {
+    showStatus(bootText("updateUnavailable", "Updateprüfung fehlgeschlagen."), "w");
+    return false;
+  }
+  const version = result.latestVersion;
+  if (!result.updateAvailable) {
+    showStatus(bootText("systemCurrent", "Installierte Version v{version} ist aktuell.", { version: result.currentVersion }), "ok");
+    return false;
+  }
+  showStatus(bootText("updateReady", "Version v{version} ist verfügbar.", { version }), "ok");
+  if (!result.installable) {
+    const detail = document.createElement("div");
+    detail.className = "boot-line d";
+    detail.textContent = bootText("updateManualDownload", "Download über GitHub Releases.");
+    section.appendChild(detail);
+    scrollToEnd();
+    return false;
+  }
+  if (!state.primary) return false;
+
+  updatePromptedVersions.add(version);
+  const actions = document.createElement("div");
+  actions.className = "boot-update-buttons";
+  const install = document.createElement("button");
+  install.type = "button";
+  install.className = "boot-update-install";
+  install.textContent = bootText("install", "Jetzt installieren");
+  const later = document.createElement("button");
+  later.type = "button";
+  later.textContent = bootText("later", "Später");
+  actions.append(install, later);
+  section.appendChild(actions);
+
+  const choose = async () => {
+    let timer;
+    try {
+      return await Promise.race([
+        skipPromise.then(() => "later"),
+        new Promise((resolve) => {
+          install.onclick = () => resolve("install");
+          later.onclick = () => resolve("later");
+          timer = setTimeout(() => resolve("timeout"), 30000);
+          scrollToEnd();
+          install.focus({ preventScroll: true });
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+      install.onclick = null;
+      later.onclick = null;
+    }
+  };
+  let choice;
+  while ((choice = await choose()) === "install") {
+    setInstalling(true);
+    actions.hidden = true;
+    showStatus(bootText("updatePreparing", "Bereite Download vor …"));
+    const unsubscribeInstall = api.onUpdateInstallProgress?.((progress) => {
+      if (progress.version !== version) return;
+      if (progress.phase === "download") {
+        const sizes = Number.isFinite(progress.received) && Number.isFinite(progress.total)
+          ? ` · ${bootBytes(progress.received)} / ${bootBytes(progress.total)}` : "";
+        showStatus(`${bootText("updateDownload", "Download {percent} %", progress)}${sizes}`);
+      } else if (progress.phase === "installing") {
+        showStatus(bootText("installerStarting", "Installer wird gestartet …"), "ok");
+      }
+    });
+    try {
+      await api.installUpdate();
+      showStatus(bootText("installerStarting", "Installer wird gestartet …"), "ok");
+      return true;
+    } catch (error) {
+      showStatus(`${bootText("updateFailed", "Update fehlgeschlagen.")} ${error?.message || String(error)}`, "er");
+      actions.hidden = false;
+      setInstalling(false);
+    } finally {
+      unsubscribeInstall?.();
+    }
+  }
+  actions.hidden = true;
+  showStatus(choice === "timeout"
+    ? bootText("updateTimeout", "Update zurückgestellt.")
+    : bootText("updateSkipped", "Update auf später verschoben."));
+  return false;
 }
 
 async function boot() {
@@ -1494,7 +1635,8 @@ async function boot() {
 
   const bootText = (key, fallback, values = {}) => {
     const value = window.edexI18n?.t?.(`boot.${key}`, values);
-    return value && !value.startsWith("[missing:") ? value : fallback;
+    return value && !value.startsWith("[missing:")
+      ? value : fallback.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
   };
   const started = performance.now();
   let fast = false;
@@ -1505,7 +1647,7 @@ async function boot() {
   let done = 0;
   let total = 1;
   const withTimeout = (promise, timeoutMs = 4500) => Promise.race([promise, delay(timeoutMs).then(() => null)]);
-  const snapshotPromise = withTimeout(loadBootSnapshot());
+  const snapshotPromise = loadBootSnapshot();
   const diagPromise = withTimeout(Promise.resolve(window.edex?.getBootDiagnostics?.()).catch(() => null));
 
   bootScreen.className = "boot_terminal";
@@ -1515,7 +1657,7 @@ async function boot() {
     <div class="boot-shell">
       <section class="boot-terminal-pane">
         <div class="boot-pane-title">${escapeHtml(bootText("systemInitialization", "SYSTEM INITIALIZATION"))} <span>${escapeHtml(bootText("liveChannel", "LIVE CHANNEL"))}</span></div>
-        <div class="boot-log" data-boot-log aria-live="polite"></div>
+        <div class="boot-log" data-boot-log tabindex="0" aria-live="polite"></div>
       </section>
       <aside class="boot-brand-pane">
         <img class="boot-logo" src="../assets/icons/branding/logo.webp" alt="Bockis eDEX">
@@ -1527,20 +1669,6 @@ async function boot() {
             <span>${escapeHtml(state.primary ? bootText("primary", "PRIMARY") : bootText("secondary", "SECONDARY"))} / ${escapeHtml(bootText("display", "DISPLAY"))} ${state.displayIndex + 1}</span>
           </div>
           <div class="boot-track" role="progressbar" aria-label="${escapeHtml(bootText("bootProgress", "Boot-Fortschritt"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i data-boot-fill></i></div>
-          <div class="boot-update">
-            <div class="boot-update-meta">
-              <span class="boot-update-status" data-boot-update role="status">${escapeHtml(bootText("updateInitializing", "UPDATE CHANNEL // INITIALIZING"))}</span>
-              <span class="boot-update-percent" data-boot-update-percent>0%</span>
-            </div>
-            <div class="boot-update-track" data-boot-update-track role="progressbar" aria-label="${escapeHtml(bootText("updateProgress", "Updateprüfung"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i data-boot-update-fill></i></div>
-          </div>
-        </div>
-        <div class="boot-update-actions" data-boot-update-actions hidden>
-          <div class="boot-update-message" data-boot-update-message></div>
-          <div class="boot-update-buttons">
-            <button type="button" class="boot-update-install" data-boot-update-install>${escapeHtml(bootText("install", "JETZT INSTALLIEREN"))}</button>
-            <button type="button" class="boot-update-later" data-boot-update-later>${escapeHtml(bootText("later", "SPÄTER"))}</button>
-          </div>
         </div>
       </aside>
     </div>
@@ -1557,158 +1685,6 @@ async function boot() {
   const percent = bootScreen.querySelector("[data-boot-percent]");
   const finalScreen = bootScreen.querySelector("[data-boot-final]");
   const countdown = bootScreen.querySelector("[data-boot-count]");
-  const updateStatus = bootScreen.querySelector("[data-boot-update]");
-  const updatePercent = bootScreen.querySelector("[data-boot-update-percent]");
-  const updateTrack = bootScreen.querySelector("[data-boot-update-track]");
-  const updateFill = bootScreen.querySelector("[data-boot-update-fill]");
-  const updateActions = bootScreen.querySelector("[data-boot-update-actions]");
-  const updateMessage = bootScreen.querySelector("[data-boot-update-message]");
-  const updateInstallButton = bootScreen.querySelector("[data-boot-update-install]");
-  const updateLaterButton = bootScreen.querySelector("[data-boot-update-later]");
-  let updateChoice = null;
-  let resolveUpdateChoice = null;
-  let updateChoiceTimer = null;
-  let updateInstallStarted = false;
-  const setUpdateProgress = (progress = {}) => {
-    const value = Math.max(0, Math.min(100, Number(progress.percent) || 0));
-    if (updateFill) updateFill.style.width = `${value}%`;
-    if (updatePercent) updatePercent.textContent = `${Math.round(value)}%`;
-    updateTrack?.setAttribute("aria-valuenow", String(Math.round(value)));
-  };
-  const hideUpdateActions = () => {
-    if (updateActions) updateActions.hidden = true;
-    if (updateInstallButton) updateInstallButton.disabled = false;
-    if (updateLaterButton) updateLaterButton.disabled = false;
-  };
-  const finishUpdateChoice = (choice) => {
-    clearTimeout(updateChoiceTimer);
-    updateChoiceTimer = null;
-    resolveUpdateChoice?.(choice);
-    resolveUpdateChoice = null;
-    updateChoice = null;
-  };
-  const showUpdateActions = (result) => {
-    if (fast || !result?.installable || !state.primary || !updateActions) return;
-    updateChoice = new Promise((resolve) => { resolveUpdateChoice = resolve; });
-    updatePromptedVersions.add(result.latestVersion);
-    updateMessage.textContent = bootText("updateReady", `UPDATE READY // v${result.latestVersion}`, { version: result.latestVersion });
-    updateActions.hidden = false;
-    updateInstallButton?.focus({ preventScroll: true });
-    updateChoiceTimer = setTimeout(() => {
-      if (!updateChoice) return;
-      hideUpdateActions();
-      if (updateStatus) {
-        updateStatus.textContent = bootText("updateTimeout", "UPDATE DEFERRED // CONTINUING");
-        updateStatus.dataset.state = "current";
-      }
-      finishUpdateChoice("timeout");
-    }, 30 * 1000);
-  };
-  const startBootUpdateInstall = async () => {
-    if (updateInstallStarted || !state.updateResult?.installable) return;
-    updateInstallStarted = true;
-    if (updateInstallButton) updateInstallButton.disabled = true;
-    if (updateLaterButton) updateLaterButton.disabled = true;
-    if (updateStatus) {
-      updateStatus.textContent = bootText("updatePreparing", "UPDATE INSTALL // PREPARING DOWNLOAD");
-      updateStatus.dataset.state = "checking";
-    }
-    try {
-      await window.edex.installUpdate();
-    } catch (error) {
-      updateInstallStarted = false;
-      if (updateInstallButton) updateInstallButton.disabled = false;
-      if (updateLaterButton) updateLaterButton.disabled = false;
-      if (updateStatus) {
-        updateStatus.textContent = bootText("updateFailed", "UPDATE INSTALL // FAILED");
-        updateStatus.dataset.state = "error";
-      }
-      if (updateMessage) updateMessage.textContent = String(error.message || error);
-    }
-  };
-  updateInstallButton?.addEventListener("click", () => { void startBootUpdateInstall(); });
-  updateLaterButton?.addEventListener("click", () => {
-    hideUpdateActions();
-    if (updateStatus) {
-      updateStatus.textContent = bootText("updateSkipped", "UPDATE SKIPPED // CONTINUING");
-      updateStatus.dataset.state = "current";
-    }
-    finishUpdateChoice("later");
-  });
-  if (state.primary) {
-    window.edex?.onUpdateCheckProgress?.((progress) => {
-      setUpdateProgress(progress);
-      if (!updateStatus) return;
-      const labels = {
-        connecting: bootText("updateConnecting", "UPDATE CHANNEL // CONNECTING"),
-        verifying: bootText("updateVerifying", "UPDATE CHECK // VERIFYING RELEASE"),
-        complete: progress.result?.updateAvailable
-          ? bootText("updateReady", `UPDATE READY // v${progress.result.latestVersion}`, { version: progress.result.latestVersion })
-          : bootText("systemCurrent", `SYSTEM CURRENT // v${progress.result?.currentVersion || state.appVersion}`, { version: progress.result?.currentVersion || state.appVersion }),
-        error: bootText("updateUnavailable", "UPDATE CHANNEL // UNAVAILABLE")
-      };
-      updateStatus.textContent = labels[progress.phase] || "UPDATE CHANNEL // PROCESSING";
-      updateStatus.dataset.state = progress.phase === "error"
-        ? "error"
-        : progress.phase === "complete"
-          ? (progress.result?.updateAvailable ? "available" : "current")
-          : "checking";
-    });
-    window.edex?.onUpdateInstallProgress?.((progress) => {
-      if (progress?.phase === "download") {
-        setUpdateProgress({ percent: progress.percent });
-        if (updateStatus) {
-          updateStatus.textContent = bootText("updateDownload", `UPDATE DOWNLOAD // ${progress.percent}%`, { percent: progress.percent });
-          updateStatus.dataset.state = "checking";
-        }
-      } else if (progress?.phase === "installing") {
-        setUpdateProgress({ percent: 100 });
-        if (updateStatus) {
-          updateStatus.textContent = bootText("installerStarting", "INSTALLER STARTING // BOCKIS WILL RESTART");
-          updateStatus.dataset.state = "available";
-        }
-      } else if (progress?.phase === "error") {
-        updateInstallStarted = false;
-        if (updateInstallButton) updateInstallButton.disabled = false;
-        if (updateLaterButton) updateLaterButton.disabled = false;
-        if (updateStatus) {
-          updateStatus.textContent = bootText("updateFailed", "UPDATE INSTALL // FAILED");
-          updateStatus.dataset.state = "error";
-        }
-      }
-    });
-  } else {
-    setUpdateProgress({ percent: 100 });
-    if (updateStatus) {
-      updateStatus.textContent = bootText("secondaryChannel", "UPDATE CHANNEL // SECONDARY DISPLAY");
-      updateStatus.dataset.state = "idle";
-    }
-  }
-  if (state.primary) setUpdateProgress({ percent: 5 });
-  const updateCheckPromise = state.primary
-    ? Promise.resolve(window.edex?.checkForStartupUpdates?.()).catch((error) => ({ ok: false, error: error.message || String(error) }))
-    : Promise.resolve(null);
-  updateCheckPromise.then((result) => {
-    if (!updateStatus) return;
-    state.updateResult = result;
-    if (!result) {
-      setUpdateProgress({ percent: 100 });
-    } else if (!result.ok) {
-      setUpdateProgress({ percent: 100 });
-      updateStatus.textContent = bootText("updateUnavailable", "UPDATE CHANNEL // UNAVAILABLE");
-      updateStatus.dataset.state = "error";
-    } else if (result.updateAvailable) {
-      setUpdateProgress({ percent: 100 });
-      updateStatus.textContent = bootText("updateReady", `UPDATE READY // v${result.latestVersion}`, { version: result.latestVersion });
-      updateStatus.dataset.state = "available";
-      showUpdateActions(result);
-    } else {
-      setUpdateProgress({ percent: 100 });
-      updateStatus.textContent = bootText("systemCurrent", `SYSTEM CURRENT // v${result.currentVersion}`, { version: result.currentVersion });
-      updateStatus.dataset.state = "current";
-    }
-  });
-
   const wait = (ms) => (fast ? Promise.resolve() : delay(ms));
   let bootAudioContext = null;
   let bootAudioOut = null;
@@ -1845,45 +1821,25 @@ async function boot() {
     const row = document.createElement("div");
     row.className = "boot-line";
     row.innerHTML = html;
-    log?.appendChild(row);
-    while (log && log.scrollHeight > log.clientHeight + 4 && log.firstChild && log.firstChild !== row) {
-      log.removeChild(log.firstChild);
-    }
+    log.appendChild(row);
+    log.scrollTop = log.scrollHeight;
     return row;
   };
-  const typeCmd = async (command, speed = 20) => {
-    const row = line(`${span("ok", "root")}${span("d", "@bockis-edex")}:${span("w", "~")}# `);
-    const typed = document.createElement("span");
-    row.appendChild(typed);
-    for (const char of command) {
-      if (fast) {
-        typed.textContent = command;
-        return;
-      }
-      typed.textContent += char;
-      if (char.trim()) bootSound("key");
-      await delay(speed + Math.random() * 12);
-    }
-  };
-
-  bootScreen.querySelector("[data-boot-skip]")?.addEventListener("click", () => {
-    if (updateChoice) {
-      updateLaterButton?.click();
-      return;
-    }
+  const skipButton = bootScreen.querySelector("[data-boot-skip]");
+  let startingInstaller = false;
+  const skipBoot = () => {
+    if (fast || startingInstaller) return;
     fast = true;
     resolveSkip();
-  });
+    if (state.primary) window.edex?.checkForStartupUpdates?.()?.catch(() => {});
+  };
+  skipButton?.addEventListener("click", skipBoot);
   bootScreen.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     event.preventDefault();
-    if (updateChoice) updateLaterButton?.click();
-    else {
-      fast = true;
-      resolveSkip();
-    }
+    skipBoot();
   });
-  bootScreen.querySelector("[data-boot-skip]")?.focus({ preventScroll: true });
+  skipButton?.focus({ preventScroll: true });
 
   bootSound("power");
   applyTheme(state.theme || state.bootstrap?.theme, state.settings.wallpaper || "grid");
@@ -1892,7 +1848,10 @@ async function boot() {
   line(`${stamp()}Bockis-eDEX Boot-Loader  ${span("d", new Date().toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }))}`);
   line(`${stamp()}Electron IPC-Bridge: ${window.edex ? span("ok", "online") : span("er", "nicht verfügbar")}`);
   const size = state.physicalSize || {};
-  line(`${stamp()}Anzeige: ${span("b", `Monitor ${state.displayIndex + 1}`)} ${state.primary ? "(Hauptmonitor)" : "(Zusatzmonitor)"} ${span("d", `${size.width || "?"}x${size.height || "?"}`)}`);
+  const scale = Math.round(state.scaleFactor * 100);
+  const display = bootText("display", "Monitor");
+  const displayRole = state.primary ? bootText("primary", "Haupt") : bootText("secondary", "Zusatz");
+  line(`${stamp()}${span("b", `${display} ${state.displayIndex + 1}/${state.displays.length || "?"}`)} ${span("d", `${displayRole} · ${size.width || "?"}×${size.height || "?"} · ${bootText("displayScale", "Skalierung {percent} %", { percent: scale })}`)}`);
   const pending = line(`${stamp()}Sammle Systemdaten (live) ...`);
   await wait(450);
 
@@ -1908,7 +1867,6 @@ async function boot() {
 
   const cpu = snapshot?.cpu || {};
   const mem = snapshot?.mem || {};
-  const hardware = snapshot?.hardware || {};
   const processes = Array.isArray(snapshot?.processes?.list) ? snapshot.processes.list : [];
   const network = snapshot?.network || {};
   const drives = Array.isArray(snapshot?.drives?.items) ? snapshot.drives.items : [];
@@ -1916,6 +1874,29 @@ async function boot() {
   const versions = diag?.versions || {};
   const deps = Array.isArray(diag?.deps) ? diag.deps : [];
   const packages = Array.isArray(diag?.packages) ? diag.packages : [];
+  const locale = state.settings.locale || "de";
+  const detailLines = [];
+  if (Number.isFinite(Date.parse(sys.bootAt)) && Number.isFinite(sys.uptime)) {
+    const bootTime = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(sys.bootAt));
+    const elapsed = Math.floor(sys.uptime);
+    const days = new Intl.NumberFormat(locale, { style: "unit", unit: "day", unitDisplay: "short" }).format(Math.floor(elapsed / 86400));
+    const clock = [Math.floor(elapsed / 3600) % 24, Math.floor(elapsed / 60) % 60, elapsed % 60]
+      .map((value) => String(value).padStart(2, "0")).join(":");
+    detailLines.push(`${span("b", bootText("systemStart", "Windows-Start"))} ${span("d", bootTime)}  ${span("b", bootText("uptime", "Laufzeit"))} ${span("d", `${days} ${clock}`)}`);
+  }
+  for (const gpu of sys.gpus || []) {
+    if (gpu.name) detailLines.push(`GPU: ${span("b", gpu.name)} ${gpu.driver ? span("d", bootText("gpuDriver", "Treiber {version}", { version: gpu.driver })) : ""}`);
+  }
+  if (Number.isFinite(sys.batteryPercent)) {
+    const power = sys.onBattery ? bootText("batteryPower", "Akkubetrieb") : bootText("linePower", "Netzbetrieb");
+    detailLines.push(span("b", bootText("battery", "Akku {percent} % · {power}", { percent: sys.batteryPercent, power })));
+  }
+  const hardwareOptions = state.settings.hardwareDashboard;
+  const sensors = diag?.sensorSample && window.edexHardwareDashboard?.buildModel(diag.sensorSample, hardwareOptions?.gpuId, hardwareOptions?.sensorMappings);
+  const temperatures = [["CPU", sensors?.cpu?.temperature ?? cpu.temperature], ["GPU", sensors?.gpu?.temperature]]
+    .filter(([, value]) => Number.isFinite(value))
+    .map(([name, value]) => `${name} ${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)} °C`);
+  if (temperatures.length) detailLines.push(`${span("b", bootText("temperatures", "Temperaturen"))} ${span("d", temperatures.join(" · "))}`);
   const modules = [
     ["EFFECTS", Boolean(window.edexEffects)],
     ["I18N", Boolean(window.edexI18n)],
@@ -1925,33 +1906,42 @@ async function boot() {
   ];
   const liveChecks = 3;
 
-  total = 8 + modules.length + 2 + 1 + Math.max(1, drives.length) + Math.min(5, processes.length)
+  total = 7 + detailLines.length + modules.length + 2 + 1 + Math.max(1, drives.length) + Math.min(5, processes.length)
     + deps.length + liveChecks + packages.length + 2;
   done = 0;
 
   // Phase 1: Hardware
   bootSound("section");
-  line(`${stamp()}Kernel: ${span("b", sys.kernel || "?")}  Host: ${span("b", sys.hostname || hardware.model || "?")}`); tick();
+  line(`${stamp()}Kernel: ${span("b", sys.kernel || "?")}  Host: ${span("b", sys.hostname || "?")}`); tick();
   await wait(60);
-  line(`${stamp()}OS: ${span("b", sys.os || "Windows")}  Build ${span("d", sys.build || "?")}  ${sys.arch || ""}`); tick();
+  line(`${stamp()}OS: ${span("b", sys.os || "Windows")}  Build ${span("d", sys.build || "?")}  ${span("d", sys.arch || "")}`); tick();
   await wait(60);
-  line(`${stamp()}Board: ${span("b", `${hardware.manufacturer || "UNKNOWN"} ${hardware.model || ""}`.trim())}  ${span("d", hardware.chassis || "")}`); tick();
+  if (sys.manufacturer || sys.model) line(`${stamp()}${span("b", [sys.manufacturer, sys.model].filter(Boolean).join(" "))}`);
+  tick();
   await wait(50);
   if (sys.bios) line(`${stamp()}BIOS: ${escapeHtml(sys.bios)}`);
   tick();
   await wait(50);
-  const cpuSpeed = Number.isFinite(cpu.speedMax) ? ` ${cpu.speedMax.toFixed(1)} GHz` : "";
-  line(`${stamp()}CPU:  ${span("b", cpu.fullName || cpu.name || "unbekannt")}  ${cpu.cores || "?"} Threads${cpuSpeed}  ${span("d", `Last ${Number(cpu.avg || 0).toFixed(1)}%`)}`); tick();
+  const cpuSpeed = Number.isFinite(cpu.speedMax) && cpu.speedMax > 0 ? ` · ${cpu.speedMax.toFixed(1)} GHz` : "";
+  const threads = sys.logicalThreads || cpu.cores;
+  const topology = sys.physicalCores && threads
+    ? bootText("cpuTopology", "{cores} Kerne / {threads} Threads", { cores: sys.physicalCores, threads })
+    : threads ? bootText("cpuThreads", "{threads} Threads", { threads }) : "";
+  const load = Number.isFinite(cpu.avg) ? ` · ${bootText("cpuLoad", "Last {percent} %", { percent: cpu.avg.toFixed(1) })}` : "";
+  line(`${stamp()}CPU: ${span("b", cpu.fullName || cpu.name || "?")} ${span("d", topology + cpuSpeed + load)}`); tick();
   await wait(70);
-  const memFilled = mem.total ? Math.round((Number(mem.used || 0) / Number(mem.total)) * 20) : 0;
-  const memBar = `${span("boot-bar ok", "▓".repeat(memFilled))}${span("boot-bar d", "░".repeat(20 - memFilled))}`;
-  line(`${stamp()}RAM:  [${memBar}]  ${span("b", `${bootBytes(mem.used)} / ${bootBytes(mem.total)}`)}  ${span("d", `${bootBytes(mem.free)} frei`)}`); tick();
-  await wait(60);
-  if (sys.gpu) {
-    line(`${stamp()}GPU:  ${span("b", sys.gpu)}${sys.vram > 0 ? `  ${bootBytes(sys.vram)} VRAM` : ""}${sys.gpuDriver ? `  ${span("d", `Treiber ${sys.gpuDriver}`)}` : ""}`);
+  if (Number.isFinite(mem.total) && mem.total > 0 && Number.isFinite(mem.used)) {
+    const memFilled = Math.min(20, Math.max(0, Math.round(mem.used / mem.total * 20)));
+    const memBar = `${span("boot-bar ok", "▓".repeat(memFilled))}${span("boot-bar d", "░".repeat(20 - memFilled))}`;
+    line(`${stamp()}RAM: [${memBar}] ${span("b", `${bootBytes(mem.used)} / ${bootBytes(mem.total)}`)} ${span("d", bootText("memoryFree", "{size} frei", { size: bootBytes(mem.free) }))}`);
   }
   tick();
   await wait(60);
+  for (const detail of detailLines) {
+    line(`${stamp()}${detail}`);
+    tick();
+    await wait(55);
+  }
   bootSound(snapshot ? "ok" : "warn");
   line(`${stamp()}Daten: ${snapshot ? span("ok", "echte Systemdaten via window.edex") : span("w", "keine Systemdaten verfügbar")}`); tick();
   await wait(80);
@@ -2054,53 +2044,42 @@ async function boot() {
 
   // Phase 7: Komponenten
   bootSound("section");
-  await typeCmd("bockis-install --verify --source bundle", 20);
-  await wait(220);
-  line(span("d", "Reading component manifest... Done"));
-  line(span("d", `Resolving dependencies... Done${versions.electron ? `  (Electron ${versions.electron} / Chromium ${versions.chrome} / Node ${versions.node})` : ""}`));
-  await wait(180);
+  line(span("w", `:: ${bootText("components", "Komponentendateien")}`));
+  if (versions.electron) line(span("d", `Electron ${versions.electron} / Chromium ${versions.chrome} / Node ${versions.node}`));
 
   for (const pkg of packages) {
     bootSound("seek");
-    const row = line();
-    const label = pkg.name.padEnd(18, " ");
-    const detail = pkg.version ? `v${pkg.version}` : bootBytes(pkg.size);
-    for (let step = 0; step <= 20; step += 1) {
-      if (fast) step = 20;
-      else await delay(10 + Math.random() * 16);
-      row.innerHTML = `Verifiziere ${span("b", label)} [${span("ok", "#".repeat(step))}${span("d", ".".repeat(20 - step))}] ${String(step * 5).padStart(3, " ")}%  ${span("d", detail)}`;
-    }
-    row.innerHTML = pkg.ok
-      ? `Verifiziere ${span("b", label)} [${span("ok", "#".repeat(20))}] ${span("ok", "fertig")}  ${span("d", `${detail}  sha256:${pkg.sha}`)}`
-      : `Verifiziere ${span("b", label)} [${span("er", "!".repeat(20))}] ${span("er", "FEHLT")}`;
+    const label = span("b", pkg.name.padEnd(18, " "));
+    const detail = pkg.version ? `v${pkg.version} · ${bootBytes(pkg.size)}` : bootBytes(pkg.size);
+    line(pkg.ok
+      ? `   ${label}  ${span("ok", bootText("componentRead", "gelesen"))}  ${span("d", `${detail} · SHA-256 ${pkg.sha}…`)}`
+      : `   ${label}  ${span("er", bootText("componentUnavailable", "nicht lesbar"))}`);
     bootSound(pkg.ok ? "ok" : "error");
     tick();
-    await wait(25);
+    await wait(75);
   }
 
-  const missing = packages.filter((pkg) => !pkg.ok).length;
-  const failedDeps = deps.filter((dep) => !dep.ok).length;
-  line();
-  bootSound(missing || failedDeps ? "warn" : "ok");
-  line(missing || failedDeps
-    ? `${span("w", "Abhängigkeiten geprüft.")}  ${span("d", `${missing} Komponenten fehlen, ${failedDeps} Systemvoraussetzungen nicht erfüllt`)}`
-    : `${span("ok", "Abhängigkeiten installiert und verifiziert.")}  ${span("d", "0 Fehler  0 Warnungen")}`);
-  await wait(300);
-  await typeCmd("systemctl start bockis-edex", 22);
-  tick(2);
-  setProgress(100);
-  await wait(600);
-
-  // Keep the live update controls above the final screen until the user
-  // explicitly postpones or starts the update.
-  await updateCheckPromise;
-  if (updateChoice) await updateChoice;
-  if (updateInstallStarted) {
+  const readable = packages.filter((pkg) => pkg.ok).length;
+  if (packages.length) {
+    line(span(readable === packages.length ? "ok" : "w", bootText("componentsRead", "{readable}/{total} Komponentendateien gelesen", { readable, total: packages.length })));
+  } else {
+    line(span("w", bootText("componentsUnavailable", "Komponentenliste nicht verfügbar.")));
+  }
+  tick();
+  if (!fast && await runBootUpdate(log, {
+    skipPromise, bootText,
+    setInstalling: (active) => {
+      startingInstaller = active;
+      if (skipButton) skipButton.disabled = active;
+    }
+  })) {
     try { await bootAudioContext?.close?.(); } catch { /* optional audio cleanup */ }
-    return;
+    return true;
   }
 
   // Abschluss
+  await wait(650);
+  setProgress(100);
   bootSound("online");
   finalScreen?.classList.add("is-visible");
   for (let seconds = 2; seconds > 0 && !fast; seconds -= 1) {
@@ -2127,6 +2106,7 @@ let shutdownInProgress = false;
 function showThemedConfirmDialog({
   title = "BOCKIS",
   message = "",
+  details = [],
   confirmLabel = "OK",
   cancelLabel = window.edexI18n?.t?.("powerMenu.cancel") || "Abbrechen",
   variant = "warning",
@@ -2150,6 +2130,7 @@ function showThemedConfirmDialog({
         </header>
         <div class="edex-dialog-body">
           ${message ? `<p class="edex-dialog-message">${escapeHtml(message)}</p>` : ""}
+          ${details.length ? `<dl class="edex-dialog-details">${details.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl>` : ""}
           ${input ? `<input class="edex-dialog-input" name="value" type="text" maxlength="${Number(input.maxLength) || 80}" value="${escapeHtml(input.value || "")}" aria-label="${escapeHtml(input.label || title)}" autofocus>` : ""}
         </div>
         <footer class="edex-dialog-actions">
@@ -2195,6 +2176,7 @@ window.edexDialog = {
   alert: (message, options = {}) => showThemedConfirmDialog({
     title: options.title || window.edexI18n?.t?.("dialog.infoTitle") || "Information",
     message,
+    details: options.details,
     confirmLabel: options.confirmLabel || window.edexI18n?.t?.("dialog.ok") || "OK",
     cancelLabel: null,
     variant: options.variant || "info"
@@ -2819,10 +2801,17 @@ function renderTaskDockItems() {
 }
 
 function showTaskDockContextMenu(event, { pinned, item }) {
-  document.querySelector(".task-dock-context-menu")?.remove();
+  closeTaskDockContextMenu?.();
   const taskDockText = (key, fallback) => window.edexI18n?.t?.(`taskDock.context.${key}`) || fallback;
   const origin = event.target?.closest?.("[data-task-dock-path], [data-task-window-hwnd]");
   const menu = document.createElement("div");
+  const listeners = new AbortController();
+  const closeMenu = () => {
+    listeners.abort();
+    menu.remove();
+    closeTaskDockContextMenu = null;
+  };
+  closeTaskDockContextMenu = closeMenu;
   menu.className = "task-dock-context-menu";
   menu.setAttribute("role", "menu");
   const heading = document.createElement("div");
@@ -2854,7 +2843,7 @@ function showTaskDockContextMenu(event, { pinned, item }) {
     button.setAttribute("role", "menuitem");
     button.textContent = label;
     button.addEventListener("click", async () => {
-      menu.remove();
+      closeMenu();
       try {
         if (action === "open") await openTaskDockItem(item);
         if (action === "reveal") await window.edex?.revealPath?.(item.path);
@@ -2875,12 +2864,6 @@ function showTaskDockContextMenu(event, { pinned, item }) {
   const menuButtons = [...menu.querySelectorAll("button")];
   menuButtons[0]?.focus();
   menu.addEventListener("keydown", (keyEvent) => {
-    if (keyEvent.key === "Escape") {
-      keyEvent.preventDefault();
-      menu.remove();
-      origin?.focus?.();
-      return;
-    }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(keyEvent.key)) return;
     keyEvent.preventDefault();
     const currentIndex = menuButtons.indexOf(document.activeElement);
@@ -2895,16 +2878,16 @@ function showTaskDockContextMenu(event, { pinned, item }) {
   const height = menu.offsetHeight;
   menu.style.left = `${Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8))}px`;
   menu.style.top = `${Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8))}px`;
-  const close = (closeEvent) => {
-    if (!menu.contains(closeEvent.target)) menu.remove();
-  };
-  document.addEventListener("pointerdown", close, { once: true });
-  document.addEventListener("keydown", function escape(closeEvent) {
+  document.addEventListener("pointerdown", (closeEvent) => {
+    if (!menu.contains(closeEvent.target)) closeMenu();
+  }, { signal: listeners.signal });
+  document.addEventListener("keydown", (closeEvent) => {
     if (closeEvent.key === "Escape") {
-      menu.remove();
-      document.removeEventListener("keydown", escape);
+      closeEvent.preventDefault();
+      closeMenu();
+      origin?.focus?.();
     }
-  });
+  }, { signal: listeners.signal });
 }
 
 function taskEmbedNativeBounds(frame) {
@@ -4928,7 +4911,11 @@ function minimizeContainer(kind, id) {
 
 function closeDesktopCard() {
   state.desktopEnabled = false;
-  document.getElementById("card_desktop")?.remove();
+  const card = document.getElementById("card_desktop");
+  if (card) {
+    hideFileNameFocus(card);
+    card.remove();
+  }
   persistLayout();
   toast("已關閉桌面容器");
 }
@@ -5536,6 +5523,7 @@ function openAddPicker(focusPage = "regular") {
 
 function stopPluginRuntimes() {
   // The workspace DOM is replaced; release references to the previous terminal panes.
+  closeTaskDockContextMenu?.();
   disposeAllTerminalInstances();
   terminalBrowserTimers.forEach(timer => clearInterval(timer));
   terminalBrowserTimers.clear();
@@ -5704,6 +5692,7 @@ function bindWeatherPanel() {
 
 function buildLayout() {
   exitEdgePanelFocus();
+  hideFileNameFocus();
   const settingsModal = document.getElementById("settingsEditor")?.closest?.(".settings-modal");
   settingsModal?.__layoutPreview?.stopProjection?.();
   closeLiveGrid();
@@ -5727,6 +5716,7 @@ function buildLayout() {
       <section data-frame-layout="${window.edexFrameLayouts?.resolve?.(window.__edexTheme || state.theme, "desktop") || "standard"}" class="desktop-card${deskLocked ? " locked" : ""}" id="card_desktop" style="${styleFromBox(state.desktopStage)}">
         <h3 class="card-title">
           <span class="card-title-text">Systemdesktop</span>
+          <span class="file-name-live-slot" aria-hidden="true"><span class="file-name-live" data-file-name-live dir="auto"></span></span>
           ${cardToolsHtml()}
         </h3>
         <div class="card-body">
@@ -6195,6 +6185,7 @@ function navigatePathCardUp(card) {
 function fillPathStage(card) {
   const stage = document.querySelector(`[data-path-stage="${card.id}"]`);
   if (!stage) return;
+  hideFileNameFocus(stage);
   fillPathTree(card);
   const query = String(card.fileSearch || "").trim().toLocaleLowerCase();
   const items = listingItems(card.listing || card.scan)
@@ -6283,11 +6274,16 @@ function activeCard() {
 }
 
 function renderPathCards() {
-  document.querySelectorAll(".path-card").forEach((el) => el.remove());
+  const focusedTabCard = document.activeElement?.closest(".path-tab")?.closest(".path-card")?.id;
+  document.querySelectorAll(".path-card").forEach((el) => {
+    hideFileNameFocus(el);
+    el.remove();
+  });
   const workspace = document.getElementById("workspace");
+  const label = (key, params) => escapeHtml(window.edexI18n.t(`explorer.${key}`, params));
   state.pathCards.forEach((card, index) => {
     if (card.minimized) return;
-    ensurePathTabs(card);
+    const tabs = ensurePathTabs(card);
     const el = document.createElement("section");
     const locked = Boolean(card.locked);
     el.className = `path-card${card.id === state.activePathId ? " active-path" : ""}${locked ? " locked" : ""}`;
@@ -6296,19 +6292,33 @@ function renderPathCards() {
     el.style.cssText = styleFromBox(card);
     el.style.setProperty("--panel-font-scale", `${Math.max(0.7, Math.min(1.8, Number(card.fontScale) || 1))}`);
     el.innerHTML = `
-      <h3 class="card-title path-card-header">
-        <button type="button" class="path-tab-scroll" data-path-tab-scroll="-1" aria-label="Tabs nach links scrollen" title="Tabs nach links scrollen">‹</button>
-        <div class="path-tab-bar" role="tablist">${ensurePathTabs(card).map((tab) => `<div class="path-tab${tab.id === card.activeTabId ? " active" : ""}" data-path-tab="${escapeHtml(tab.id)}" role="tab" aria-selected="${tab.id === card.activeTabId ? "true" : "false"}" title="${escapeHtml(tab.path || "")}"><span class="path-tab-label">${escapeHtml(tab.name || pathTitle(tab, 0))}</span><button type="button" class="path-tab-close" data-close-path-tab="${escapeHtml(tab.id)}" aria-label="Tab schließen" title="Tab schließen">×</button></div>`).join("")}</div>
-        <button type="button" class="path-tab-scroll" data-path-tab-scroll="1" aria-label="Tabs nach rechts scrollen" title="Tabs nach rechts scrollen">›</button>
+      <header class="card-title path-card-header">
+        <button type="button" class="path-tab-scroll" data-path-tab-scroll="-1" aria-label="${label("scrollLeft")}" title="${label("scrollLeft")}">‹</button>
+        <div class="path-tab-bar" role="tablist" aria-label="${label("tabs")}">${tabs.map((tab, tabIndex) => {
+          const active = tab.id === card.activeTabId;
+          const name = pathTitle(tab, tabIndex);
+          const tabId = escapeHtml(tab.id);
+          const closeLabel = label("closeTab", { name });
+          return `<div class="path-tab${active ? " active" : ""}" role="presentation">
+            <button type="button" class="path-tab-button" data-path-tab="${tabId}" role="tab" aria-selected="${active}" tabindex="${active ? 0 : -1}" title="${escapeHtml(tab.path || name)}">
+              ${fileBrowserIcon({ name, path: tab.path, isDirectory: true })}
+              <span class="path-tab-label">${escapeHtml(name)}</span>
+            </button>
+            <button type="button" class="path-tab-close" data-close-path-tab="${tabId}" tabindex="${active ? 0 : -1}" aria-label="${closeLabel}" title="${closeLabel}">×</button>
+          </div>`;
+        }).join("")}</div>
+        <button type="button" class="path-tab-scroll" data-path-tab-scroll="1" aria-label="${label("scrollRight")}" title="${label("scrollRight")}">›</button>
         ${cardToolsHtml()}
-      </h3>
+      </header>
       <div class="path-browser-toolbar">
-        <button type="button" data-path-back title="Zurück" ${ensurePathTabs(card).find((tab) => tab.id === card.activeTabId)?.backStack?.length ? "" : "disabled"}>←</button>
-        <button type="button" data-path-forward title="Vorwärts" ${ensurePathTabs(card).find((tab) => tab.id === card.activeTabId)?.forwardStack?.length ? "" : "disabled"}>→</button>
-        <button type="button" data-path-up title="Übergeordneten Ordner öffnen">↑</button>
-        <button type="button" data-path-refresh title="Ordner aktualisieren">↻</button>
-        <input type="search" data-path-search placeholder="Dateien suchen …" value="${escapeHtml(card.fileSearch || "")}" aria-label="Dateien in diesem Ordner suchen">
-        <span class="path-text" title="${escapeHtml(card.path)}">${escapeHtml(card.path)}</span>
+        <div class="path-browser-navigation">
+          <button type="button" data-path-back aria-label="${label("back")}" title="${label("back")}" ${tabs.find((tab) => tab.id === card.activeTabId)?.backStack?.length ? "" : "disabled"}>←</button>
+          <button type="button" data-path-forward aria-label="${label("forward")}" title="${label("forward")}" ${tabs.find((tab) => tab.id === card.activeTabId)?.forwardStack?.length ? "" : "disabled"}>→</button>
+          <button type="button" data-path-up aria-label="${label("up")}" title="${label("up")}">↑</button>
+          <button type="button" data-path-refresh aria-label="${label("refresh")}" title="${label("refresh")}">↻</button>
+        </div>
+        <input type="search" data-path-search placeholder="${label("searchPlaceholder")}" value="${escapeHtml(card.fileSearch || "")}" aria-label="${label("search")}">
+        <input type="text" class="path-current-directory" dir="ltr" readonly spellcheck="false" value="${escapeHtml(card.path || "")}" title="${escapeHtml(card.path || "")}" aria-label="${label("directory")}">
       </div>
       <div class="card-body path-browser-body">
         <aside class="path-tree" data-path-tree="${card.id}" aria-label="Arbeitsbaum" style="--path-tree-width:${Number.isFinite(Number(card.treeWidth)) ? Number(card.treeWidth) : 192}px"></aside>
@@ -6360,6 +6370,21 @@ function renderPathCards() {
       });
     });
     const tabBar = el.querySelector(".path-tab-bar");
+    const activeTab = tabBar.querySelector('[aria-selected="true"]');
+    if (focusedTabCard === el.id) activeTab?.focus({ preventScroll: true });
+    tabBar.addEventListener("keydown", (event) => {
+      const current = tabs.findIndex((tab) => tab.id === event.target.dataset.pathTab);
+      if (current < 0) return;
+      const next = {
+        ArrowLeft: (current - 1 + tabs.length) % tabs.length,
+        ArrowRight: (current + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1
+      }[event.key];
+      if (!Number.isInteger(next)) return;
+      event.preventDefault();
+      if (next !== current) activatePathTab(card, tabs[next].id);
+    });
     const updateTabScrollButtons = () => {
       if (!tabBar) return;
       const maxScroll = Math.max(0, tabBar.scrollWidth - tabBar.clientWidth);
@@ -6379,7 +6404,10 @@ function renderPathCards() {
         updateTabScrollButtons();
       });
     });
-    requestAnimationFrame(updateTabScrollButtons);
+    requestAnimationFrame(() => {
+      activeTab?.closest(".path-tab").scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" });
+      updateTabScrollButtons();
+    });
     el.querySelectorAll("[data-close-path-tab]").forEach((button) => {
       button.addEventListener("click", (event) => {
         event.preventDefault();
@@ -6470,6 +6498,7 @@ function renderPathCards() {
         applyBoxPx(card, x, y, w, h);
       },
       onEnd: () => {
+        updateTabScrollButtons();
         fillPathStage(card);
         persistLayout();
       }
@@ -7708,23 +7737,26 @@ function fillIconStage(stage, items, opts = {}) {
         targetIsDirectory: Boolean(item.targetIsDirectory),
         kind: item.kind || "",
         category: item.category || "",
-        size: Number(item.size) || 0,
+        size: item.size,
         sizeLabel: item.sizeLabel || "",
         mtime: Number(item.mtime) || 0,
-        category: item.category || "",
         tags: item.tags || []
       });
     } catch {
       // ignore
     }
     const label = itemLabel(item);
-    node.title = "";
     node.innerHTML = `<span class="desk-icon-face">${fileBrowserIcon(item)}${tagDotsHtml(item.tags)}</span><h3>${escapeHtml(label)}</h3><span class="meta">${escapeHtml(item.sizeLabel || "")}</span>`;
     if (opts.desktopActions) window.edexDesktopCustomizations?.decorate(node, item);
-    node.addEventListener("pointerenter", (event) => showFileBrowserTooltip(item, event));
-    node.addEventListener("pointermove", (event) => showFileBrowserTooltip(item, event));
-    node.addEventListener("pointerleave", hideFileBrowserTooltip);
+    node.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "touch" || event.buttons) return;
+      const name = isVirtualPath(item.path) ? window.edexI18n?.translateDynamic?.(label) || label : item.name || label;
+      showFileNameFocus(node, name);
+    });
+    node.addEventListener("pointerleave", () => hideFileNameFocus(node));
+    node.addEventListener("contextmenu", () => hideFileNameFocus(node));
     node.addEventListener("pointerdown", (event) => {
+      hideFileNameFocus(node);
       if (event.button !== 0) return;
       holdOverlayHits(1500);
     }, true);
@@ -7929,6 +7961,7 @@ const syncDesktopChrome = (...args) => window.edexDesktopLayout.syncDesktopChrom
 async function arrangeDesktop() {
   const stage = document.getElementById("desktop-stage");
   if (!stage) return;
+  hideFileNameFocus(stage);
   syncDesktopChrome();
   const iconScale = Math.max(0.6, Math.min(2, Number(state.desktopIconScale) || Number(state.settings.desktopIconScale) || 1));
   const fontScale = Math.max(0.7, Math.min(1.8, Number(state.desktopFontScale) || Number(state.settings.desktopFontScale) || 1));
@@ -10224,7 +10257,7 @@ window.addEventListener("keydown", (event) => {
   applyUiMetrics();
   await migrateWindowZoneToRaster();
 
-  await boot();
+  if (await boot()) return;
 
   state.layout = {};
   const savedLayout = saved?.layout || null;
