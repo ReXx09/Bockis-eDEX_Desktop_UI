@@ -3757,10 +3757,11 @@ ipcMain.handle("list-taskbar-windows", async (event) => {
   const ownHwnds = new Set([...windows.values()]
     .filter((window) => window && !window.isDestroyed())
     .map((window) => win32Embed.hwndFromBuffer(window.getNativeWindowHandle())));
-  const items = (await win32Embed.listTaskbarWindows(100))
+  const taskbar = await win32Embed.listTaskbarWindowsState(100);
+  const items = taskbar.items
     .filter((item) => !ownPids.has(Number(item.pid)))
     .filter((item) => !ownHwnds.has(String(item.hwnd)));
-  return { items, foreground: await win32Embed.foregroundWindow() };
+  return { items, foreground: taskbar.foreground };
 });
 
 ipcMain.handle("activate-taskbar-window", async (event, hwnd) => {

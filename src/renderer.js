@@ -3214,7 +3214,7 @@ function startTaskbarWindowSync() {
       });
     } finally { taskbarWindowRefreshBusy = false; }
   };
-  taskbarWindowTimer = setInterval(refresh, 1200);
+  taskbarWindowTimer = setInterval(refresh, 2000);
   refresh();
 }
 

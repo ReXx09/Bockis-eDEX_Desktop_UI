@@ -15,6 +15,9 @@ The application version is 1.2.10.0 (npm SemVer `1.2.10`); the Settings version 
 - Preserve Windows shortcut arguments and working directories. Recover the
   Windows desktop after repeated renderer crashes and release Task Dock listeners
   when its context menu closes.
+- Reduce live Task Dock polling, avoid duplicating local-drive search indexes
+  when Everything is available, and roll back foreign-window styles if docking
+  fails.
 - Clean up panel, file, snap and Task Dock menus when they close. Restore
   keyboard focus and keep menu size fields available after translating Settings.
 - Keep the container picker example aligned with the visible category and
