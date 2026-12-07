@@ -327,7 +327,21 @@ function closeCardMenus() {
 function openCardMenu(anchorBtn, items, pos) {
   closeCardMenus();
   const menu = document.createElement("div");
-  menu.className = "card-menu";
+  menu.className = "card-menu panel-menu";
+  const menuSettings = window.edexRendererState?.settings || {};
+  const menuWidth = Math.max(240, Math.min(640, Math.round(Number(menuSettings.panelMenuWidth) || 360)));
+  const menuHeight = Math.max(240, Math.min(900, Math.round(Number(menuSettings.panelMenuHeight) || 520)));
+  if (menu.style?.setProperty) {
+    menu.style.setProperty("--card-menu-width", `${menuWidth}px`);
+    menu.style.setProperty("--card-menu-height", `${menuHeight}px`);
+  } else {
+    menu.style.width = `${menuWidth}px`;
+    menu.style.maxHeight = `${menuHeight}px`;
+  }
+  const panelTitle = anchorBtn?.closest?.(".hud-card, .path-card, .desktop-card")?.querySelector?.(".card-title-text")?.textContent?.trim() || "";
+  const menuHeader = panelTitle
+    ? `<div class="card-menu-header"><span>${escapeHtml(window.edexI18n?.t?.("panel.menuTitle") || "PANEL-MENÜ")}</span><strong>${escapeHtml(panelTitle)}</strong></div>`
+    : "";
   const renderItem = (item, i) => {
     const separator = item.sep ? `<div class="card-menu-sep"></div>` : "";
     if (item.kind === "tags") {
@@ -359,7 +373,7 @@ function openCardMenu(anchorBtn, items, pos) {
     }
     menuParts.push(`<details class="card-menu-group"><summary>${escapeHtml(group)}</summary><div class="card-menu-group-items">${groupItems.join("")}</div></details>`);
   }
-  menu.innerHTML = menuParts.join("");
+  menu.innerHTML = `${menuHeader}${menuParts.join("")}`;
   document.body.appendChild(menu);
   window.edexI18n?.translatePage?.(menu);
   const positionMenu = () => {

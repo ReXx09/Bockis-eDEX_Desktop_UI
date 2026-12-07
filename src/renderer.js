@@ -8455,6 +8455,14 @@ function openSettings(focusPanel = "") {
         </div></td>
       </tr>
       <tr class="settings-compact-pair">
+        <td data-i18n="settings.panelMenuSize">Panel-Menü</td>
+        <td data-i18n="settings.panelMenuSizeHelp">Breite und Höhe des Panel-Menüs in Pixeln</td>
+        <td><div class="settings-compact-fields">
+          <label data-i18n="settings.panelMenuWidth">Breite <input id="set-panel-menu-width" type="number" min="240" max="640" step="10" value="${Math.round(Number(state.settings.panelMenuWidth) || 360)}"></label>
+          <label data-i18n="settings.panelMenuHeight">Höhe <input id="set-panel-menu-height" type="number" min="240" max="900" step="10" value="${Math.round(Number(state.settings.panelMenuHeight) || 520)}"></label>
+        </div></td>
+      </tr>
+      <tr class="settings-compact-pair">
         <td data-i18n="settings.live.centralTitle">Zentrale Vorschau</td>
         <td data-i18n="settings.live.centralSize">Maximale Breite und Höhe der Live-Ansicht in Pixeln (abhängig vom verfügbaren Platz)</td>
         <td><div class="settings-compact-fields">
@@ -9322,7 +9330,7 @@ function openSettings(focusPanel = "") {
     "search-font", "dock", "taskbar-integration", "dock-frame", "dock-position", "dock-label-color-mode",
     "dock-label-color", "start-with-windows", "window-zone-enabled", "edge-zone-enabled", "zone-left",
     "zone-top", "zone-right", "zone-bottom", "locale", "snap", "live-grid-drag", "live-grid-opacity",
-    "live-grid-compact", "settings-width", "settings-height", "preview-width", "preview-height",
+    "live-grid-compact", "settings-width", "settings-height", "panel-menu-width", "panel-menu-height", "preview-width", "preview-height",
     "startup-preset", "layout-all-displays"];
   const generalControls = new Map(generalIds.map(id => [id, modal.querySelector(`#set-${id}`)]).filter(([,control])=>control));
   const controlValue = control => typeof control.checked === "boolean" && (control.type === "checkbox" || !control.type)
@@ -9333,7 +9341,7 @@ function openSettings(focusPanel = "") {
   // Exclude separate manager data, telemetry, and preset collection metadata.
   const runtimeSnapshot = () => {
     const keys = ["snapWidgets", "taskbarIntegrationEnabled", "dockLabelColor", "gridSize", "liveGridOnDrag", "liveGridOpacity", "liveGridCompact",
-      "clockPanelFrame", "rainFontSize", "rainSpeed", "searchFontSize", "settingsModalWidth", "settingsModalHeight", "previewModalWidth", "previewModalHeight",
+      "clockPanelFrame", "rainFontSize", "rainSpeed", "searchFontSize", "settingsModalWidth", "settingsModalHeight", "panelMenuWidth", "panelMenuHeight", "previewModalWidth", "previewModalHeight",
       "desktopMouseMode", "keepThemeWallpaper", "rainmeterEnabled", "startWithWindows", "wallpaper", "windowsWallpaper", "windowZoneEnabled", "edgeZoneEnabled",
       "windowZoneUnit", "locale"];
     return JSON.stringify([...keys.map(key => state.settings[key]), layoutMode(), displayUiScale(), dockEnabled(),
@@ -9781,6 +9789,14 @@ function openSettings(focusPanel = "") {
     const settingsModalHeight = Number.isFinite(settingsModalHeightRaw)
       ? Math.max(480, Math.min(900, Math.round(settingsModalHeightRaw)))
       : 736;
+    const panelMenuWidthRaw = Number(modal.querySelector("#set-panel-menu-width")?.value);
+    const panelMenuWidth = Number.isFinite(panelMenuWidthRaw)
+      ? Math.max(240, Math.min(640, Math.round(panelMenuWidthRaw)))
+      : 360;
+    const panelMenuHeightRaw = Number(modal.querySelector("#set-panel-menu-height")?.value);
+    const panelMenuHeight = Number.isFinite(panelMenuHeightRaw)
+      ? Math.max(240, Math.min(900, Math.round(panelMenuHeightRaw)))
+      : 520;
     const previewModalWidthRaw = Number(modal.querySelector("#set-preview-width")?.value);
     const previewModalWidth = Number.isFinite(previewModalWidthRaw)
       ? Math.max(360, Math.min(900, Math.round(previewModalWidthRaw)))
@@ -9839,7 +9855,7 @@ function openSettings(focusPanel = "") {
     const dockChanged = dockEnabled() !== dockEnabledValue;
     // These controls already have dynamic runtime readers / CSS metrics. Saving
     // only these options must not tear down terminals, native embeds or panels.
-    const nonStructural = new Set(["start-with-windows", "startup-preset", "settings-width", "settings-height", "preview-width", "preview-height",
+    const nonStructural = new Set(["start-with-windows", "startup-preset", "settings-width", "settings-height", "panel-menu-width", "panel-menu-height", "preview-width", "preview-height",
       "snap", "live-grid-drag", "live-grid-opacity", "live-grid-compact", "rain-font", "rain-speed", "search-font", "layout-all-displays"]);
     const changedControls = generalIds.filter(fieldChanged);
     const skipRebuild = changedControls.every(id=>nonStructural.has(id)) && !geometryChanged && !dockChanged && !restoreEdges
@@ -9882,6 +9898,8 @@ function openSettings(focusPanel = "") {
         searchFontSize: searchFontValue,
         settingsModalWidth,
         settingsModalHeight,
+        panelMenuWidth,
+        panelMenuHeight,
         previewModalWidth,
         previewModalHeight,
         layoutMode: layoutModeValue,

@@ -25,6 +25,15 @@ test("Persists supported digital clock views and normalizes unknown values", (t)
   assert.equal(loadSettings(dir).clockDigitalView, "segment");
 });
 
+test("Persists and clamps panel menu dimensions", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-panel-menu-size-test-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  saveSettings(dir, { panelMenuWidth: 900, panelMenuHeight: 100 });
+  assert.equal(loadSettings(dir).panelMenuWidth, 640);
+  assert.equal(loadSettings(dir).panelMenuHeight, 240);
+});
+
 test("Persists and clamps the external preview dimensions", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-preview-settings-test-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

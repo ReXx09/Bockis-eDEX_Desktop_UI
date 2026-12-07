@@ -476,18 +476,39 @@ body.desktop-shell #workspace {
     position: fixed;
     z-index: 120;
     box-sizing: border-box;
-    width: max-content;
-    min-width: min(220px, calc(100vw - 16px));
-    max-width: min(380px, calc(100vw - 16px));
-    max-height: min(72vh, 480px);
+    width: var(--card-menu-width, 360px);
+    min-width: min(240px, calc(100vw - 16px));
+    max-width: min(640px, calc(100vw - 16px));
+    max-height: min(var(--card-menu-height, 520px), calc(100vh - 16px));
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 4px 0;
-    background: rgba(5, 8, 13, 0.98);
-    border: 1px solid rgba(var(--color_r), var(--color_g), var(--color_b), 0.45);
-    border-radius: 6px;
-    box-shadow: 0 0.45rem 1.25rem rgba(0, 0, 0, 0.58);
+    padding: 0.35rem;
+    background: var(--settings-surface, rgba(5, 8, 13, 0.98));
+    border: 1px solid var(--settings-preview-accent, #f2cb62);
+    border-radius: 0;
+    box-shadow: 0 0.55rem 1.35rem rgba(0, 0, 0, 0.58), inset 0 0 0 1px rgba(242, 203, 98, 0.1);
     backdrop-filter: blur(10px);
+}
+
+.card-menu-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.16rem;
+    padding: 0.45rem 0.6rem 0.55rem;
+    border-bottom: 1px solid var(--settings-line, rgba(var(--color_r), var(--color_g), var(--color_b), 0.22));
+}
+
+.card-menu-header span {
+    color: var(--settings-focus, #f2cb62);
+    font-size: 0.7em;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.card-menu-header strong {
+    color: var(--settings-ink, rgb(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b, var(--color_b))));
+    font-size: 1.02em;
+    font-weight: 600;
 }
 
 .card-menu button {
@@ -501,7 +522,8 @@ body.desktop-shell #workspace {
     font-family: var(--font_main);
     font-size: max(14px, 1rem);
     line-height: 1.35;
-    padding: max(6px, 0.48rem) max(10px, 0.8rem);
+    min-height: 2rem;
+    padding: 0.45rem 0.6rem;
     cursor: pointer;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -518,7 +540,8 @@ body.desktop-shell #workspace {
 .card-menu-group > summary {
     box-sizing: border-box;
     display: block;
-    padding: max(6px, 0.52rem) max(10px, 0.8rem);
+    min-height: 2rem;
+    padding: 0.45rem 0.6rem;
     color: rgb(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b, var(--color_b)));
     font-family: var(--font_main);
     font-size: max(14px, 1rem);
@@ -544,13 +567,16 @@ body.desktop-shell #workspace {
 }
 
 .card-menu-group-items {
-    padding: 2px 0 4px 6px;
+    margin: 0.15rem 0 0.25rem 0.35rem;
+    padding: 0.1rem 0 0.15rem 0.35rem;
+    border-left: 2px solid var(--settings-focus, #f2cb62);
+    background: rgba(114, 234, 255, 0.035);
 }
 
 .card-menu-sep {
     height: 1px;
-    margin: 4px 0;
-    background: rgba(var(--color_r), var(--color_g), var(--color_b), 0.25);
+    margin: 0.3rem 0;
+    background: var(--settings-line, rgba(var(--color_r), var(--color_g), var(--color_b), 0.25));
 }
 
 .snap-layout-picker {
