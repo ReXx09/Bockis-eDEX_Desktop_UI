@@ -26,6 +26,11 @@ The application version is 1.2.10.0 (npm SemVer `1.2.10`); the Settings version 
   download progress stays in the boot screen until the external installer starts.
   `ESC`/`SKIP` can postpone the choice, and an unattended boot resumes after a
   short safety timeout.
+- **Container picker preview:** the Add Container menu now shows a live,
+  selection-driven preview for panels, desktop containers, and folder panels
+  before anything is added.
+- Rename the Code-Hintergrund panel to **Code-Regen** and list it under
+  **Animierte Panels** in the container picker.
 - **Explorer and desktop tiles:** show full filenames in the Systemdesktop
   header, expand file properties and give Explorer search, the current folder
   path and tabs more space.

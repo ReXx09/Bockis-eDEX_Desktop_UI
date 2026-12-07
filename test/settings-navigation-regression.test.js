@@ -16,6 +16,12 @@ const nsis = fs.readFileSync(path.join(root, 'build/installer.nsh'), 'utf8');
 test('collapsed settings children stay hidden even with display:flex', () => {
   assert.match(css, /\.settings-navigation-children\[hidden\][\s\S]*?\{\s*display:\s*none\s*!important/);
 });
+test('add picker exposes a live preview for panel and container choices', () => {
+  assert.match(renderer, /data-add-preview/);
+  assert.match(renderer, /data-add-preview-panel/);
+  assert.match(renderer, /data-add-preview-kind/);
+  assert.match(css, /\.add-picker-live-preview/);
+});
 test('settings tile can be dragged without persisting its position', () => {
   assert.match(renderer, /settings-drag-handle/);
   assert.match(renderer, /setPointerCapture/);

@@ -35,7 +35,7 @@ const COMPONENT_VERSIONS = window.edexComponentVersions || { panels: {} };
 
 const PANEL_META = {
   clock: { title: "Uhr", box: { x: 1.2, y: 2, w: 16, h: 8 } },
-  coderain: { title: "Code-Hintergrund", box: { x: 34, y: 64, w: 16, h: 22 } },
+  coderain: { title: "Code-Regen", box: { x: 34, y: 64, w: 16, h: 22 } },
   cpu: { title: "Prozessor", box: { x: 1.2, y: 13, w: 16, h: 20 } },
   ram: { title: "Arbeitsspeicher", box: { x: 1.2, y: 34, w: 16, h: 16 } },
   toplist: { title: "Prozesse", box: { x: 1.2, y: 51, w: 16, h: 18 } },
@@ -5225,11 +5225,11 @@ function openAddPicker(focusPage = "regular") {
     if (id === "status" || id === "dock" || panelExistsOnDisplay(id)) return false;
     return true;
   });
-  const animatedPanelIds = ["ddj", "cockpit", "cpuRail", "cassette"];
+  const animatedPanelIds = ["coderain", "ddj", "cockpit", "cpuRail", "cassette"];
   const missingAnimated = animatedPanelIds.filter((id) => missing.includes(id));
   const missingRegular = missing.filter((id) => !animatedPanelIds.includes(id));
   const panelButtons = (ids) => ids.map((id) =>
-    `<button type="button" data-add-panel="${id}">${escapeHtml(PANEL_META[id].title)}</button>`
+    `<button type="button" data-add-panel="${id}" data-add-preview-panel="${id}">${escapeHtml(PANEL_META[id].title)}</button>`
   ).join("");
   const deskDisabled = !state.primary || state.desktopEnabled !== false;
   const dockOn = dockEnabled();
@@ -5402,12 +5402,17 @@ function openAddPicker(focusPage = "regular") {
           <section class="settings-view-panel" id="add-picker-page-containers" data-picker-page="containers" hidden>
             <div class="action-row">
               ${state.primary
-                ? `<button type="button" id="add-desktop" ${deskDisabled ? "disabled" : ""}>Desktop-Container</button>`
+                ? `<button type="button" id="add-desktop" data-add-preview-kind="desktop" ${deskDisabled ? "disabled" : ""}>Desktop-Container</button>`
                 : `<span style="opacity:.6">Systemdesktop nur auf dem Hauptbildschirm</span>`}
-              <button type="button" id="add-path">Ordner-Panel</button>
+              <button type="button" id="add-path" data-add-preview-kind="path">Ordner-Panel</button>
             </div>
           </section>
         </div>
+        <aside class="settings-layout-preview add-picker-live-preview">
+          <div class="settings-preview-toolbar"><h3 data-i18n="addPicker.livePreview">Live-Vorschau</h3></div>
+          <div class="add-picker-preview-stage" data-add-preview></div>
+          <p class="settings-preview-status" data-i18n="addPicker.previewNote">Nur Vorschau – hinzugefügt wird erst beim Klick auf ein Panel.</p>
+        </aside>
       </main>
     </div>
     <div class="settings-actions-footer">
@@ -5422,6 +5427,50 @@ function openAddPicker(focusPage = "regular") {
   }
   window.edexI18n?.translatePage?.(modal);
   setupAddPickerNavigation(modal, focusPage);
+  const previewStage = modal.querySelector("[data-add-preview]");
+  const previewMarkup = (id) => {
+    const title = id === "desktop"
+      ? "Desktop-Container"
+      : id === "path"
+        ? "Ordner-Panel"
+        : PANEL_META[id]?.title || id;
+    if (id === "clock") {
+      const matrix = buildLedMatrix(["12:34:56", "26/12/07"]);
+      const cols = matrix[0]?.length || 1;
+      const cells = matrix.flat().map((on) => `<i class="${on ? "on" : ""}"></i>`).join("");
+      return `<div class="add-picker-preview-clock" style="--preview-cols:${cols}">${cells}</div>`;
+    }
+    if (id === "desktop" || id === "path") {
+      return `<div class="add-picker-preview-container"><span class="add-picker-preview-folder">▣</span><strong>${escapeHtml(title)}</strong><small>${id === "desktop" ? "Systemdesktop" : "Verzeichnisinhalt"}</small></div>`;
+    }
+    return `<div class="add-picker-preview-generic"><span class="add-picker-preview-icon">${escapeHtml(dockIcon("panel", id) || "◉")}</span><strong>${escapeHtml(title)}</strong><small>Panel bereit zum Hinzufügen</small></div>`;
+  };
+  const updatePreview = (id) => {
+    if (!previewStage || !id) return;
+    const title = id === "desktop"
+      ? "Desktop-Container"
+      : id === "path"
+        ? "Ordner-Panel"
+        : PANEL_META[id]?.title || id;
+    previewStage.innerHTML = `
+      <div class="add-picker-preview-card" data-preview-panel="${escapeHtml(id)}">
+        <div class="add-picker-preview-card-title"><span>${escapeHtml(window.edexI18n?.t?.("panel.menuTitle") || "PANEL")}</span><strong>${escapeHtml(title)}</strong></div>
+        <div class="add-picker-preview-body">${previewMarkup(id)}</div>
+        <div class="add-picker-preview-meta">${id === "desktop" || id === "path" ? "CONTAINER" : `PANEL · ${escapeHtml(PANEL_META[id]?.version || "bereit")}`}</div>
+      </div>`;
+  };
+  modal.querySelectorAll("[data-add-preview-panel]").forEach((button) => {
+    const update = () => updatePreview(button.dataset.addPreviewPanel);
+    button.addEventListener("mouseenter", update);
+    button.addEventListener("focus", update);
+  });
+  modal.querySelectorAll("[data-add-preview-kind]").forEach((button) => {
+    const update = () => updatePreview(button.dataset.addPreviewKind);
+    button.addEventListener("mouseenter", update);
+    button.addEventListener("focus", update);
+  });
+  const firstPreview = modal.querySelector("[data-add-preview-panel], [data-add-preview-kind]");
+  if (firstPreview) updatePreview(firstPreview.dataset.addPreviewPanel || firstPreview.dataset.addPreviewKind);
   placeCentered(modal, { width: Math.min(1120, window.innerWidth * 0.9) });
   modal.querySelector("#add-cancel").onclick = () => {
     closeAddPicker();

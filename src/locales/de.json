@@ -36,6 +36,8 @@
   "addPicker.nav.regular": "Standard-Panels",
   "addPicker.navigation": "Panel- und Container-Kategorien",
   "addPicker.noResults": "Keine passenden Bereiche gefunden.",
+  "addPicker.livePreview": "Live-Vorschau",
+  "addPicker.previewNote": "Nur Vorschau – hinzugefügt wird erst beim Klick auf ein Panel.",
   "addPicker.save": "Speichern und schließen",
   "addPicker.search": "Panels und Bereiche suchen …",
   "addPicker.secondary": "Panels für diesen Bildschirm auswählen.",

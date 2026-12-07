@@ -183,7 +183,7 @@
       "保存本顯示器全部容器：插件開關與位置、系統桌面、路徑卡、桌面標籤。關閉的插件不會在下次啟動復原。": "Alle Container dieses Monitors speichern: Plugins, Positionen, Systemdesktop, Pfadkarten und Desktop-Tabs. Geschlossene Plugins werden beim nächsten Start nicht wiederhergestellt."
     },
     en: {
-      "Uhr": "Clock", "Code-Hintergrund": "Code background", "Prozessor": "Processor", "Arbeitsspeicher": "Memory", "Prozesse": "Processes",
+      "Uhr": "Clock", "Code-Hintergrund": "Code background", "Code-Regen": "Code rain", "Prozessor": "Processor", "Arbeitsspeicher": "Memory", "Prozesse": "Processes",
       "Weltansicht": "Globe", "Netzwerkverkehr": "Network traffic", "Kalender": "Calendar", "Laufwerke": "Local drives", "Terminal": "Terminal",
       "Wetter": "Weather", "Cockpit": "Cockpit", "Musikkassette": "Music cassette", "CPU-Versorgung": "CPU power", "Rechner": "Calculator", "Dock": "Dock",
       "Container hinzufügen": "Add container", "Plugin-Schalter": "Plugin switches", "Plugin-Panels": "Plugin panels", "Sonstige": "Other",
@@ -246,7 +246,7 @@
       "Windows-Fenstereinbettung": "Windows window embedding"
     },
     "zh-Hant": {
-      "Uhr": "時鐘", "Code-Hintergrund": "代碼背景", "Prozessor": "處理器", "Arbeitsspeicher": "記憶體", "Prozesse": "進程",
+      "Uhr": "時鐘", "Code-Hintergrund": "代碼背景", "Code-Regen": "程式碼雨", "Prozessor": "處理器", "Arbeitsspeicher": "記憶體", "Prozesse": "進程",
       "Weltansicht": "地球視圖", "Netzwerkverkehr": "網路流量", "Kalender": "日曆", "Laufwerke": "本機磁碟", "Terminal": "終端機",
       "Wetter": "天氣", "Cockpit": "駕駛室", "Musikkassette": "音樂磁帶", "CPU-Versorgung": "CPU 供電", "Rechner": "計算器", "Dock": "Dock",
       "Container hinzufügen": "添加容器", "Plugin-Schalter": "插件開關", "Plugin-Panels": "插件面板", "Sonstige": "其他",

@@ -36,6 +36,8 @@
   "addPicker.nav.regular": "標準面板",
   "addPicker.navigation": "面板與容器分類",
   "addPicker.noResults": "找不到符合的區域。",
+  "addPicker.livePreview": "即時預覽",
+  "addPicker.previewNote": "僅供預覽 – 點擊面板後才會新增。",
   "addPicker.save": "儲存並關閉",
   "addPicker.search": "搜尋面板與區域…",
   "addPicker.secondary": "為此螢幕選擇面板。",

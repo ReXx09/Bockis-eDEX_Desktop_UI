@@ -37,6 +37,8 @@ window.edexI18n.register("en", {
   "addPicker.nav.regular": "Standard panels",
   "addPicker.navigation": "Panel and container categories",
   "addPicker.noResults": "No matching sections found.",
+  "addPicker.livePreview": "Live preview",
+  "addPicker.previewNote": "Preview only – the panel is added when you click it.",
   "addPicker.save": "Save and close",
   "addPicker.search": "Search panels and sections…",
   "addPicker.secondary": "Select panels for this display.",

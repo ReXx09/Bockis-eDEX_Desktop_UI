@@ -245,20 +245,20 @@ test("The add picker groups animated panels without duplicating or changing pane
   assert.match(modal.innerHTML, /class="settings-sidebar"/);
   assert.match(modal.innerHTML, /class="settings-navigation"/);
   assert.match(modal.innerHTML, /data-picker-nav="animated"/);
-  assert.deepEqual(panelIds(animated), ["ddj", "cockpit", "cpuRail", "cassette"]);
+  assert.deepEqual(panelIds(animated), ["coderain", "ddj", "cockpit", "cpuRail", "cassette"]);
   const regular = panelIds(modal.innerHTML.replace(animated, ""));
-  assert.ok(regular.includes("coderain"));
+  assert.ok(!regular.includes("coderain"));
   assert.ok(regular.includes("weather"));
   assert.ok(regular.includes("calculator"));
   assert.deepEqual([...regular, ...panelIds(animated)].sort(),
     Object.keys(panelMeta).filter((id) => id !== "dock" && id !== "status").sort());
 
-  for (const id of ["ddj", "weather"]) {
+  for (const id of ["coderain", "ddj", "weather"]) {
     const button = modal.panelButtons.find((entry) => entry.dataset.addPanel === id);
     await button.onclick();
     assert.equal(button.disabled, true);
   }
-  assert.deepEqual(added, ["ddj", "weather"]);
+  assert.deepEqual(added, ["coderain", "ddj", "weather"]);
 });
 
 test("The add picker filters existing panels on secondary monitors", () => {
@@ -268,14 +268,14 @@ test("The add picker filters existing panels on secondary monitors", () => {
     primary: false
   });
   const animated = animatedPanelMarkup(modal.innerHTML);
-  assert.deepEqual(panelIds(animated), ["cpuRail", "cassette"]);
+  assert.deepEqual(panelIds(animated), ["coderain", "cpuRail", "cassette"]);
   assert.ok(!panelIds(modal.innerHTML).includes("weather"));
   assert.match(modal.innerHTML, /id="add-path"/);
   assert.doesNotMatch(modal.innerHTML, /id="add-desktop"/);
 });
 
 test("The animated page handles empty groups and the all-added state", () => {
-  const animatedIds = ["ddj", "cockpit", "cpuRail", "cassette"];
+  const animatedIds = ["coderain", "ddj", "cockpit", "cpuRail", "cassette"];
   const layout = Object.fromEntries(animatedIds.map((id) => [id, {}]));
   const { modal, panelMeta } = openAddPickerFixture({ layout });
   const animated = animatedPanelMarkup(modal.innerHTML);
@@ -316,7 +316,7 @@ function addPickerNavigationFixture(initialPage = "regular") {
     };
   }
   const pages = [
-    node("Code-Hintergrund Wetter Rechner", { pickerPage: "regular" }),
+    node("Code-Regen Wetter Rechner", { pickerPage: "regular" }),
     node("DDJ-1000 Cockpit CPU-Versorgung Musikkassette", { pickerPage: "animated" }),
     node("Dock Position Rahmen", { pickerPage: "dock" }),
     node("Fenster laden Andocken Freigeben", { pickerPage: "embed" }),

@@ -23,7 +23,7 @@ function panelBody(id) {
       return `
         <div id="mod_coderain">
           <div id="mod_coderain_inner">
-            <h1>CODE BACKGROUND<i id="mod_coderain_meta">BOOT LOG / CMATRIX</i></h1>
+            <h1>CODE RAIN<i id="mod_coderain_meta">BOOT LOG / CMATRIX</i></h1>
             <section id="mod_coderain_stream">
               <canvas id="mod_coderain_canvas"></canvas>
             </section>
