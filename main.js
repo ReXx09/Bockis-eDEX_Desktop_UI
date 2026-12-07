@@ -843,7 +843,9 @@ async function checkForUpdates(source = "manual") {
   updateCheckInFlight = (async () => {
     try {
       const currentVersion = APP_VERSION;
+      broadcast("update-check-progress", { phase: "connecting", percent: 10, source });
       const release = await fetchLatestRelease("ReXx09", "Bockis-eDEX_Desktop_UI");
+      broadcast("update-check-progress", { phase: "verifying", percent: 75, source });
       const comparison = compareVersions(release.version, currentVersion);
       if (comparison == null) throw new Error("Versionsformat konnte nicht verglichen werden");
       const result = {
@@ -856,6 +858,12 @@ async function checkForUpdates(source = "manual") {
         release
       };
       lastUpdateResult = result;
+      broadcast("update-check-progress", {
+        phase: "complete",
+        percent: 100,
+        source,
+        result
+      });
       appLog.info("update.check", "Updateprüfung abgeschlossen", {
         source,
         currentVersion,
@@ -868,6 +876,12 @@ async function checkForUpdates(source = "manual") {
       return result;
     } catch (error) {
       const result = { ok: false, source, currentVersion: APP_VERSION, error: error.message };
+      broadcast("update-check-progress", {
+        phase: "error",
+        percent: 100,
+        source,
+        error: error.message || String(error)
+      });
       appLog.error("update.check", "Updateprüfung fehlgeschlagen", {
         source,
         error: error.message || String(error)

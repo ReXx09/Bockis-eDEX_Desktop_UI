@@ -17,6 +17,12 @@ The application version is 1.2.10.0 (npm SemVer `1.2.10`); the Settings version 
 
 - **Manual update download:** provide a localized Settings link to the latest
   GitHub release page as a fallback when the automatic update check is unavailable.
+- **Live boot update check:** show the startup update phases, current version or
+  available release, and a real progress bar during the boot screen. If an
+  installer is available, the install/later controls also appear below the logo;
+  download progress stays in the boot screen until the external installer starts.
+  `ESC`/`SKIP` can postpone the choice, and an unattended boot resumes after a
+  short safety timeout.
 
 ## [1.2.9.0] – BOCKIS Connect & Bootscreen
 

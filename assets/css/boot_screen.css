@@ -274,16 +274,97 @@ section#boot_screen.boot_terminal::after {
     transition: width 120ms linear;
 }
 
-.boot-update-status {
+.boot-update {
     margin-top: 0.75vh;
+}
+
+.boot-update-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    align-items: baseline;
+}
+
+.boot-update-status,
+.boot-update-percent {
     color: rgba(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b, var(--color_b)), 0.58);
     font-size: 0.76em;
     letter-spacing: 0.12em;
     text-align: left;
 }
 
+.boot-update-percent { text-align: right; }
+
 .boot-update-status[data-state="available"] { color: #2cffb0; }
 .boot-update-status[data-state="error"] { color: #ffcc4d; }
+
+.boot-update-track {
+    width: 100%;
+    height: 0.42vh;
+    min-height: 4px;
+    margin-top: 0.35vh;
+    border: 1px solid rgba(var(--color_r), var(--color_g), var(--color_b), 0.3);
+    background: rgba(var(--color_r), var(--color_g), var(--color_b), 0.03);
+}
+
+.boot-update-track i {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: #2cffb0;
+    box-shadow: 0 0 0.7vh rgba(44, 255, 176, 0.7);
+    transition: width 180ms ease-out;
+}
+
+.boot-update-actions {
+    width: 100%;
+    max-width: 500px;
+    margin-top: 1.2vh;
+    padding-top: 1vh;
+    border-top: 1px solid rgba(var(--color_r), var(--color_g), var(--color_b), 0.24);
+}
+
+.boot-update-message {
+    min-height: 1.3em;
+    color: #2cffb0;
+    font-size: 0.82em;
+    letter-spacing: 0.1em;
+    text-align: center;
+}
+
+.boot-update-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 0.7rem;
+    margin-top: 0.8vh;
+}
+
+.boot-update-buttons button {
+    border: 1px solid rgba(var(--color_r), var(--color_g), var(--color_b), 0.55);
+    padding: 0.45em 0.9em;
+    background: rgba(var(--color_r), var(--color_g), var(--color_b), 0.08);
+    color: rgb(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b, var(--color_b)));
+    font: inherit;
+    font-size: 0.78em;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+}
+
+.boot-update-buttons button:hover,
+.boot-update-buttons button:focus-visible {
+    border-color: #2cffb0;
+    color: #fff;
+    outline: none;
+}
+
+.boot-update-install {
+    color: #2cffb0 !important;
+}
+
+.boot-update-buttons button:disabled {
+    cursor: wait;
+    opacity: 0.5;
+}
 
 .boot-final {
     position: absolute;
@@ -339,6 +420,7 @@ section#boot_screen.boot_terminal::after {
     .boot-brand-pane { order: -1; border-left: 0; border-bottom: 1px solid rgba(var(--color_r), var(--color_g), var(--color_b), 0.24); padding: 1rem; }
     .boot-logo { width: 14vh; height: 14vh; }
     .boot-ascii { font-size: 1.1vh; }
+    .boot-update-buttons { flex-wrap: wrap; }
 }
 
 @media (max-width: 1180px) {
@@ -386,6 +468,9 @@ section#boot_screen.boot_terminal::after {
     .boot-logo { width: clamp(96px, 16vh, 160px); height: clamp(96px, 16vh, 160px); }
     .boot-ascii { font-size: clamp(8px, 1.05vh, 11px); }
     .boot-tagline { font-size: 0.85em; }
+    .boot-update-actions { margin-top: 0.5vh; padding-top: 0.5vh; }
+    .boot-update-buttons { margin-top: 0.4vh; }
+    .boot-update-buttons button { padding: 0.25em 0.65em; }
 }
 
 section#shutdown_screen {

@@ -220,6 +220,9 @@ contextBridge.exposeInMainWorld("edex", {
   onUpdateAvailable: (fn) => {
     ipcRenderer.on("update-available", (_e, payload) => fn(payload));
   },
+  onUpdateCheckProgress: (fn) => {
+    ipcRenderer.on("update-check-progress", (_e, payload) => fn(payload));
+  },
   onUpdateInstallProgress: (fn) => {
     ipcRenderer.on("update-install-progress", (_e, payload) => fn(payload));
   },

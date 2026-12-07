@@ -17,4 +17,18 @@ test("startup update results remain available after the renderer boot sequence",
   assert.match(renderer, /if \(result\.updateAvailable\) handleUpdateAvailable\(result\)/);
   assert.match(renderer, /data-boot-update/);
   assert.match(renderer, /window\.edex\?\.checkForUpdates\?\.\(\)/);
+  assert.match(main, /broadcast\("update-check-progress", \{ phase: "connecting", percent: 10/);
+  assert.match(main, /phase: "verifying", percent: 75/);
+  assert.match(preload, /onUpdateCheckProgress: \(fn\) =>/);
+  assert.match(renderer, /data-boot-update-fill/);
+  assert.match(renderer, /setUpdateProgress/);
+  assert.match(renderer, /data-boot-update-install/);
+  assert.match(renderer, /data-boot-update-later/);
+  assert.match(renderer, /UPDATE DOWNLOAD/);
+  assert.match(renderer, /INSTALLER STARTING \/\/ BOCKIS WILL RESTART/);
+  assert.match(renderer, /Keep the live update controls above the final screen/);
+  assert.match(renderer, /30 \* 1000/);
+  assert.match(renderer, /event\.key !== "Escape"/);
+  assert.match(renderer, /if \(fast\) \{\s*bootScreen\.remove\(\);\s*return;/);
+  assert.match(renderer, /bootText\("install",/);
 });

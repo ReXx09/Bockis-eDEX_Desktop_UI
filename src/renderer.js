@@ -1492,6 +1492,10 @@ async function boot() {
   const bootScreen = document.getElementById("boot_screen");
   if (!bootScreen) return;
 
+  const bootText = (key, fallback, values = {}) => {
+    const value = window.edexI18n?.t?.(`boot.${key}`, values);
+    return value && !value.startsWith("[missing:") ? value : fallback;
+  };
   const started = performance.now();
   let fast = false;
   let resolveSkip;
@@ -1500,16 +1504,17 @@ async function boot() {
   });
   let done = 0;
   let total = 1;
-  const withTimeout = (promise) => Promise.race([promise, delay(9000).then(() => null)]);
+  const withTimeout = (promise, timeoutMs = 4500) => Promise.race([promise, delay(timeoutMs).then(() => null)]);
   const snapshotPromise = withTimeout(loadBootSnapshot());
   const diagPromise = withTimeout(Promise.resolve(window.edex?.getBootDiagnostics?.()).catch(() => null));
 
   bootScreen.className = "boot_terminal";
+  bootScreen.tabIndex = -1;
   bootScreen.innerHTML = `
-    <button type="button" class="boot-skip" data-boot-skip>SKIP &gt;</button>
+    <button type="button" class="boot-skip" data-boot-skip>${escapeHtml(bootText("skip", "SKIP"))} &gt;</button>
     <div class="boot-shell">
       <section class="boot-terminal-pane">
-        <div class="boot-pane-title">SYSTEM INITIALIZATION <span>LIVE CHANNEL</span></div>
+        <div class="boot-pane-title">${escapeHtml(bootText("systemInitialization", "SYSTEM INITIALIZATION"))} <span>${escapeHtml(bootText("liveChannel", "LIVE CHANNEL"))}</span></div>
         <div class="boot-log" data-boot-log aria-live="polite"></div>
       </section>
       <aside class="boot-brand-pane">
@@ -1519,19 +1524,32 @@ async function boot() {
         <div class="boot-progress-panel">
           <div class="boot-progress-meta">
             <span data-boot-percent>BOOT 0%</span>
-            <span>${state.primary ? "PRIMARY" : "SECONDARY"} / DISPLAY ${state.displayIndex + 1}</span>
+            <span>${escapeHtml(state.primary ? bootText("primary", "PRIMARY") : bootText("secondary", "SECONDARY"))} / ${escapeHtml(bootText("display", "DISPLAY"))} ${state.displayIndex + 1}</span>
           </div>
-          <div class="boot-track" role="progressbar" aria-label="Boot-Fortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i data-boot-fill></i></div>
-          <div class="boot-update-status" data-boot-update role="status">UPDATE CHANNEL // INITIALIZING</div>
+          <div class="boot-track" role="progressbar" aria-label="${escapeHtml(bootText("bootProgress", "Boot-Fortschritt"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i data-boot-fill></i></div>
+          <div class="boot-update">
+            <div class="boot-update-meta">
+              <span class="boot-update-status" data-boot-update role="status">${escapeHtml(bootText("updateInitializing", "UPDATE CHANNEL // INITIALIZING"))}</span>
+              <span class="boot-update-percent" data-boot-update-percent>0%</span>
+            </div>
+            <div class="boot-update-track" data-boot-update-track role="progressbar" aria-label="${escapeHtml(bootText("updateProgress", "Updateprüfung"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i data-boot-update-fill></i></div>
+          </div>
+        </div>
+        <div class="boot-update-actions" data-boot-update-actions hidden>
+          <div class="boot-update-message" data-boot-update-message></div>
+          <div class="boot-update-buttons">
+            <button type="button" class="boot-update-install" data-boot-update-install>${escapeHtml(bootText("install", "JETZT INSTALLIEREN"))}</button>
+            <button type="button" class="boot-update-later" data-boot-update-later>${escapeHtml(bootText("later", "SPÄTER"))}</button>
+          </div>
         </div>
       </aside>
     </div>
     <div class="boot-final" data-boot-final>
       <img src="../assets/icons/branding/logo.webp" alt="Bockis eDEX">
       <h1>BOCKIS-eDEX</h1>
-      <div class="sub">SYSTEM ONLINE</div>
+      <div class="sub">${escapeHtml(bootText("systemOnline", "SYSTEM ONLINE"))}</div>
       <div class="boot-version">v${escapeHtml(state.appVersion || "unbekannt")}</div>
-      <div class="count" data-boot-count>starte Dashboard ...</div>
+      <div class="count" data-boot-count>${escapeHtml(bootText("startingDashboard", "starte Dashboard ..."))}</div>
     </div>`;
 
   const log = bootScreen.querySelector("[data-boot-log]");
@@ -1540,22 +1558,153 @@ async function boot() {
   const finalScreen = bootScreen.querySelector("[data-boot-final]");
   const countdown = bootScreen.querySelector("[data-boot-count]");
   const updateStatus = bootScreen.querySelector("[data-boot-update]");
+  const updatePercent = bootScreen.querySelector("[data-boot-update-percent]");
+  const updateTrack = bootScreen.querySelector("[data-boot-update-track]");
+  const updateFill = bootScreen.querySelector("[data-boot-update-fill]");
+  const updateActions = bootScreen.querySelector("[data-boot-update-actions]");
+  const updateMessage = bootScreen.querySelector("[data-boot-update-message]");
+  const updateInstallButton = bootScreen.querySelector("[data-boot-update-install]");
+  const updateLaterButton = bootScreen.querySelector("[data-boot-update-later]");
+  let updateChoice = null;
+  let resolveUpdateChoice = null;
+  let updateChoiceTimer = null;
+  let updateInstallStarted = false;
+  const setUpdateProgress = (progress = {}) => {
+    const value = Math.max(0, Math.min(100, Number(progress.percent) || 0));
+    if (updateFill) updateFill.style.width = `${value}%`;
+    if (updatePercent) updatePercent.textContent = `${Math.round(value)}%`;
+    updateTrack?.setAttribute("aria-valuenow", String(Math.round(value)));
+  };
+  const hideUpdateActions = () => {
+    if (updateActions) updateActions.hidden = true;
+    if (updateInstallButton) updateInstallButton.disabled = false;
+    if (updateLaterButton) updateLaterButton.disabled = false;
+  };
+  const finishUpdateChoice = (choice) => {
+    clearTimeout(updateChoiceTimer);
+    updateChoiceTimer = null;
+    resolveUpdateChoice?.(choice);
+    resolveUpdateChoice = null;
+    updateChoice = null;
+  };
+  const showUpdateActions = (result) => {
+    if (fast || !result?.installable || !state.primary || !updateActions) return;
+    updateChoice = new Promise((resolve) => { resolveUpdateChoice = resolve; });
+    updatePromptedVersions.add(result.latestVersion);
+    updateMessage.textContent = bootText("updateReady", `UPDATE READY // v${result.latestVersion}`, { version: result.latestVersion });
+    updateActions.hidden = false;
+    updateInstallButton?.focus({ preventScroll: true });
+    updateChoiceTimer = setTimeout(() => {
+      if (!updateChoice) return;
+      hideUpdateActions();
+      if (updateStatus) {
+        updateStatus.textContent = bootText("updateTimeout", "UPDATE DEFERRED // CONTINUING");
+        updateStatus.dataset.state = "current";
+      }
+      finishUpdateChoice("timeout");
+    }, 30 * 1000);
+  };
+  const startBootUpdateInstall = async () => {
+    if (updateInstallStarted || !state.updateResult?.installable) return;
+    updateInstallStarted = true;
+    if (updateInstallButton) updateInstallButton.disabled = true;
+    if (updateLaterButton) updateLaterButton.disabled = true;
+    if (updateStatus) {
+      updateStatus.textContent = bootText("updatePreparing", "UPDATE INSTALL // PREPARING DOWNLOAD");
+      updateStatus.dataset.state = "checking";
+    }
+    try {
+      await window.edex.installUpdate();
+    } catch (error) {
+      updateInstallStarted = false;
+      if (updateInstallButton) updateInstallButton.disabled = false;
+      if (updateLaterButton) updateLaterButton.disabled = false;
+      if (updateStatus) {
+        updateStatus.textContent = bootText("updateFailed", "UPDATE INSTALL // FAILED");
+        updateStatus.dataset.state = "error";
+      }
+      if (updateMessage) updateMessage.textContent = String(error.message || error);
+    }
+  };
+  updateInstallButton?.addEventListener("click", () => { void startBootUpdateInstall(); });
+  updateLaterButton?.addEventListener("click", () => {
+    hideUpdateActions();
+    if (updateStatus) {
+      updateStatus.textContent = bootText("updateSkipped", "UPDATE SKIPPED // CONTINUING");
+      updateStatus.dataset.state = "current";
+    }
+    finishUpdateChoice("later");
+  });
+  if (state.primary) {
+    window.edex?.onUpdateCheckProgress?.((progress) => {
+      setUpdateProgress(progress);
+      if (!updateStatus) return;
+      const labels = {
+        connecting: bootText("updateConnecting", "UPDATE CHANNEL // CONNECTING"),
+        verifying: bootText("updateVerifying", "UPDATE CHECK // VERIFYING RELEASE"),
+        complete: progress.result?.updateAvailable
+          ? bootText("updateReady", `UPDATE READY // v${progress.result.latestVersion}`, { version: progress.result.latestVersion })
+          : bootText("systemCurrent", `SYSTEM CURRENT // v${progress.result?.currentVersion || state.appVersion}`, { version: progress.result?.currentVersion || state.appVersion }),
+        error: bootText("updateUnavailable", "UPDATE CHANNEL // UNAVAILABLE")
+      };
+      updateStatus.textContent = labels[progress.phase] || "UPDATE CHANNEL // PROCESSING";
+      updateStatus.dataset.state = progress.phase === "error"
+        ? "error"
+        : progress.phase === "complete"
+          ? (progress.result?.updateAvailable ? "available" : "current")
+          : "checking";
+    });
+    window.edex?.onUpdateInstallProgress?.((progress) => {
+      if (progress?.phase === "download") {
+        setUpdateProgress({ percent: progress.percent });
+        if (updateStatus) {
+          updateStatus.textContent = bootText("updateDownload", `UPDATE DOWNLOAD // ${progress.percent}%`, { percent: progress.percent });
+          updateStatus.dataset.state = "checking";
+        }
+      } else if (progress?.phase === "installing") {
+        setUpdateProgress({ percent: 100 });
+        if (updateStatus) {
+          updateStatus.textContent = bootText("installerStarting", "INSTALLER STARTING // BOCKIS WILL RESTART");
+          updateStatus.dataset.state = "available";
+        }
+      } else if (progress?.phase === "error") {
+        updateInstallStarted = false;
+        if (updateInstallButton) updateInstallButton.disabled = false;
+        if (updateLaterButton) updateLaterButton.disabled = false;
+        if (updateStatus) {
+          updateStatus.textContent = bootText("updateFailed", "UPDATE INSTALL // FAILED");
+          updateStatus.dataset.state = "error";
+        }
+      }
+    });
+  } else {
+    setUpdateProgress({ percent: 100 });
+    if (updateStatus) {
+      updateStatus.textContent = bootText("secondaryChannel", "UPDATE CHANNEL // SECONDARY DISPLAY");
+      updateStatus.dataset.state = "idle";
+    }
+  }
+  if (state.primary) setUpdateProgress({ percent: 5 });
   const updateCheckPromise = state.primary
     ? Promise.resolve(window.edex?.checkForUpdates?.()).catch((error) => ({ ok: false, error: error.message || String(error) }))
     : Promise.resolve(null);
   updateCheckPromise.then((result) => {
     if (!updateStatus) return;
+    state.updateResult = result;
     if (!result) {
-      updateStatus.textContent = "UPDATE CHANNEL // SECONDARY DISPLAY";
-      updateStatus.dataset.state = "idle";
+      setUpdateProgress({ percent: 100 });
     } else if (!result.ok) {
-      updateStatus.textContent = "UPDATE CHANNEL // UNAVAILABLE";
+      setUpdateProgress({ percent: 100 });
+      updateStatus.textContent = bootText("updateUnavailable", "UPDATE CHANNEL // UNAVAILABLE");
       updateStatus.dataset.state = "error";
     } else if (result.updateAvailable) {
-      updateStatus.textContent = `UPDATE READY // v${result.latestVersion}`;
+      setUpdateProgress({ percent: 100 });
+      updateStatus.textContent = bootText("updateReady", `UPDATE READY // v${result.latestVersion}`, { version: result.latestVersion });
       updateStatus.dataset.state = "available";
+      showUpdateActions(result);
     } else {
-      updateStatus.textContent = `SYSTEM CURRENT // v${result.currentVersion}`;
+      setUpdateProgress({ percent: 100 });
+      updateStatus.textContent = bootText("systemCurrent", `SYSTEM CURRENT // v${result.currentVersion}`, { version: result.currentVersion });
       updateStatus.dataset.state = "current";
     }
   });
@@ -1718,9 +1867,23 @@ async function boot() {
   };
 
   bootScreen.querySelector("[data-boot-skip]")?.addEventListener("click", () => {
+    if (updateChoice) {
+      updateLaterButton?.click();
+      return;
+    }
     fast = true;
     resolveSkip();
   });
+  bootScreen.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    if (updateChoice) updateLaterButton?.click();
+    else {
+      fast = true;
+      resolveSkip();
+    }
+  });
+  bootScreen.querySelector("[data-boot-skip]")?.focus({ preventScroll: true });
 
   bootSound("power");
   applyTheme(state.theme || state.bootstrap?.theme, state.settings.wallpaper || "grid");
@@ -1737,6 +1900,10 @@ async function boot() {
     Promise.all([snapshotPromise, diagPromise]),
     skipPromise.then(() => [null, null])
   ]);
+  if (fast) {
+    bootScreen.remove();
+    return;
+  }
   pending.innerHTML = `${stamp()}Sammle Systemdaten (live) ... ${snapshot ? span("ok", "fertig") : span("w", "keine Daten")}`;
 
   const cpu = snapshot?.cpu || {};
@@ -1923,6 +2090,15 @@ async function boot() {
   tick(2);
   setProgress(100);
   await wait(600);
+
+  // Keep the live update controls above the final screen until the user
+  // explicitly postpones or starts the update.
+  await updateCheckPromise;
+  if (updateChoice) await updateChoice;
+  if (updateInstallStarted) {
+    try { await bootAudioContext?.close?.(); } catch { /* optional audio cleanup */ }
+    return;
+  }
 
   // Abschluss
   bootSound("online");
