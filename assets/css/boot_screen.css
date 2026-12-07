@@ -273,6 +273,64 @@ section#boot_screen.boot_terminal::after {
     transition: width 120ms linear;
 }
 
+.boot-phase-timeline {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.35rem 0.45rem;
+    margin-top: 0.8vh;
+    width: 100%;
+}
+
+.boot-phase {
+    display: grid;
+    grid-template-columns: 0.55rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    color: rgba(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b, var(--color_b)), 0.32);
+    font-size: 0.62em;
+    letter-spacing: 0.08em;
+    transition: color 180ms ease, opacity 180ms ease;
+}
+
+.boot-phase i {
+    display: block;
+    width: 0.45rem;
+    height: 0.45rem;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    box-sizing: border-box;
+}
+
+.boot-phase b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 400;
+}
+
+.boot-phase[data-state="active"] {
+    color: #f2cb62;
+}
+
+.boot-phase[data-state="active"] i {
+    background: #f2cb62;
+    box-shadow: 0 0 0.55rem rgba(242, 203, 98, 0.8);
+    animation: bootPhasePulse 1s ease-in-out infinite;
+}
+
+.boot-phase[data-state="done"] {
+    color: #2cffb0;
+}
+
+.boot-phase[data-state="done"] i {
+    background: #2cffb0;
+}
+
+@keyframes bootPhasePulse {
+    50% { opacity: 0.42; transform: scale(0.72); }
+}
+
 .boot-update-log { margin: 0.85em 0 0.25em; }
 
 .boot-update-step {
@@ -443,6 +501,8 @@ section#boot_screen.boot_terminal::after {
     .boot-ascii { font-size: clamp(8px, 1.05vh, 11px); }
     .boot-tagline { font-size: 0.85em; }
     .boot-update-buttons button { padding: 0.25em 0.65em; }
+    .boot-phase-timeline { gap: 0.2rem 0.3rem; margin-top: 0.45vh; }
+    .boot-phase { font-size: 0.56em; }
 }
 
 @media (max-width: 900px) {

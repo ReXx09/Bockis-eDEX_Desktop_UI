@@ -373,6 +373,8 @@ window.edexI18n.register("en", {
   "boot.phaseProcesses": "PROCESSES",
   "boot.phaseDiagnostics": "SYSTEM DIAGNOSTICS",
   "boot.phaseComponents": "COMPONENTS",
+  "boot.phaseTimeline": "Boot phases",
+  "boot.phaseOnline": "ONLINE",
   "boot.systemOnline": "SYSTEM ONLINE",
   "boot.startingDashboard": "starting dashboard ...",
   "liveGrid.undo": "Undo last grid move",
