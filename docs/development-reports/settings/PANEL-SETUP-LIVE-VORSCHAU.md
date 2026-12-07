@@ -9,6 +9,12 @@ Stand: 6. Dezember 2026 · Bereich: Einstellungen / Panel-Setup
 | 06.12.2026 | Live-Vorschau in den Einstellungen ohne horizontale Scrollleiste |
 | 06.12.2026 | Panel-Setup im Aufbau der Einstellungen mit Live-Vorschau; Uhr: „Als Panel anzeigen“ |
 | 06.12.2026 | Dock-Rahmen-Kacheln mit Beschriftung innerhalb der Rahmenvorschau |
+| 07.12.2026 | Panel-Setup, Container-Picker und weitere Vorschauwege auf verständliche Zweckangaben und Laufzeitkosten geprüft. |
+| 07.12.2026 | Der Container-Picker zeigt Beispiele aus dem sichtbaren Bereich und verwendet die vorhandenen Panelsymbole. |
+
+Die Folgeprüfung unterscheidet echte Panel-Vorschau, Einstellungsübersicht und statische Beispiele. Ergebnisse und Maßnahmen stehen im [Menü- und Vorschau-Audit](../audits-and-releases/BOCKIS-1.2.10.0-Menues-Live-Vorschauen-Performance.md).
+
+Im [Container-Picker](../../../src/renderer.js) folgt die Beispielansicht dem Seitenwechsel und dem Maus- oder Tastaturfokus. Ein Electron-Test bestätigt die Anzeige für Ordner, CPU und für Bereiche ohne Beispiel.
 
 ## 1. Live-Vorschau ohne horizontale Scrollleiste
 

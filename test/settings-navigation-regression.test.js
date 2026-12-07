@@ -16,11 +16,13 @@ const nsis = fs.readFileSync(path.join(root, 'build/installer.nsh'), 'utf8');
 test('collapsed settings children stay hidden even with display:flex', () => {
   assert.match(css, /\.settings-navigation-children\[hidden\][\s\S]*?\{\s*display:\s*none\s*!important/);
 });
-test('add picker exposes a live preview for panel and container choices', () => {
+test('add picker shows examples for enabled choices from the active page', () => {
   assert.match(renderer, /data-add-preview/);
   assert.match(renderer, /data-add-preview-panel/);
   assert.match(renderer, /data-add-preview-kind/);
   assert.match(css, /\.add-picker-live-preview/);
+  assert.match(renderer, /setupAddPickerNavigation\(modal, focusPage, \(page\) => updatePreview\(page\.querySelector\(previewChoices\)\)\)/);
+  assert.match(renderer, /dock-item-icon-\$\{escapeHtml\(icon\)\}/);
 });
 test('settings tile can be dragged without persisting its position', () => {
   assert.match(renderer, /settings-drag-handle/);
@@ -148,6 +150,8 @@ function openSettingsFixture(saveSettings) {
     '#set-windows-wallpaper': { value: '' },
     '#set-ui-scale': { value: '1' },
     '#set-layout-mode': { value: '2k' },
+    '#set-panel-menu-width': { value: '360' },
+    '#set-panel-menu-height': { value: '520' },
     '#set-desktop-mouse-mode': { value: 'desktop' },
     '#set-grid': { value: '32' },
     '#set-clock-panel': { checked: false },
@@ -364,6 +368,8 @@ test('opening settings binds the footer and saves the selected custom theme', as
   });
   fixture.context.openSettings('background');
   fixture.controls.get('#set-rain-font').value = '18';
+  fixture.controls.get('#set-panel-menu-width').value = '420';
+  fixture.controls.get('#set-panel-menu-height').value = '630';
 
   assert.equal(fixture.created.find((element) => element.className === 'settings-view-title').textContent, 'Theme & Hintergrund');
   assert.equal(typeof fixture.controls.get('#set-cancel').onclick, 'function');
@@ -383,6 +389,8 @@ test('opening settings binds the footer and saves the selected custom theme', as
   assert.equal(fixture.controls.get('.settings-workspace').inert, false);
   assert.equal(patches.length, 1);
   assert.equal(patches[0].theme, 'blade-rexx');
+  assert.equal(patches[0].panelMenuWidth, 420);
+  assert.equal(patches[0].panelMenuHeight, 630);
   assert.equal(patches[0].keepThemeWallpaper, true);
   assert.equal(patches[0].desktopMouseMode, 'desktop');
   assert.deepEqual(fixture.mouseModes, ['desktop']);

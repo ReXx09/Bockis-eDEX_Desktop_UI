@@ -23,6 +23,7 @@ Jedes Entwicklungsthema hat einen eigenen Report im passenden Bereich. Kommt zu 
 | Bootscreen, Live-Updatecheck und Startdiagnose | [Bootscreen und Startprotokoll](./desktop-and-system/BOOTSCREEN-VERSIONANZEIGE.md) |
 | Windows-11-Dauerbetrieb, Live-Messung und Reparaturen | [BOCKIS 1.2.10.0 im Windows-11-Dauerbetrieb](./audits-and-releases/BOCKIS-1.2.10.0-Dauerbetrieb-Windows-11.md) |
 | Namensanzeige, Eigenschaften und Explorer-Tabs | [Dateifokus, Eigenschaften und Tabs](./desktop-and-system/EXPLORER-DATEIFOKUS-UND-TABS.md) |
+| Menüs, Vorschauen und Optimierungsplan | [BOCKIS 1.2.10.0 – Menüs, Live-Vorschauen und Performance](./audits-and-releases/BOCKIS-1.2.10.0-Menues-Live-Vorschauen-Performance.md) |
 
 ## Themenreports zu 1.2.9.0
 

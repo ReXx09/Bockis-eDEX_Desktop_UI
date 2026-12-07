@@ -316,16 +316,90 @@ function cardToolsHtml({ allowMinimize = true } = {}) {
       ${allowMinimize ? '<button type="button" class="card-tool minimize-btn" data-card-act="minimize" title="In den Dock minimieren" data-i18n-title="panel.actions.minimize">−</button>' : ""}
       <button type="button" class="card-tool snap-btn" data-card-act="snap" title="1/4-Snap-Grid öffnen" data-i18n-title="panel.actions.snap" aria-label="1/4-Snap-Grid öffnen" data-i18n-aria-label="panel.actions.snap">▦</button>
       <button type="button" class="card-tool settings-btn" data-card-act="settings" title="Panel-Setup öffnen" data-i18n-title="panel.actions.settings" aria-label="Panel-Setup öffnen" data-i18n-aria-label="panel.actions.settings">⚙</button>
-      <button type="button" class="card-tool more-btn" data-card-act="more" title="Weitere Aktionen" data-i18n-title="panel.actions.more" aria-label="Weitere Aktionen" data-i18n-aria-label="panel.actions.more">⋯</button>
+      <button type="button" class="card-tool more-btn" data-card-act="more" aria-haspopup="menu" aria-expanded="false" title="Weitere Aktionen" data-i18n-title="panel.actions.more" aria-label="Weitere Aktionen" data-i18n-aria-label="panel.actions.more">⋯</button>
     </span>`;
 }
 
-function closeCardMenus() {
-  document.querySelectorAll(".card-menu, .color-palette, .snap-layout-picker").forEach((m) => m.remove());
+let activeCardMenu = null;
+
+function closeCardMenus(options) {
+  activeCardMenu?.close(options);
 }
 
-function openCardMenu(anchorBtn, items, pos) {
-  closeCardMenus();
+function openMenuPopup(menu, anchor, { point, label, focusTarget = anchor } = {}) {
+  const trigger = point ? null : anchor;
+  const toggled = Boolean(trigger && activeCardMenu?.trigger === trigger);
+  closeCardMenus({ restoreFocus: toggled });
+  if (toggled) return null;
+
+  const controller = new AbortController();
+  const options = { signal: controller.signal };
+  const close = ({ restoreFocus = false } = {}) => {
+    if (activeCardMenu?.close !== close) return;
+    activeCardMenu = null;
+    controller.abort();
+    menu.remove();
+    trigger?.setAttribute("aria-expanded", "false");
+    if (restoreFocus && focusTarget?.isConnected) focusTarget.focus({ preventScroll: true });
+  };
+  activeCardMenu = { trigger, close };
+  menu.setAttribute("role", "menu");
+  if (label) menu.setAttribute("aria-label", label);
+  menu.tabIndex = -1;
+  trigger?.setAttribute("aria-expanded", "true");
+  document.body.appendChild(menu);
+
+  const position = () => {
+    const margin = 8;
+    const gap = 4;
+    const rect = trigger?.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = menu;
+    const left = point?.x ?? rect.right - width;
+    const below = point?.y ?? rect.bottom + gap;
+    const above = (point?.y ?? rect.top) - height - gap;
+    const top = below + height <= window.innerHeight - margin ? below : above;
+    menu.style.left = `${Math.max(margin, Math.min(left, window.innerWidth - width - margin))}px`;
+    menu.style.top = `${Math.max(margin, Math.min(top, window.innerHeight - height - margin))}px`;
+  };
+  const visibleItems = () => [...menu.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]')]
+    .filter((item) => !item.disabled && item.getClientRects().length > 0);
+
+  document.addEventListener("pointerdown", (event) => {
+    if (!menu.contains(event.target) && !trigger?.contains(event.target)) close();
+  }, { ...options, capture: true });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      close({ restoreFocus: true });
+      return;
+    }
+    if (!menu.contains(event.target) || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const items = visibleItems();
+    if (!items.length) return;
+    event.preventDefault();
+    const current = items.indexOf(document.activeElement);
+    let next = 0;
+    if (event.key === "End") next = items.length - 1;
+    if (event.key === "ArrowUp") next = (Math.max(0, current) - 1 + items.length) % items.length;
+    if (event.key === "ArrowDown") next = (current + 1) % items.length;
+    items[next].focus();
+  }, { ...options, capture: true });
+  menu.addEventListener("toggle", (event) => {
+    const group = event.target;
+    group.querySelector("summary")?.setAttribute("aria-expanded", String(group.open));
+    position();
+  }, { ...options, capture: true });
+  window.addEventListener("resize", position, options);
+  window.addEventListener("blur", () => close(), options);
+  position();
+  (visibleItems()[0] || menu).focus({ preventScroll: true });
+  return close;
+}
+
+function openCardMenu(anchorBtn, items, { point, label, title, focusTarget } = {}) {
   const menu = document.createElement("div");
   menu.className = "card-menu panel-menu";
   const menuSettings = window.edexRendererState?.settings || {};
@@ -338,24 +412,25 @@ function openCardMenu(anchorBtn, items, pos) {
     menu.style.width = `${menuWidth}px`;
     menu.style.maxHeight = `${menuHeight}px`;
   }
-  const panelTitle = anchorBtn?.closest?.(".hud-card, .path-card, .desktop-card")?.querySelector?.(".card-title-text")?.textContent?.trim() || "";
-  const menuHeader = panelTitle
-    ? `<div class="card-menu-header"><span>${escapeHtml(window.edexI18n?.t?.("panel.menuTitle") || "PANEL-MENÜ")}</span><strong>${escapeHtml(panelTitle)}</strong></div>`
-    : "";
+  const translate = (key, fallback) => window.edexI18n?.t?.(key) || fallback;
+  const menuLabel = label || translate("panel.menuTitle", "Panel-Menü");
+  const panelTitle = title ?? anchorBtn?.closest(".hud-card, .path-card, .desktop-card, .program-card")
+    ?.querySelector('.card-title-text, [aria-selected="true"] .path-tab-label')?.textContent?.trim();
+  const menuHeader = `<div class="card-menu-header" aria-hidden="true"><span>${escapeHtml(menuLabel)}</span>${panelTitle ? `<strong>${escapeHtml(panelTitle)}</strong>` : ""}</div>`;
   const renderItem = (item, i) => {
-    const separator = item.sep ? `<div class="card-menu-sep"></div>` : "";
+    const separator = item.sep ? `<div class="card-menu-sep" role="separator"></div>` : "";
     if (item.kind === "tags") {
       const selected = new Set(item.tags || []);
       const dots = MACOS_TAGS.map((tag) => `
-        <button type="button" class="macos-tag${selected.has(tag.id) ? " on" : ""}" data-tag="${tag.id}" title="${escapeHtml(tag.label)}" style="--tag:${tag.color}"></button>
+        <button type="button" class="macos-tag${selected.has(tag.id) ? " on" : ""}" data-tag="${tag.id}" role="menuitemcheckbox" tabindex="-1" aria-checked="${selected.has(tag.id)}" aria-label="${escapeHtml(tag.label)}" title="${escapeHtml(tag.label)}" style="--tag:${tag.color}"></button>
       `).join("");
       return `${separator}<div class="macos-tags" data-tags-idx="${i}">
-        <div class="macos-tags-label">Markierung</div>
-        <div class="macos-tags-row">${dots}<button type="button" class="macos-tag none" data-tag="" title="Keine">×</button></div>
+        <div class="macos-tags-label">${escapeHtml(translate("menu.tags", "Markierung"))}</div>
+        <div class="macos-tags-row">${dots}<button type="button" class="macos-tag none" data-tag="" role="menuitem" tabindex="-1" aria-label="${escapeHtml(translate("menu.clearTags", "Markierungen entfernen"))}">×</button></div>
       </div>`;
     }
     if (item.sep) return separator;
-    return `<button type="button" data-menu-idx="${i}">${escapeHtml(item.label)}</button>`;
+    return `<button type="button" data-menu-idx="${i}" role="menuitem" tabindex="-1">${escapeHtml(item.label)}</button>`;
   };
   const menuParts = [];
   for (let i = 0; i < items.length;) {
@@ -371,38 +446,25 @@ function openCardMenu(anchorBtn, items, pos) {
       groupItems.push(renderItem(items[i], i));
       i += 1;
     }
-    menuParts.push(`<details class="card-menu-group"><summary>${escapeHtml(group)}</summary><div class="card-menu-group-items">${groupItems.join("")}</div></details>`);
+    menuParts.push(`<details class="card-menu-group"><summary role="menuitem" tabindex="-1" aria-expanded="false">${escapeHtml(group)}</summary><div class="card-menu-group-items" role="group">${groupItems.join("")}</div></details>`);
   }
   menu.innerHTML = `${menuHeader}${menuParts.join("")}`;
-  document.body.appendChild(menu);
   window.edexI18n?.translatePage?.(menu);
-  const positionMenu = () => {
-    const mw = menu.offsetWidth;
-    const mh = menu.offsetHeight;
-    let left;
-    let top;
-    if (pos) {
-      left = pos.x;
-      top = pos.y;
-    } else {
-      const rect = anchorBtn.getBoundingClientRect();
-      left = rect.right - mw;
-      top = rect.bottom + 4;
-    }
-    if (left + mw > window.innerWidth - 8) left = Math.max(8, window.innerWidth - mw - 8);
-    if (left < 8) left = 8;
-    if (top + mh > window.innerHeight - 8) top = Math.max(8, (pos ? pos.y : top) - mh - 4);
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
-  };
-  positionMenu();
-  menu.querySelectorAll(".card-menu-group").forEach((group) => group.addEventListener("toggle", positionMenu));
+  const close = openMenuPopup(menu, anchorBtn, {
+    point, focusTarget,
+    label: [menuLabel, panelTitle].filter(Boolean).join(" · ")
+  });
+  if (!close) return;
   menu.querySelectorAll("[data-menu-idx]").forEach((btn) => {
-    btn.onclick = (event) => {
+    btn.onclick = async (event) => {
       event.stopPropagation();
       const item = items[Number(btn.dataset.menuIdx)];
-      closeCardMenus();
-      item?.action?.();
+      close({ restoreFocus: true });
+      try {
+        await item?.action?.();
+      } catch (error) {
+        toast(error?.message || translate("menu.actionFailed", "Aktion fehlgeschlagen"));
+      }
     };
   });
   menu.querySelectorAll("[data-tags-idx]").forEach((box) => {
@@ -418,7 +480,9 @@ function openCardMenu(anchorBtn, items, pos) {
         else current = [...current, id];
         box.querySelectorAll("[data-tag]").forEach((dot) => {
           if (!dot.dataset.tag) return;
-          dot.classList.toggle("on", current.includes(dot.dataset.tag));
+          const checked = current.includes(dot.dataset.tag);
+          dot.classList.toggle("on", checked);
+          dot.setAttribute("aria-checked", String(checked));
         });
         try {
           await item.onChange?.(current);
@@ -429,13 +493,6 @@ function openCardMenu(anchorBtn, items, pos) {
       };
     });
   });
-  const dismiss = (event) => {
-    if (!menu.contains(event.target) && event.target !== anchorBtn) {
-      closeCardMenus();
-      window.removeEventListener("pointerdown", dismiss, true);
-    }
-  };
-  setTimeout(() => window.addEventListener("pointerdown", dismiss, true), 0);
 }
 
 function escapeHtml(text) {
@@ -448,7 +505,7 @@ function escapeHtml(text) {
 
 // Fullscreen tutorials must capture hits even outside their highlighted panel.
 // Otherwise the transparent Electron desktop drops clicks on Next/Skip to Windows.
-const HUD_HIT_SEL = ".hud-card, .path-card, .program-card, .desktop-card, .card-menu, .color-palette, .snap-layout-picker, #fab-bar, .modal_popup, .round-fab, .toast, .bockis-panel-tour, .bockis-first-run, .bockis-desktop-tour, dialog[open]";
+const HUD_HIT_SEL = ".hud-card, .path-card, .program-card, .desktop-card, .card-menu, .task-dock-context-menu, .color-palette, .snap-layout-picker, #fab-bar, .modal_popup, .round-fab, .toast, .bockis-panel-tour, .bockis-first-run, .bockis-desktop-tour, dialog[open]";
 
 function hasUiHold() {
   return document.body.classList.contains("is-ui-hold")
@@ -595,6 +652,7 @@ function itemFromDeskNode(icon) {
     panelBody,
     cardToolsHtml,
     closeCardMenus,
+    openMenuPopup,
     openCardMenu,
     pointHitsHud,
     deskIconAt,

@@ -172,7 +172,16 @@
         stage._fileAnchor = node;
       }
       const menuItems = fileMenuItems(stage, item, ctx);
-      if (menuItems.length) openCardMenu(node || stage, menuItems, { x: event.clientX, y: event.clientY });
+      if (menuItems.length) {
+        const folder = !item || item.isDirectory || item.targetIsDirectory;
+        const label = window.edexI18n.t(folder ? "menu.folderActions" : "menu.fileActions");
+        openCardMenu(node || stage, menuItems, {
+          point: { x: event.clientX, y: event.clientY },
+          label,
+          title: itemLabel(item) || ctx.destDir || "",
+          focusTarget: node?.matches("button") ? node : stage
+        });
+      }
     });
     stage.addEventListener("dragover", (event) => {
       const ctx = fileStageCtx.get(stage) || {};
@@ -675,8 +684,10 @@
     }
     const canEdit = item && !isVirtualPath(item.path) && item.kind !== "drive" && !isDriveRoot(item.path);
     if (!canEdit) return items;
+    if (!item.isDirectory && !item.targetIsDirectory) {
+      items.push({ label: "Vorschau", action: () => window.edexFilePreview?.showFilePreview(item) });
+    }
     items.push(
-      { label: "Vorschau", action: () => window.edexFilePreview?.showFilePreview(item) },
       { label: "Kopieren", action: () => copyFileItem(item) },
       { label: "Ausschneiden", action: () => copyFileItem(item, true) },
       { label: window.edexI18n.t("fileProperties.title"), action: () => showFileProperties(item) },

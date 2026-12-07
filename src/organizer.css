@@ -509,6 +509,7 @@ body.desktop-shell #workspace {
     color: var(--settings-ink, rgb(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b, var(--color_b))));
     font-size: 1.02em;
     font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
 .card-menu button {
@@ -583,9 +584,12 @@ body.desktop-shell #workspace {
     position: fixed;
     z-index: 120;
     display: grid;
-    grid-template-columns: repeat(2, minmax(7rem, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--ui-card-tool-gap);
-    width: 16rem;
+    box-sizing: border-box;
+    width: min(16rem, calc(100vw - 16px));
+    max-height: calc(100vh - 16px);
+    overflow: auto;
     padding: 0.55rem;
     background: rgba(22, 24, 30, 0.98);
     border: 1px solid rgba(190, 198, 214, 0.42);
@@ -621,7 +625,7 @@ body.desktop-shell #workspace {
 }
 
 .snap-layout-option.occupied::after {
-    content: "belegt";
+    content: attr(data-occupied-label);
     align-self: flex-end;
     color: #ffd23c;
     font-family: "Share Tech Mono", "Courier New", monospace;
@@ -3844,12 +3848,6 @@ div.modal_popup input[type="color"],
     border-bottom: 1px solid var(--settings-line, rgba(var(--color_r), var(--color_g), var(--color_b), 0.25));
 }
 
-.add-picker-preview-card-title span {
-    color: var(--settings-focus, #f2cb62);
-    font-size: 0.72em;
-    letter-spacing: 0.12em;
-}
-
 .add-picker-preview-card-title strong {
     color: var(--settings-ink, #e4e9eb);
     font-size: 1.05em;
@@ -3863,38 +3861,9 @@ div.modal_popup input[type="color"],
     overflow: hidden;
 }
 
-.add-picker-preview-meta {
-    padding: 0.45rem 0.75rem;
-    border-top: 1px solid var(--settings-line, rgba(var(--color_r), var(--color_g), var(--color_b), 0.25));
-    color: var(--settings-muted, #b2bfc4);
-    font-size: 0.75em;
-    letter-spacing: 0.1em;
-}
-
-.add-picker-preview-generic,
-.add-picker-preview-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.55rem;
-    color: var(--settings-ink, #e4e9eb);
-    text-align: center;
-}
-
-.add-picker-preview-generic small,
-.add-picker-preview-container small {
-    color: var(--settings-muted, #b2bfc4);
-}
-
-.add-picker-preview-icon,
-.add-picker-preview-folder {
-    display: grid;
-    width: 3.2rem;
-    height: 3.2rem;
-    place-items: center;
-    border: 1px solid var(--settings-focus, #f2cb62);
-    color: var(--settings-focus, #f2cb62);
-    font-size: 1.8rem;
+.add-picker-preview-icon {
+    width: 3.6rem;
+    height: 3.6rem;
 }
 
 .add-picker-preview-clock {

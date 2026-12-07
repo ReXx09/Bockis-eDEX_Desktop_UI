@@ -275,6 +275,58 @@ section#boot_screen.boot_terminal::after {
 
 .boot-update-log { margin: 0.85em 0 0.25em; }
 
+.boot-update-step {
+    margin: 0.55em 0;
+    opacity: 0.42;
+}
+
+.boot-update-step[data-state="active"],
+.boot-update-step[data-state="done"],
+.boot-update-step[data-state="handoff"],
+.boot-update-step[data-state="error"] {
+    opacity: 1;
+}
+
+.boot-update-step[data-state="error"] .boot-update-progress-meta { color: #ffcc4d; }
+.boot-update-step[data-state="handoff"] .boot-update-progress-meta { color: #2cffb0; }
+
+.boot-update-progress-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 0.35em 0 0.2em;
+    color: rgba(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b, var(--color_b)), 0.62);
+    font-size: 0.78em;
+    letter-spacing: 0.08em;
+}
+
+.boot-update-progress-track {
+    width: 100%;
+    height: 0.55em;
+    min-height: 5px;
+    border: 1px solid rgba(var(--color_r), var(--color_g), var(--color_b), 0.38);
+    background: rgba(var(--color_r), var(--color_g), var(--color_b), 0.05);
+}
+
+.boot-update-progress-track i {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: #2cffb0;
+    box-shadow: 0 0 0.7vh rgba(44, 255, 176, 0.72);
+    transition: width 180ms ease-out;
+}
+
+.boot-update-step[data-state="done"] .boot-update-progress-track i,
+.boot-update-step[data-state="handoff"] .boot-update-progress-track i {
+    background: #2cffb0;
+}
+
+.boot-update-step[data-state="error"] .boot-update-progress-track i {
+    background: #ffcc4d;
+    box-shadow: 0 0 0.7vh rgba(255, 204, 77, 0.7);
+}
+
 .boot-update-buttons {
     display: flex;
     flex-wrap: wrap;

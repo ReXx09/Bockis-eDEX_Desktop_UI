@@ -7,6 +7,7 @@ const vm = require("node:vm");
 
 const main = fs.readFileSync(path.join(__dirname, "..", "main.js"), "utf8");
 const renderer = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
+const registry = fs.readFileSync(path.join(__dirname, "..", "src", "panels", "panel-registry.js"), "utf8");
 
 function section(source, first, next) {
   const start = source.indexOf(first);
@@ -107,13 +108,17 @@ test("Closing the task menu releases its document listeners", () => {
     remove() {}
     focus() {}
     appendChild(child) { this.children.push(child); }
+    offsetWidth = 100;
+    offsetHeight = 100;
+    getClientRects() { return [{}]; }
     querySelectorAll() { return this.children.filter((child) => child.dataset.action); }
     contains(target) { return this.children.includes(target); }
   }
   const document = new EventTarget();
   document.createElement = () => new Element();
   document.body = new Element();
-  const context = { document, AbortController, closeTaskDockContextMenu: null, window: {} };
+  const context = { document, AbortController, window: Object.assign(new EventTarget(), { innerWidth: 800, innerHeight: 600 }) };
+  vm.runInNewContext(section(registry, "let activeCardMenu = null;", "function openCardMenu("), context);
   vm.runInNewContext(section(renderer, "function showTaskDockContextMenu(", "function taskEmbedNativeBounds("), context);
   const open = () => context.showTaskDockContextMenu({ clientX: 0, clientY: 0 }, {
     pinned: true, item: { name: "Discord", path: "Discord.lnk" }

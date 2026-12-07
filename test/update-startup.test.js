@@ -92,6 +92,12 @@ test("startup update results remain available after the renderer boot sequence",
   assert.match(main, /scheduleStartupJob\(checkForStartupUpdates, 45000\)/);
   assert.match(preload, /ipcRenderer\.removeListener\("update-check-progress", listener\)/);
   assert.match(renderer, /bootText\("componentsRead",[^\n]*\)[\s\S]*await runBootUpdate\(log,/);
+  assert.match(renderer, /boot-update-progress-track/);
+  assert.match(renderer, /track\.setAttribute\("role", "progressbar"\)/);
+  assert.match(renderer, /setStep\(checkStep, 75/);
+  assert.match(renderer, /updateCheckStep/);
+  assert.match(renderer, /updateDownloadStep/);
+  assert.match(renderer, /updateInstallStep/);
   assert.doesNotMatch(renderer, /systemctl start bockis-edex/);
 });
 
@@ -99,9 +105,11 @@ function bootUpdateRenderer({ primary, check, install = () => Promise.resolve() 
   const createElement = (tagName) => ({
     tagName,
     children: [],
+    attributes: {},
     append(...children) { this.children.push(...children); },
     appendChild(child) { this.children.push(child); },
-    setAttribute() {},
+    setAttribute(name, value) { this.attributes[name] = String(value); },
+    getAttribute(name) { return this.attributes[name]; },
     focus() { this.focused = true; }
   });
   const log = createElement("log");
@@ -150,9 +158,11 @@ test("the last log section shows the real check phases and download bytes", asyn
     install: () => new Promise((resolve) => { finishDownload = resolve; })
   });
   const section = boot.log.children.at(-1);
-  const [heading, status] = section.children;
+  const [heading, checkStep, downloadStep, installStep, status] = section.children;
+  const progressTrack = checkStep.children[1];
   assert.equal(boot.log.children[0].textContent, "Component files read");
   assert.equal(heading.textContent, ":: Updatecheck");
+  assert.equal(progressTrack.getAttribute("role"), "progressbar");
   boot.listeners.check({ phase: "connecting" });
   assert.match(status.textContent, /GitHub/);
   boot.listeners.check({ phase: "verifying" });
@@ -179,14 +189,14 @@ test("a secondary display mirrors the primary result without starting another ch
   const boot = bootUpdateRenderer({ primary: false });
   const section = boot.log.children.at(-1);
   boot.listeners.check({ phase: "verifying" });
-  assert.match(section.children[1].textContent, /Release-Daten/);
+  assert.match(section.children[4].textContent, /Release-Daten/);
   boot.listeners.check({
     phase: "complete", result: { ok: true, updateAvailable: true, installable: true, latestVersion: "1.2.11.0" }
   });
   assert.equal(await boot.run, false);
   assert.equal(boot.requestCount(), 0);
-  assert.match(section.children[1].textContent, /1\.2\.11\.0/);
-  assert.equal(section.children.length, 2);
+  assert.match(section.children[4].textContent, /1\.2\.11\.0/);
+  assert.equal(section.children.length, 5);
   assert.deepEqual(Object.keys(boot.listeners), []);
 });
 

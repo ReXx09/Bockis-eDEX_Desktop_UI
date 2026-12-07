@@ -8,6 +8,12 @@ Stand: 6. Dezember 2026 · Bereich: Panel-, Desktop- und Ordner-Menüs
 | --- | --- |
 | 06.12.2026 | Lange Aktionslisten in einklappbare Themenbereiche gruppiert und Menülayout vereinheitlicht |
 | 06.12.2026 | Produkt-, Windows- und Installer-Version auf 1.2.8.3 angehoben |
+| 07.12.2026 | Folgeprüfung in 1.2.10.0 bestätigt Fehler beim Schließen und beim Übersetzen der Menügrößenfelder. |
+| 07.12.2026 | Gemeinsames Schließen mit Listener-Bereinigung und Fokus-Rückgabe umgesetzt. Größenfelder bleiben nach der Übersetzung bedienbar. |
+
+Die reproduzierten Befunde und die geplante Vereinheitlichung stehen im [Menü- und Vorschau-Audit](../audits-and-releases/BOCKIS-1.2.10.0-Menues-Live-Vorschauen-Performance.md).
+
+Das [Menü im Renderer](../../../src/panels/panel-registry.js) und der [gemeinsame Bedienpfad](../../../src/renderer.js) unterstützen Maus, Pfeiltasten und Escape. Das [Datei-Kontextmenü](../../../src/renderer/folder-panel.js) ergänzt eine zum Objekt passende Überschrift. Die [Menütests](../../../test/card-menu.test.js) sichern die Listener-Bereinigung und den Fokus ab.
 
 ## Problem
 

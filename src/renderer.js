@@ -2,6 +2,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const {
   cardToolsHtml,
   closeCardMenus,
+  openMenuPopup,
   openCardMenu,
   deskIconAt,
   setupDesktopClickThrough,
@@ -101,7 +102,6 @@ let taskbarDockLoaded = false;
 let taskbarDockLoadPromise = null;
 let taskbarDockRetryTimer = null;
 let taskbarDockLoadAttempts = 0;
-let closeTaskDockContextMenu = null;
 
 function logUiAction(event, message, details) {
   window.edex?.logAction?.(event, message, details);
@@ -1551,12 +1551,46 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
   const heading = document.createElement("div");
   heading.className = "boot-line w";
   heading.textContent = `:: ${bootText("updateHeading", "Updatecheck")}`;
+  const createStep = (key, fallback) => {
+    const root = document.createElement("div");
+    root.className = "boot-update-step";
+    if (root.dataset) root.dataset.state = "pending";
+    const meta = document.createElement("div");
+    meta.className = "boot-update-progress-meta";
+    const label = document.createElement("span");
+    label.textContent = bootText(key, fallback);
+    const value = document.createElement("span");
+    value.textContent = "0%";
+    meta.append(label, value);
+    const track = document.createElement("div");
+    track.className = "boot-update-progress-track";
+    track.setAttribute("role", "progressbar");
+    track.setAttribute("aria-label", bootText(key, fallback));
+    track.setAttribute("aria-valuemin", "0");
+    track.setAttribute("aria-valuemax", "100");
+    track.setAttribute("aria-valuenow", "0");
+    const fill = document.createElement("i");
+    track.appendChild(fill);
+    root.append(meta, track);
+    return { root, track, fill, value };
+  };
+  const checkStep = createStep("updateCheckStep", "Updateprüfung");
+  const downloadStep = createStep("updateDownloadStep", "Download");
+  const installStep = createStep("updateInstallStep", "Installation");
   const status = document.createElement("div");
   status.setAttribute("role", "status");
-  section.append(heading, status);
+  section.append(heading, checkStep.root, downloadStep.root, installStep.root, status);
   log.appendChild(section);
 
   const scrollToEnd = () => { log.scrollTop = log.scrollHeight; };
+  const setStep = (step, value, state = "active") => {
+    const percent = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+    if (step.fill.style) step.fill.style.width = `${percent}%`;
+    step.value.textContent = `${percent}%`;
+    step.track.setAttribute("aria-valuenow", String(percent));
+    if (step.root.dataset) step.root.dataset.state = state;
+  };
+  setStep(checkStep, 5, "active");
   const showStatus = (text, tone = "d") => {
     status.className = `boot-line ${tone}`;
     status.textContent = text;
@@ -1569,9 +1603,22 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
   let finishFromProgress;
   const fromProgress = new Promise((resolve) => { finishFromProgress = resolve; });
   const unsubscribeCheck = api?.onUpdateCheckProgress?.((progress) => {
-    if (progress.phase === "connecting") showStatus(bootText("updateConnecting", "Verbinde mit GitHub …"));
-    if (progress.phase === "verifying") showStatus(bootText("updateVerifying", "Prüfe Release-Daten …"));
-    if (progress.result) finishFromProgress(progress.result);
+    if (progress.phase === "connecting") {
+      setStep(checkStep, 20, "active");
+      showStatus(bootText("updateConnecting", "Verbinde mit GitHub …"));
+    }
+    if (progress.phase === "verifying") {
+      setStep(checkStep, 75, "active");
+      showStatus(bootText("updateVerifying", "Prüfe Release-Daten …"));
+    }
+    if (progress.result) {
+      setStep(checkStep, 100, "done");
+      finishFromProgress(progress.result);
+    }
+    if (progress.phase === "error") {
+      setStep(checkStep, 100, "error");
+      finishFromProgress({ ok: false, error: progress.error || "Updateprüfung fehlgeschlagen" });
+    }
   });
   let secondaryDeadline;
   let result;
@@ -1594,9 +1641,11 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
 
   if (!result) return false;
   if (!result.ok) {
+    setStep(checkStep, 100, "error");
     showStatus(bootText("updateUnavailable", "Updateprüfung fehlgeschlagen."), "w");
     return false;
   }
+  setStep(checkStep, 100, "done");
   const version = result.latestVersion;
   if (!result.updateAvailable) {
     showStatus(bootText("systemCurrent", "Installierte Version v{version} ist aktuell.", { version: result.currentVersion }), "ok");
@@ -1649,14 +1698,19 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
   while ((choice = await choose()) === "install") {
     setInstalling(true);
     actions.hidden = true;
+    setStep(downloadStep, 0, "active");
+    setStep(installStep, 0, "pending");
     showStatus(bootText("updatePreparing", "Bereite Download vor …"));
     const unsubscribeInstall = api.onUpdateInstallProgress?.((progress) => {
       if (progress.version !== version) return;
       if (progress.phase === "download") {
+        setStep(downloadStep, progress.percent, "active");
         const sizes = Number.isFinite(progress.received) && Number.isFinite(progress.total)
           ? ` · ${bootBytes(progress.received)} / ${bootBytes(progress.total)}` : "";
         showStatus(`${bootText("updateDownload", "Download {percent} %", progress)}${sizes}`);
       } else if (progress.phase === "installing") {
+        setStep(downloadStep, 100, "done");
+        setStep(installStep, 100, "handoff");
         showStatus(bootText("installerStarting", "Installer wird gestartet …"), "ok");
       }
     });
@@ -1665,6 +1719,8 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
       showStatus(bootText("installerStarting", "Installer wird gestartet …"), "ok");
       return true;
     } catch (error) {
+      setStep(downloadStep, 100, "error");
+      setStep(installStep, 0, "pending");
       showStatus(`${bootText("updateFailed", "Update fehlgeschlagen.")} ${error?.message || String(error)}`, "er");
       actions.hidden = false;
       setInstalling(false);
@@ -1672,6 +1728,8 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
       unsubscribeInstall?.();
     }
   }
+  setStep(downloadStep, 0, "pending");
+  setStep(installStep, 0, "pending");
   actions.hidden = true;
   showStatus(choice === "timeout"
     ? bootText("updateTimeout", "Update zurückgestellt.")
@@ -2391,6 +2449,7 @@ async function promptUpdateInstall(result) {
 // The power menu never implicitly modifies a preset. Save failures keep it open.
 function openPowerMenu() {
   if (shutdownInProgress || document.getElementById("power-menu")) return;
+  window.edexRendererPanels?.closeCardMenus?.();
   const tr = (key, values = {}) => window.edexI18n?.t?.(`powerMenu.${key}`, values) || "";
   const menu = document.createElement("dialog");
   menu.id = "power-menu";
@@ -2851,22 +2910,14 @@ function renderTaskDockItems() {
 }
 
 function showTaskDockContextMenu(event, { pinned, item }) {
-  closeTaskDockContextMenu?.();
   const taskDockText = (key, fallback) => window.edexI18n?.t?.(`taskDock.context.${key}`) || fallback;
   const origin = event.target?.closest?.("[data-task-dock-path], [data-task-window-hwnd]");
   const menu = document.createElement("div");
-  const listeners = new AbortController();
-  const closeMenu = () => {
-    listeners.abort();
-    menu.remove();
-    closeTaskDockContextMenu = null;
-  };
-  closeTaskDockContextMenu = closeMenu;
   menu.className = "task-dock-context-menu";
-  menu.setAttribute("role", "menu");
   const heading = document.createElement("div");
   heading.className = "task-dock-context-heading";
   heading.textContent = pinned ? item.name : item.title;
+  heading.setAttribute("aria-hidden", "true");
   menu.appendChild(heading);
   const actions = pinned
     ? [
@@ -2891,9 +2942,10 @@ function showTaskDockContextMenu(event, { pinned, item }) {
     button.type = "button";
     button.dataset.action = action;
     button.setAttribute("role", "menuitem");
+    button.tabIndex = -1;
     button.textContent = label;
     button.addEventListener("click", async () => {
-      closeMenu();
+      closeMenu({ restoreFocus: true });
       try {
         if (action === "open") await openTaskDockItem(item);
         if (action === "reveal") await window.edex?.revealPath?.(item.path);
@@ -2910,34 +2962,10 @@ function showTaskDockContextMenu(event, { pinned, item }) {
     });
     menu.appendChild(button);
   });
-  document.body.appendChild(menu);
-  const menuButtons = [...menu.querySelectorAll("button")];
-  menuButtons[0]?.focus();
-  menu.addEventListener("keydown", (keyEvent) => {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(keyEvent.key)) return;
-    keyEvent.preventDefault();
-    const currentIndex = menuButtons.indexOf(document.activeElement);
-    const nextIndex = keyEvent.key === "Home"
-      ? 0
-      : keyEvent.key === "End"
-        ? menuButtons.length - 1
-        : (currentIndex + (keyEvent.key === "ArrowDown" ? 1 : -1) + menuButtons.length) % menuButtons.length;
-    menuButtons[nextIndex]?.focus();
+  const closeMenu = openMenuPopup(menu, origin, {
+    point: { x: event.clientX, y: event.clientY },
+    label: heading.textContent
   });
-  const width = menu.offsetWidth;
-  const height = menu.offsetHeight;
-  menu.style.left = `${Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8))}px`;
-  menu.style.top = `${Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8))}px`;
-  document.addEventListener("pointerdown", (closeEvent) => {
-    if (!menu.contains(closeEvent.target)) closeMenu();
-  }, { signal: listeners.signal });
-  document.addEventListener("keydown", (closeEvent) => {
-    if (closeEvent.key === "Escape") {
-      closeEvent.preventDefault();
-      closeMenu();
-      origin?.focus?.();
-    }
-  }, { signal: listeners.signal });
 }
 
 function taskEmbedNativeBounds(frame) {
@@ -3504,40 +3532,43 @@ function openLiveGrid(el, dragEvent = null, placement = null) {
 }
 
 function openSnapLayoutPicker(anchor, items, ctx) {
-  closeCardMenus();
+  const translate = (key, fallback) => window.edexI18n?.t?.(`menu.${key}`) || fallback;
+  const occupiedLabel = translate("occupied", "Belegt");
   const markedItems = occupiedSnapLayouts(ctx, items);
   const picker = document.createElement("div");
   picker.className = "snap-layout-picker";
-  picker.setAttribute("role", "menu");
-  picker.innerHTML = markedItems.map((item, index) => `
-    <button type="button" class="snap-layout-option${item.occupied ? " occupied" : ""}" data-snap-option="${index}" role="menuitem" aria-label="${escapeHtml(item.label)}${item.occupied ? " (bereits belegt)" : ""}">
+  picker.innerHTML = markedItems.map((item, index) => {
+    const label = window.edexI18n?.translateDynamic?.(item.label) || item.label;
+    return `
+    <button type="button" class="snap-layout-option${item.occupied ? " occupied" : ""}" data-snap-option="${index}" data-occupied-label="${escapeHtml(occupiedLabel)}" role="menuitem" tabindex="-1" aria-label="${escapeHtml(item.occupied ? `${label} · ${occupiedLabel}` : label)}">
       <span class="snap-layout-preview ${escapeHtml(item.layout || "quarter")}" >
         <i></i><i></i><i></i><i></i>
       </span>
-    </button>
-  `).join("");
+    </button>`;
+  }).join("");
   if (ctx.el?.dataset?.panelId) {
-    const live = document.createElement("button"); live.type = "button"; live.className = "live-grid-launch"; live.textContent = liveGridText("launch", "Live Grid · alle Zonen"); live.addEventListener("click", () => openLiveGrid(ctx.el)); picker.appendChild(live);
+    const live = document.createElement("button");
+    live.type = "button";
+    live.className = "live-grid-launch";
+    live.setAttribute("role", "menuitem");
+    live.tabIndex = -1;
+    live.textContent = liveGridText("launch", "Live Grid · alle Zonen");
+    live.addEventListener("click", () => {
+      close({ restoreFocus: true });
+      openLiveGrid(ctx.el);
+    });
+    picker.appendChild(live);
   }
-  document.body.appendChild(picker);
-  const rect = anchor.getBoundingClientRect();
-  const pickerRect = picker.getBoundingClientRect();
-  picker.style.left = `${Math.max(4, Math.min(window.innerWidth - pickerRect.width - 4, rect.right - pickerRect.width))}px`;
-  picker.style.top = `${Math.max(4, Math.min(window.innerHeight - pickerRect.height - 4, rect.bottom + 6))}px`;
+  const close = openMenuPopup(picker, anchor, { label: translate("snap", "Fenster anordnen") });
+  if (!close) return;
   picker.querySelectorAll("[data-snap-option]").forEach((button) => {
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      close({ restoreFocus: true });
       markedItems[Number(button.dataset.snapOption)]?.action?.();
-      closeCardMenus();
     });
   });
-  const dismiss = (event) => {
-    if (picker.contains(event.target) || event.target === anchor) return;
-    closeCardMenus();
-    window.removeEventListener("pointerdown", dismiss, true);
-  };
-  setTimeout(() => window.addEventListener("pointerdown", dismiss, true), 0);
 }
 
 function menuItemsForCard(kind, ctx) {
@@ -5149,7 +5180,7 @@ function createNavigationAccordion(navigation) {
   };
 }
 
-function setupAddPickerNavigation(modal, initialPage) {
+function setupAddPickerNavigation(modal, initialPage, onPageChange) {
   const navigation = modal.querySelector("[data-picker-navigation]");
   const search = modal.querySelector("#add-picker-search");
   const noResults = modal.querySelector("[data-picker-no-results]");
@@ -5181,6 +5212,7 @@ function setupAddPickerNavigation(modal, initialPage) {
     title.textContent = entry.button.textContent.trim();
     title.dataset.i18n = entry.button.dataset.i18n;
     viewBody.scrollTop = 0;
+    onPageChange?.(entry.page);
   };
   groups.forEach((group) => {
     group.querySelector(".settings-category").addEventListener("click", () => accordion.toggleGroup(group));
@@ -5409,7 +5441,7 @@ function openAddPicker(focusPage = "regular") {
           </section>
         </div>
         <aside class="settings-layout-preview add-picker-live-preview">
-          <div class="settings-preview-toolbar"><h3 data-i18n="addPicker.livePreview">Live-Vorschau</h3></div>
+          <div class="settings-preview-toolbar"><h3 data-i18n="addPicker.previewTitle">Beispielansicht</h3></div>
           <div class="add-picker-preview-stage" data-add-preview></div>
           <p class="settings-preview-status" data-i18n="addPicker.previewNote">Nur Vorschau – hinzugefügt wird erst beim Klick auf ein Panel.</p>
         </aside>
@@ -5426,51 +5458,42 @@ function openAddPicker(focusPage = "regular") {
     Promise.resolve(window.edex?.embedSetVisible?.({ hwnd: state.dockEmbed.hwnd, visible: false })).catch(() => {});
   }
   window.edexI18n?.translatePage?.(modal);
-  setupAddPickerNavigation(modal, focusPage);
   const previewStage = modal.querySelector("[data-add-preview]");
+  const previewNote = modal.querySelector('[data-i18n="addPicker.previewNote"]');
+  const previewChoices = "[data-add-preview-panel]:not(:disabled), [data-add-preview-kind]:not(:disabled)";
+  const previewText = (key, fallback) => window.edexI18n?.t?.(`addPicker.${key}`) || fallback;
   const previewMarkup = (id) => {
-    const title = id === "desktop"
-      ? "Desktop-Container"
-      : id === "path"
-        ? "Ordner-Panel"
-        : PANEL_META[id]?.title || id;
     if (id === "clock") {
-      const matrix = buildLedMatrix(["12:34:56", "26/12/07"]);
+      const matrix = buildLedMatrix(["12:34:56"]);
       const cols = matrix[0]?.length || 1;
       const cells = matrix.flat().map((on) => `<i class="${on ? "on" : ""}"></i>`).join("");
       return `<div class="add-picker-preview-clock" style="--preview-cols:${cols}">${cells}</div>`;
     }
-    if (id === "desktop" || id === "path") {
-      return `<div class="add-picker-preview-container"><span class="add-picker-preview-folder">▣</span><strong>${escapeHtml(title)}</strong><small>${id === "desktop" ? "Systemdesktop" : "Verzeichnisinhalt"}</small></div>`;
-    }
-    return `<div class="add-picker-preview-generic"><span class="add-picker-preview-icon">${escapeHtml(dockIcon("panel", id) || "◉")}</span><strong>${escapeHtml(title)}</strong><small>Panel bereit zum Hinzufügen</small></div>`;
+    const icon = id === "desktop" ? "desktop" : dockIcon(id === "path" ? "path" : "panel", id);
+    return `<span class="add-picker-preview-icon dock-item-icon dock-item-icon-${escapeHtml(icon)}" aria-hidden="true"></span>`;
   };
-  const updatePreview = (id) => {
-    if (!previewStage || !id) return;
-    const title = id === "desktop"
-      ? "Desktop-Container"
-      : id === "path"
-        ? "Ordner-Panel"
-        : PANEL_META[id]?.title || id;
+  const updatePreview = (button) => {
+    if (previewNote) previewNote.hidden = !button;
+    if (!button) {
+      previewStage.textContent = previewText("previewEmpty", "Beispiele findest du unter Panels und Container.");
+      return;
+    }
+    const id = button.dataset.addPreviewPanel || button.dataset.addPreviewKind;
+    if (previewStage.firstElementChild?.dataset.previewPanel === id) return;
     previewStage.innerHTML = `
       <div class="add-picker-preview-card" data-preview-panel="${escapeHtml(id)}">
-        <div class="add-picker-preview-card-title"><span>${escapeHtml(window.edexI18n?.t?.("panel.menuTitle") || "PANEL")}</span><strong>${escapeHtml(title)}</strong></div>
+        <div class="add-picker-preview-card-title"><strong>${escapeHtml(button.textContent.trim())}</strong></div>
         <div class="add-picker-preview-body">${previewMarkup(id)}</div>
-        <div class="add-picker-preview-meta">${id === "desktop" || id === "path" ? "CONTAINER" : `PANEL · ${escapeHtml(PANEL_META[id]?.version || "bereit")}`}</div>
       </div>`;
   };
-  modal.querySelectorAll("[data-add-preview-panel]").forEach((button) => {
-    const update = () => updatePreview(button.dataset.addPreviewPanel);
+  modal.querySelectorAll(previewChoices).forEach((button) => {
+    const update = () => {
+      if (!button.closest("[data-picker-page]")?.hidden) updatePreview(button);
+    };
     button.addEventListener("mouseenter", update);
     button.addEventListener("focus", update);
   });
-  modal.querySelectorAll("[data-add-preview-kind]").forEach((button) => {
-    const update = () => updatePreview(button.dataset.addPreviewKind);
-    button.addEventListener("mouseenter", update);
-    button.addEventListener("focus", update);
-  });
-  const firstPreview = modal.querySelector("[data-add-preview-panel], [data-add-preview-kind]");
-  if (firstPreview) updatePreview(firstPreview.dataset.addPreviewPanel || firstPreview.dataset.addPreviewKind);
+  setupAddPickerNavigation(modal, focusPage, (page) => updatePreview(page.querySelector(previewChoices)));
   placeCentered(modal, { width: Math.min(1120, window.innerWidth * 0.9) });
   modal.querySelector("#add-cancel").onclick = () => {
     closeAddPicker();
@@ -5655,7 +5678,7 @@ function openAddPicker(focusPage = "regular") {
 
 function stopPluginRuntimes() {
   // The workspace DOM is replaced; release references to the previous terminal panes.
-  closeTaskDockContextMenu?.();
+  closeCardMenus();
   disposeAllTerminalInstances();
   terminalBrowserTimers.forEach(timer => clearInterval(timer));
   terminalBrowserTimers.clear();
@@ -8350,6 +8373,7 @@ function updateAvailableThemes(themes) {
 }
 
 function openSettings(focusPanel = "") {
+  window.edexRendererPanels?.closeCardMenus?.();
   const existing = document.getElementById("settingsEditor");
   if (existing) {
     if (focusPanel) existing.closest(".settings-modal")?.__navigateSettings?.(focusPanel);
@@ -8507,8 +8531,8 @@ function openSettings(focusPanel = "") {
         <td data-i18n="settings.panelMenuSize">Panel-Menü</td>
         <td data-i18n="settings.panelMenuSizeHelp">Breite und Höhe des Panel-Menüs in Pixeln</td>
         <td><div class="settings-compact-fields">
-          <label data-i18n="settings.panelMenuWidth">Breite <input id="set-panel-menu-width" type="number" min="240" max="640" step="10" value="${Math.round(Number(state.settings.panelMenuWidth) || 360)}"></label>
-          <label data-i18n="settings.panelMenuHeight">Höhe <input id="set-panel-menu-height" type="number" min="240" max="900" step="10" value="${Math.round(Number(state.settings.panelMenuHeight) || 520)}"></label>
+          <label><span data-i18n="settings.panelMenuWidth">Breite</span> <input id="set-panel-menu-width" type="number" min="240" max="640" step="10" value="${Math.round(Number(state.settings.panelMenuWidth) || 360)}"></label>
+          <label><span data-i18n="settings.panelMenuHeight">Höhe</span> <input id="set-panel-menu-height" type="number" min="240" max="900" step="10" value="${Math.round(Number(state.settings.panelMenuHeight) || 520)}"></label>
         </div></td>
       </tr>
       <tr class="settings-compact-pair">
