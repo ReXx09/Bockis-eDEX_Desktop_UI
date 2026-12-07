@@ -16,7 +16,15 @@ Hier liegen technische Entwicklungs-, Audit-, Reparatur- und Testergebnisbericht
 
 Jedes Entwicklungsthema hat einen eigenen Report im passenden Bereich. Kommt zu einem bestehenden Thema eine Änderung hinzu, wird dessen Report fortgeschrieben: neue Zeile im Abschnitt „Änderungsverlauf“, Ursache, Lösung, Dateien und Tests ergänzen. Für ein neues Thema entsteht ein neuer Report. Das [CHANGELOG](../../CHANGELOG.md) bleibt die kurze Zusammenfassung für Benutzer.
 
-## Aktuelle Themenreports (1.2.9.0)
+## Aktuelle Themenreports (1.2.10.0)
+
+| Thema | Report |
+| --- | --- |
+| Bootscreen, Live-Updatecheck und Startdiagnose | [Bootscreen und Startprotokoll](./desktop-and-system/BOOTSCREEN-VERSIONANZEIGE.md) |
+| Windows-11-Dauerbetrieb, Live-Messung und Reparaturen | [BOCKIS 1.2.10.0 im Windows-11-Dauerbetrieb](./audits-and-releases/BOCKIS-1.2.10.0-Dauerbetrieb-Windows-11.md) |
+| Namensanzeige, Eigenschaften und Explorer-Tabs | [Dateifokus, Eigenschaften und Tabs](./desktop-and-system/EXPLORER-DATEIFOKUS-UND-TABS.md) |
+
+## Themenreports zu 1.2.9.0
 
 | Thema | Report |
 | --- | --- |

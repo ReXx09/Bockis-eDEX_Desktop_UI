@@ -12,17 +12,23 @@ The application version is 1.2.10.0 (npm SemVer `1.2.10`); the Settings version 
   existing version when possible.
 - Prevent the setup bootstrapper from crashing when an older BOCKIS updater
   starts it without a console.
+- Preserve Windows shortcut arguments and working directories. Recover the
+  Windows desktop after repeated renderer crashes and release Task Dock listeners
+  when its context menu closes.
 
 ### Added
 
 - **Manual update download:** provide a localized Settings link to the latest
   GitHub release page as a fallback when the automatic update check is unavailable.
 - **Live boot update check:** show the startup update phases, current version or
-  available release, and a real progress bar during the boot screen. If an
+  available release in the last section of the startup log. If an
   installer is available, the install/later controls also appear below the logo;
   download progress stays in the boot screen until the external installer starts.
   `ESC`/`SKIP` can postpone the choice, and an unattended boot resumes after a
   short safety timeout.
+- **Explorer and desktop tiles:** show full filenames in the Systemdesktop
+  header, expand file properties and give Explorer search, the current folder
+  path and tabs more space.
 
 ## [1.2.9.0] – BOCKIS Connect & Bootscreen
 
