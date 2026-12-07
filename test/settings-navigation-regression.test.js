@@ -21,7 +21,9 @@ test('add picker shows examples for enabled choices from the active page', () =>
   assert.match(renderer, /data-add-preview-panel/);
   assert.match(renderer, /data-add-preview-kind/);
   assert.match(css, /\.add-picker-live-preview/);
-  assert.match(renderer, /setupAddPickerNavigation\(modal, focusPage, \(page\) => updatePreview\(page\.querySelector\(previewChoices\)\)\)/);
+  assert.match(renderer, /setupAddPickerNavigation\(modal, focusPage, \(page\) => \{/);
+  assert.match(renderer, /addPicker\.embedStep1/);
+  assert.match(renderer, /embed-preview-flow/);
   assert.match(renderer, /dock-item-icon-\$\{escapeHtml\(icon\)\}/);
 });
 test('settings tile can be dragged without persisting its position', () => {

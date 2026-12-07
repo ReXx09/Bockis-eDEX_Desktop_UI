@@ -5560,20 +5560,27 @@ function openAddPicker(focusPage = "regular") {
             </div>
           </section>
           <section class="settings-view-panel" id="add-picker-page-embed" data-picker-page="embed" hidden>
-            <div class="settings-help-text" style="margin-bottom:.65rem;">
-              Fenstereinbettung <strong>${window.edexComponentVersions?.features?.["window-embedding"] || "v1.0.3"}</strong>
-              <span style="opacity:.75;">&mdash; Das Fenster bleibt bedienbar und folgt dem eDEX-Dock beim Größenändern.</span>
+            <div class="embed-guide">
+              <h3 data-i18n="addPicker.embedTitle">Fenster Schritt für Schritt andocken</h3>
+              <ol>
+                <li><strong>1</strong><span data-i18n="addPicker.embedStep1">Fenster laden und ein externes Fenster auswählen.</span></li>
+                <li><strong>2</strong><span data-i18n="addPicker.embedStep2">Mit „Andocken“ in das eDEX-Dock übernehmen.</span></li>
+                <li><strong>3</strong><span data-i18n="addPicker.embedStep3">Mit „Fokus“ aktivieren; das Fenster bleibt ein echtes Windows-Fenster.</span></li>
+                <li><strong>4</strong><span data-i18n="addPicker.embedStep4">Mit „Freigeben“ wieder als normales Fenster lösen.</span></li>
+              </ol>
+              <p data-i18n="addPicker.embedWarning">Bitte keine sicherheitskritischen oder bereits maximierten Fenster einbetten. Bei Problemen zuerst „Freigeben“ wählen.</p>
             </div>
             <div class="action-row" style="align-items:center;gap:0.5rem;flex-wrap:wrap;">
-              <button type="button" id="embed-refresh">Fenster laden</button>
-              <select id="embed-window" aria-label="Fenster auswählen" style="min-width:min(16rem, 100%);max-width:100%;">
-                <option value="">Noch keine Fenster geladen</option>
+              <button type="button" id="embed-refresh" data-i18n="addPicker.embedRefresh">Fenster laden</button>
+              <select id="embed-window" aria-label="Fenster auswählen" data-i18n-aria-label="addPicker.embedSelect" style="min-width:min(16rem, 100%);max-width:100%;">
+                <option value="" data-i18n="addPicker.embedNone">Noch keine Fenster geladen</option>
               </select>
-              <button type="button" id="embed-attach">Andocken</button>
-              <button type="button" id="embed-focus" ${state.dockEmbed?.hwnd ? "" : "disabled"}>Fokus</button>
-              <button type="button" id="embed-close" ${state.dockEmbed?.hwnd ? "" : "disabled"}>Fenster schließen</button>
-              <button type="button" id="embed-release">Freigeben</button>
+              <button type="button" id="embed-attach" data-i18n="addPicker.embedAttach">Andocken</button>
+              <button type="button" id="embed-focus" data-i18n="addPicker.embedFocus" ${state.dockEmbed?.hwnd ? "" : "disabled"}>Fokus</button>
+              <button type="button" id="embed-close" data-i18n="addPicker.embedClose" ${state.dockEmbed?.hwnd ? "" : "disabled"}>Fenster schließen</button>
+              <button type="button" id="embed-release" data-i18n="addPicker.embedRelease">Freigeben</button>
             </div>
+            <p id="embed-status" class="settings-view-help" role="status" data-i18n="addPicker.embedStatusIdle">Noch kein Fenster ausgewählt.</p>
           </section>
           <section class="settings-view-panel" id="add-picker-page-containers" data-picker-page="containers" hidden>
             <div class="action-row">
@@ -5606,6 +5613,18 @@ function openAddPicker(focusPage = "regular") {
   const previewNote = modal.querySelector('[data-i18n="addPicker.previewNote"]');
   const previewChoices = "[data-add-preview-panel]:not(:disabled), [data-add-preview-kind]:not(:disabled)";
   const previewText = (key, fallback) => window.edexI18n?.t?.(`addPicker.${key}`) || fallback;
+  const previewHardwareSnapshot = {
+    state: "ready",
+    sensors: [
+      { rootHardwareType: "Cpu", rootHardwareId: "cpu", rootHardwareName: "CPU", sensorType: "Load", sensorName: "CPU Total", value: 42 },
+      { rootHardwareType: "Cpu", rootHardwareId: "cpu", rootHardwareName: "CPU", sensorType: "Temperature", sensorName: "CPU Package", value: 48 },
+      { rootHardwareType: "GpuNvidia", rootHardwareId: "gpu", rootHardwareName: "GPU", sensorType: "Load", sensorName: "GPU Core", value: 27 },
+      { rootHardwareType: "Memory", rootHardwareId: "memory", rootHardwareName: "RAM", sensorType: "Data", sensorName: "Memory Used", value: 8 },
+      { rootHardwareType: "Memory", rootHardwareId: "memory", rootHardwareName: "RAM", sensorType: "Data", sensorName: "Memory Total", value: 16 }
+    ],
+    drives: [{ name: "C:", freeBytes: 240 * 1024 ** 3, totalBytes: 512 * 1024 ** 3 }],
+    hwinfo: { status: "ready", readings: [] }
+  };
   const previewMarkup = (id) => {
     if (id === "clock") {
       const matrix = buildLedMatrix(["12:34:56"]);
@@ -5613,7 +5632,15 @@ function openAddPicker(focusPage = "regular") {
       const cells = matrix.flat().map((on) => `<i class="${on ? "on" : ""}"></i>`).join("");
       return `<div class="add-picker-preview-clock" style="--preview-cols:${cols}">${cells}</div>`;
     }
-    const icon = id === "desktop" ? "desktop" : dockIcon(id === "path" ? "path" : "panel", id);
+    if (id === "desktop" || id === "path") {
+      const icon = id === "desktop" ? "desktop" : "folders";
+      return `<div class="add-picker-preview-container"><span class="add-picker-preview-icon dock-item-icon dock-item-icon-${escapeHtml(icon)}" aria-hidden="true"></span><strong>${escapeHtml(id === "desktop" ? "Desktop-Container" : "Ordner-Panel")}</strong></div>`;
+    }
+    try {
+      const body = panelBody(id).replace(/\sid="([^"]+)"/g, ' data-preview-id="$1"');
+      if (body.trim()) return `<div class="add-picker-preview-panel-body">${body}</div>`;
+    } catch {}
+    const icon = dockIcon("panel", id);
     return `<span class="add-picker-preview-icon dock-item-icon dock-item-icon-${escapeHtml(icon)}" aria-hidden="true"></span>`;
   };
   const updatePreview = (button) => {
@@ -5629,6 +5656,25 @@ function openAddPicker(focusPage = "regular") {
         <div class="add-picker-preview-card-title"><strong>${escapeHtml(button.textContent.trim())}</strong></div>
         <div class="add-picker-preview-body">${previewMarkup(id)}</div>
       </div>`;
+    if (id === "hwinfo") {
+      const body = previewStage.querySelector(".add-picker-preview-panel-body");
+      try { window.edexHardwareDashboard?.render?.(body, previewHardwareSnapshot); } catch {}
+    }
+  };
+  const updateEmbedPreview = () => {
+    if (previewNote) previewNote.hidden = true;
+    previewStage.innerHTML = `
+      <div class="add-picker-preview-card add-picker-embed-preview">
+        <div class="add-picker-preview-card-title"><strong>${escapeHtml(previewText("embedTitle", "Fenster einbetten"))}</strong></div>
+        <div class="add-picker-preview-body">
+          <div class="embed-preview-flow">
+            <div class="embed-preview-host">BOCKIS<br><small>Dock / Panel</small></div>
+            <span class="embed-preview-arrow">→</span>
+            <div class="embed-preview-window">EXTERNES<br><small>Windows-Fenster</small></div>
+          </div>
+          <small class="embed-preview-caption">${escapeHtml(previewText("embedPreview", "Auswählen → Andocken → Fokus"))}</small>
+        </div>
+      </div>`;
   };
   modal.querySelectorAll(previewChoices).forEach((button) => {
     const update = () => {
@@ -5637,7 +5683,11 @@ function openAddPicker(focusPage = "regular") {
     button.addEventListener("mouseenter", update);
     button.addEventListener("focus", update);
   });
-  setupAddPickerNavigation(modal, focusPage, (page) => updatePreview(page.querySelector(previewChoices)));
+  setupAddPickerNavigation(modal, focusPage, (page) => {
+    const choice = page.querySelector(previewChoices);
+    if (choice) updatePreview(choice);
+    else if (page.dataset.pickerPage === "embed") updateEmbedPreview();
+  });
   placeCentered(modal, { width: Math.min(1120, window.innerWidth * 0.9) });
   modal.querySelector("#add-cancel").onclick = () => {
     closeAddPicker();
@@ -5731,6 +5781,10 @@ function openAddPicker(focusPage = "regular") {
   ["#dock-task-auto-grow", "#dock-task-max-width", "#dock-task-tile-size", "#dock-task-labels"]
     .forEach((selector) => modal.querySelector(selector)?.addEventListener("change", saveTaskDockSettings));
   const embedSelect = modal.querySelector("#embed-window");
+  const embedStatus = modal.querySelector("#embed-status");
+  const setEmbedStatus = (key, fallback) => {
+    if (embedStatus) embedStatus.textContent = previewText(key, fallback);
+  };
   const updateEmbedActions = () => {
     const attached = Boolean(state.dockEmbed?.hwnd);
     ["#embed-focus", "#embed-close"].forEach((selector) => {
@@ -5740,7 +5794,7 @@ function openAddPicker(focusPage = "regular") {
   };
   const refreshEmbedWindows = async () => {
     if (!embedSelect) return;
-    embedSelect.replaceChildren(new Option("Fenster werden geladen ...", ""));
+    embedSelect.replaceChildren(new Option(previewText("embedLoading", "Fenster werden geladen …"), ""));
     try {
       const result = await window.edex?.listEmbedWindows?.();
       embedSelect.replaceChildren();
@@ -5749,9 +5803,15 @@ function openAddPicker(focusPage = "regular") {
         option.dataset.pid = String(item.pid || 0);
         embedSelect.append(option);
       }
-      if (!embedSelect.options.length) embedSelect.append(new Option("Keine Fenster gefunden", ""));
+      if (!embedSelect.options.length) embedSelect.append(new Option(previewText("embedNone", "Keine Fenster gefunden"), ""));
+      setEmbedStatus(embedSelect.options.length
+        ? "embedStatusLoaded"
+        : "embedStatusEmpty", embedSelect.options.length
+        ? "Fenster geladen – jetzt auswählen."
+        : "Keine passenden Fenster gefunden.");
     } catch {
-      embedSelect.replaceChildren(new Option("Fensterliste nicht verfügbar", ""));
+      embedSelect.replaceChildren(new Option(previewText("embedUnavailable", "Fensterliste nicht verfügbar"), ""));
+      setEmbedStatus("embedStatusError", "Fensterliste konnte nicht geladen werden.");
     }
   };
   modal.querySelector("#embed-refresh")?.addEventListener("click", refreshEmbedWindows);
@@ -5770,6 +5830,7 @@ function openAddPicker(focusPage = "regular") {
       state.dockEmbed = { hwnd: option.value, pid: Number(option.dataset.pid) || 0 };
       await window.edex?.embedSetVisible?.({ hwnd: option.value, visible: false });
       updateEmbedActions();
+      setEmbedStatus("embedStatusAttached", "Fenster ist angedockt. Fokus aktiviert es, Freigeben löst es wieder.");
       toast("Fenster im Dock angedockt");
       window.dockPanel?.syncEmbedBounds?.(state);
     } catch (error) {
@@ -5781,6 +5842,7 @@ function openAddPicker(focusPage = "regular") {
     if (!hwnd) return toast("Kein Fenster angedockt");
     const result = await window.edex?.embedFocus?.({ hwnd });
     if (!result?.ok) toast("Fenster konnte nicht aktiviert werden");
+    else setEmbedStatus("embedStatusFocused", "Fenster wurde aktiviert.");
   });
   modal.querySelector("#embed-close")?.addEventListener("click", async () => {
     const hwnd = state.dockEmbed?.hwnd;
@@ -5798,6 +5860,7 @@ function openAddPicker(focusPage = "regular") {
     if (!result?.ok) return toast("Fenster konnte nicht freigegeben werden");
     delete state.dockEmbed;
     updateEmbedActions();
+    setEmbedStatus("embedStatusReleased", "Fenster wurde freigegeben.");
     toast("Fenster freigegeben");
   });
   modal.querySelectorAll("[data-add-panel]").forEach((btn) => {
