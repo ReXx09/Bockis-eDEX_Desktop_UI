@@ -374,6 +374,39 @@ function clockDisplayMode() {
   return state.settings?.clockDisplayMode === "analog" ? "analog" : "digital";
 }
 
+function clockDigitalView() {
+  const value = String(state.settings?.clockDigitalView || "matrix");
+  return ["matrix", "segment", "text"].includes(value) ? value : "matrix";
+}
+
+const CLOCK_SEGMENTS = {
+  "0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg",
+  "5": "acdfg", "6": "acdefg", "7": "abc", "8": "abcdefg", "9": "abcdfg"
+};
+
+function buildSegmentClockMarkup(time, date, showDate) {
+  const render = (value) => [...String(value)].map((character) => {
+    if (character === ":") return '<span class="clock-segment-colon" aria-hidden="true">:</span>';
+    const active = CLOCK_SEGMENTS[character] || "";
+    return `<span class="clock-segment-digit" aria-hidden="true">${"abcdefg".split("").map((segment) => `<i class="${active.includes(segment) ? `is-on segment-${segment}` : `segment-${segment}`}"></i>`).join("")}</span>`;
+  }).join("");
+  return `<div class="clock-segment-time">${render(time)}</div>${showDate ? `<div class="clock-segment-date">${escapeHtml(date)}</div>` : ""}`;
+}
+
+async function setClockDigitalView(view) {
+  const next = ["matrix", "segment", "text"].includes(view) ? view : "matrix";
+  state.settings = { ...state.settings, clockDisplayMode: "digital", clockDigitalView: next };
+  renderClock();
+  try {
+    const result = await window.edex.saveSettings({ clockDisplayMode: "digital", clockDigitalView: next });
+    if (result?.settings) state.settings = result.settings;
+  } catch {
+    // Keep the local view if saving fails.
+  }
+  const label = window.edexI18n?.t?.(`panel.clock.view${next[0].toUpperCase()}${next.slice(1)}`) || next;
+  toast(`Uhransicht: ${label}`);
+}
+
 function analogClockMinimum() {
   const cells = 5;
   return { cells, px: cellsPx(cells) };
@@ -961,13 +994,30 @@ function clockTextParts(now, timeMode, dateMode) {
 
 function renderClock() {
   const host = document.getElementById("mod_clock_led");
+  const segment = document.getElementById("mod_clock_segment");
+  const textView = document.getElementById("mod_clock_text");
   const analog = document.getElementById("mod_clock_analog");
   const analogDate = document.getElementById("mod_clock_analog_date");
   if (!host || !analog || !analogDate) return;
   applyClockMetrics();
   const now = new Date();
   const isAnalog = clockDisplayMode() === "analog";
-  host.hidden = isAnalog;
+  const digitalView = clockDigitalView();
+  host.hidden = isAnalog || digitalView !== "matrix";
+  if (segment) segment.hidden = isAnalog || digitalView !== "segment";
+  if (textView) textView.hidden = isAnalog || digitalView !== "text";
+  if (!isAnalog && digitalView === "segment" && segment) {
+    const { time, date } = clockTextParts(now, clockTimeFormat(), clockDateFormat());
+    segment.innerHTML = buildSegmentClockMarkup(time, date, clockShowDate());
+    segment.style.setProperty("--clock-led", clockLedColor());
+    segment.setAttribute("aria-label", clockShowDate() ? `${time} ${date}` : time);
+  }
+  if (!isAnalog && digitalView === "text" && textView) {
+    const { time, date } = clockTextParts(now, clockTimeFormat(), clockDateFormat());
+    textView.innerHTML = `<div class="clock-text-time">${escapeHtml(time)}</div>${clockShowDate() ? `<div class="clock-text-date">${escapeHtml(date)}</div>` : ""}`;
+    textView.style.setProperty("--clock-led", clockLedColor());
+    textView.setAttribute("aria-label", clockShowDate() ? `${time} ${date}` : time);
+  }
   analog.hidden = !isAnalog;
   analogDate.hidden = !isAnalog || !clockShowDate();
   if (isAnalog) {
@@ -3624,6 +3674,21 @@ function menuItemsForCard(kind, ctx) {
       { sep: true },
       {
         group: "Uhr-Einstellungen",
+        label: window.edexI18n?.t?.("panel.clock.viewMatrix") || "Ansicht: Punktmatrix",
+        action: () => setClockDigitalView("matrix")
+      },
+      {
+        group: "Uhr-Einstellungen",
+        label: window.edexI18n?.t?.("panel.clock.viewSegment") || "Ansicht: 7-Segment",
+        action: () => setClockDigitalView("segment")
+      },
+      {
+        group: "Uhr-Einstellungen",
+        label: window.edexI18n?.t?.("panel.clock.viewText") || "Ansicht: Terminaltext",
+        action: () => setClockDigitalView("text")
+      },
+      {
+        group: "Uhr-Einstellungen",
         label: clockShowDate() ? "Datum ausblenden" : "Datum anzeigen",
         action: () => setClockShowDate(!clockShowDate())
       },
@@ -3990,10 +4055,12 @@ function attachPanelSetupWorkspace(modal, id, title = "") {
   const renderClockPreview = () => {
     const color = clockColor();
     const analog = field("#panel-clock-mode")?.value === "analog";
+    const digitalView = field("#panel-clock-digital-view")?.value || "matrix";
     const showDate = field("#panel-clock-date")?.checked !== false;
     const now = new Date();
     const { time, date } = clockTextParts(now, field("#panel-clock-time-format")?.value || clockTimeFormat(), field("#panel-clock-date-format")?.value || clockDateFormat());
     previewBody.dataset.clockMode = analog ? "analog" : "digital";
+    previewBody.dataset.clockDigitalView = digitalView;
     if (analog) {
       clockCanvas = null;
       const seconds = now.getSeconds();
@@ -4008,6 +4075,16 @@ function attachPanelSetupWorkspace(modal, id, title = "") {
         return `<line x1="${(60 + Math.cos(rad) * 46).toFixed(1)}" y1="${(60 + Math.sin(rad) * 46).toFixed(1)}" x2="${(60 + Math.cos(rad) * 52).toFixed(1)}" y2="${(60 + Math.sin(rad) * 52).toFixed(1)}" stroke="${color}" stroke-width="2"/>`;
       }).join("");
       previewBody.innerHTML = `<svg class="panel-setup-preview-analog" viewBox="0 0 120 120" role="img" aria-label="${escapeHtml(time)}"><circle cx="60" cy="60" r="55" fill="none" stroke="${color}" stroke-width="2" opacity=".75"/>${ticks}${hand(hour * 30, 28, 4)}${hand(minute * 6, 40, 3)}${hand(seconds * 6, 46, 1)}<circle cx="60" cy="60" r="3" fill="${color}"/></svg>${showDate ? `<div class="panel-setup-preview-date" style="color:${color}">${escapeHtml(date)}</div>` : ""}`;
+      return;
+    }
+    if (digitalView === "segment") {
+      clockCanvas = null;
+      previewBody.innerHTML = `<div class="panel-setup-preview-segment">${buildSegmentClockMarkup(time, date, showDate)}</div>`;
+      return;
+    }
+    if (digitalView === "text") {
+      clockCanvas = null;
+      previewBody.innerHTML = `<div class="panel-setup-preview-text"><strong>${escapeHtml(time)}</strong>${showDate ? `<span>${escapeHtml(date)}</span>` : ""}</div>`;
       return;
     }
     if (!clockCanvas?.isConnected) {
@@ -4126,6 +4203,7 @@ function openPanelSetup(el) {
     : id === "clock"
     ? `
       <tr><td data-i18n="panelSetup.display">Darstellung</td><td><select id="panel-clock-mode"><option value="digital" data-i18n="panelSetup.digital">Digital</option><option value="analog" data-i18n="panelSetup.analog">Analog</option></select></td></tr>
+      <tr><td data-i18n="panelSetup.digitalView">Digitale Ansicht</td><td><select id="panel-clock-digital-view"><option value="matrix" data-i18n="panelSetup.digitalMatrix">Punktmatrix</option><option value="segment" data-i18n="panelSetup.digitalSegment">7-Segment</option><option value="text" data-i18n="panelSetup.digitalText">Terminaltext</option></select></td></tr>
       <tr><td data-i18n="panelSetup.date">Datum</td><td><input id="panel-clock-date" type="checkbox"></td></tr>
       <tr><td data-i18n="panelSetup.scale">Skalierung</td><td><input id="panel-clock-scale" type="number" min="0.25" max="2" step="0.05"></td></tr>
       <tr><td data-i18n="panelSetup.timeFormat">Zeitformat</td><td><select id="panel-clock-time-format">
@@ -4247,6 +4325,7 @@ function openPanelSetup(el) {
   placeCentered(modal, { width: 1120 });
   window.edexI18n?.translatePage?.(modal);
   const clockMode = modal.querySelector("#panel-clock-mode");
+  const clockDigitalViewInput = modal.querySelector("#panel-clock-digital-view");
   const clockDate = modal.querySelector("#panel-clock-date");
   const clockScaleInput = modal.querySelector("#panel-clock-scale");
   const clockTimeFormatInput = modal.querySelector("#panel-clock-time-format");
@@ -4254,6 +4333,7 @@ function openPanelSetup(el) {
   const clockLedInput = modal.querySelector("#panel-clock-led");
   const clockLedHexInput = modal.querySelector("#panel-clock-led-hex");
   if (clockMode) clockMode.value = state.settings.clockDisplayMode || "digital";
+  if (clockDigitalViewInput) clockDigitalViewInput.value = state.settings.clockDigitalView || "matrix";
   if (clockDate) clockDate.checked = state.settings.clockShowDate !== false;
   if (clockScaleInput) clockScaleInput.value = String(state.settings.clockScale || 1);
   if (clockTimeFormatInput) clockTimeFormatInput.value = clockTimeFormat();
@@ -4502,6 +4582,9 @@ function openPanelSetup(el) {
       }
       if (id === "clock") {
         patch.clockDisplayMode = clockMode?.value === "analog" ? "analog" : "digital";
+        patch.clockDigitalView = ["matrix", "segment", "text"].includes(clockDigitalViewInput?.value)
+          ? clockDigitalViewInput.value
+          : "matrix";
         patch.clockShowDate = Boolean(clockDate?.checked);
         patch.clockScale = Math.max(0.25, Math.min(2, Number(clockScaleInput?.value) || 1));
         patch.clockTimeFormat = ["24h-seconds", "24h-short", "12h-seconds", "12h-short"].includes(clockTimeFormatInput?.value)

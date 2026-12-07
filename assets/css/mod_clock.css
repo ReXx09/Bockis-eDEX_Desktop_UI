@@ -135,3 +135,99 @@ div#mod_clock.mod_clock_twelve h1 span:last-child {
     letter-spacing: 0.08em;
     text-align: center;
 }
+
+.clock-segment {
+    --clock-accent: var(--clock-led, rgb(var(--color_r), var(--color_g), var(--color_b)));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    width: 100%;
+    color: var(--clock-accent);
+}
+
+.clock-segment[hidden],
+.clock-text-view[hidden] {
+    display: none;
+}
+
+.clock-segment-time {
+    display: flex;
+    align-items: center;
+    gap: clamp(0.18rem, 0.45vw, 0.45rem);
+}
+
+.clock-segment-digit {
+    position: relative;
+    display: inline-block;
+    width: clamp(1.7rem, 4vw, 3.8rem);
+    height: clamp(2.8rem, 6vw, 5rem);
+}
+
+.clock-segment-digit i {
+    position: absolute;
+    display: block;
+    width: 22%;
+    height: 8%;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--clock-accent) 12%, transparent);
+    box-shadow: none;
+}
+
+.clock-segment-digit i.is-on {
+    background: var(--clock-accent);
+    box-shadow: 0 0 0.45rem color-mix(in srgb, var(--clock-accent) 70%, transparent);
+}
+
+.clock-segment-digit .segment-a,
+.clock-segment-digit .segment-g,
+.clock-segment-digit .segment-d {
+    left: 39%;
+    width: 52%;
+}
+
+.clock-segment-digit .segment-a { top: 3%; }
+.clock-segment-digit .segment-g { top: 46%; }
+.clock-segment-digit .segment-d { bottom: 3%; }
+.clock-segment-digit .segment-f,
+.clock-segment-digit .segment-e,
+.clock-segment-digit .segment-b,
+.clock-segment-digit .segment-c {
+    width: 8%;
+    height: 42%;
+}
+.clock-segment-digit .segment-f { left: 30%; top: 7%; }
+.clock-segment-digit .segment-e { left: 30%; bottom: 7%; }
+.clock-segment-digit .segment-b { right: 3%; top: 7%; }
+.clock-segment-digit .segment-c { right: 3%; bottom: 7%; }
+
+.clock-segment-colon {
+    color: var(--clock-accent);
+    font: 700 clamp(1.6rem, 4vw, 3.4rem)/1 var(--font_mono);
+    opacity: 0.85;
+}
+
+.clock-segment-date,
+.clock-text-date {
+    color: var(--clock-accent);
+    font: 600 clamp(0.62rem, 1vw, 0.9rem)/1 var(--font_mono);
+    letter-spacing: 0.12em;
+    opacity: 0.85;
+}
+
+.clock-text-view {
+    --clock-accent: var(--clock-led, rgb(var(--color_r), var(--color_g), var(--color_b)));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    color: var(--clock-accent);
+    text-shadow: 0 0 0.8rem color-mix(in srgb, var(--clock-accent) 65%, transparent);
+}
+
+.clock-text-time {
+    font: 700 clamp(2rem, 5vw, 4.8rem)/1 var(--font_mono);
+    letter-spacing: 0.08em;
+}

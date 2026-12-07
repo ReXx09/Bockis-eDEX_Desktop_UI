@@ -15,6 +15,16 @@ test("Preserves analog clock mode when saving unrelated settings", (t) => {
   assert.equal(loadSettings(dir).clockDisplayMode, "analog");
 });
 
+test("Persists supported digital clock views and normalizes unknown values", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-clock-view-test-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  saveSettings(dir, { clockDigitalView: "segment" });
+  assert.equal(loadSettings(dir).clockDigitalView, "segment");
+  saveSettings(dir, { clockDigitalView: "unknown" });
+  assert.equal(loadSettings(dir).clockDigitalView, "segment");
+});
+
 test("Persists and clamps the external preview dimensions", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-preview-settings-test-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

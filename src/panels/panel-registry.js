@@ -5,6 +5,8 @@ function panelBody(id) {
       return `
         <div id="mod_clock">
           <div id="mod_clock_led" class="led-matrix" aria-label="點陣時鐘" data-i18n-aria-label="panel.clock.digital"></div>
+          <div id="mod_clock_segment" class="clock-segment" aria-label="7-Segment-Uhr" hidden></div>
+          <div id="mod_clock_text" class="clock-text-view" aria-label="Terminal-Uhr" hidden></div>
           <div id="mod_clock_analog" class="analog-clock" aria-label="Analoge Uhr" data-i18n-aria-label="panel.clock.analog" hidden>
             <span class="analog-clock-number number-12">12</span>
             <span class="analog-clock-number number-3">3</span>
