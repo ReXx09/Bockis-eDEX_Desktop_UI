@@ -1522,6 +1522,7 @@ async function boot() {
             <span>${state.primary ? "PRIMARY" : "SECONDARY"} / DISPLAY ${state.displayIndex + 1}</span>
           </div>
           <div class="boot-track" role="progressbar" aria-label="Boot-Fortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i data-boot-fill></i></div>
+          <div class="boot-update-status" data-boot-update role="status">UPDATE CHANNEL // INITIALIZING</div>
         </div>
       </aside>
     </div>
@@ -1538,6 +1539,26 @@ async function boot() {
   const percent = bootScreen.querySelector("[data-boot-percent]");
   const finalScreen = bootScreen.querySelector("[data-boot-final]");
   const countdown = bootScreen.querySelector("[data-boot-count]");
+  const updateStatus = bootScreen.querySelector("[data-boot-update]");
+  const updateCheckPromise = state.primary
+    ? Promise.resolve(window.edex?.checkForUpdates?.()).catch((error) => ({ ok: false, error: error.message || String(error) }))
+    : Promise.resolve(null);
+  updateCheckPromise.then((result) => {
+    if (!updateStatus) return;
+    if (!result) {
+      updateStatus.textContent = "UPDATE CHANNEL // SECONDARY DISPLAY";
+      updateStatus.dataset.state = "idle";
+    } else if (!result.ok) {
+      updateStatus.textContent = "UPDATE CHANNEL // UNAVAILABLE";
+      updateStatus.dataset.state = "error";
+    } else if (result.updateAvailable) {
+      updateStatus.textContent = `UPDATE READY // v${result.latestVersion}`;
+      updateStatus.dataset.state = "available";
+    } else {
+      updateStatus.textContent = `SYSTEM CURRENT // v${result.currentVersion}`;
+      updateStatus.dataset.state = "current";
+    }
+  });
 
   const wait = (ms) => (fast ? Promise.resolve() : delay(ms));
   let bootAudioContext = null;
@@ -10216,13 +10237,13 @@ window.addEventListener("keydown", (event) => {
     updateDisplayChip();
   });
 
-  window.edex.onUpdateCheckResult?.((result) => {
+  const handleUpdateCheckResult = (result) => {
     state.updateResult = result;
     syncUpdateControls();
     const status = document.querySelector("#set-update-status");
     if (status) status.textContent = updateResultText(result);
-  });
-  window.edex.onUpdateAvailable?.((result) => {
+  };
+  const handleUpdateAvailable = (result) => {
     if (!result.installable) {
       toast(updateResultText(result));
     } else if (result.source === "manual") {
@@ -10230,6 +10251,15 @@ window.addEventListener("keydown", (event) => {
     } else if (state.primary) {
       promptUpdateInstall(result);
     }
+  };
+  window.edex.onUpdateCheckResult?.(handleUpdateCheckResult);
+  window.edex.onUpdateAvailable?.(handleUpdateAvailable);
+  Promise.resolve(window.edex.getUpdateResult?.()).then((result) => {
+    if (!result) return;
+    handleUpdateCheckResult(result);
+    if (result.updateAvailable) handleUpdateAvailable(result);
+  }).catch((error) => {
+    console.error("Startup update result could not be loaded:", error);
   });
   window.edex.onUpdateInstallProgress?.((progress) => {
     showUpdateProgress(progress);

@@ -856,11 +856,22 @@ async function checkForUpdates(source = "manual") {
         release
       };
       lastUpdateResult = result;
+      appLog.info("update.check", "Updateprüfung abgeschlossen", {
+        source,
+        currentVersion,
+        latestVersion: release.version,
+        updateAvailable: result.updateAvailable,
+        installable: result.installable
+      });
       broadcast("update-check-result", result);
       if (result.updateAvailable) broadcast("update-available", result);
       return result;
     } catch (error) {
       const result = { ok: false, source, currentVersion: APP_VERSION, error: error.message };
+      appLog.error("update.check", "Updateprüfung fehlgeschlagen", {
+        source,
+        error: error.message || String(error)
+      });
       broadcast("update-check-result", result);
       return result;
     } finally {
@@ -2558,6 +2569,11 @@ ipcMain.handle("get-app-version", (event) => {
 ipcMain.handle("check-for-updates", (event) => {
   requireTrustedWindow(event);
   return checkForUpdates("manual");
+});
+
+ipcMain.handle("get-update-result", (event) => {
+  requireTrustedWindow(event);
+  return lastUpdateResult;
 });
 
 ipcMain.handle("open-latest-release-page", async (event) => {

@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld("edex", {
   getTheme: (name) => ipcRenderer.invoke("get-theme", name),
   getAppVersion: () => ipcRenderer.invoke("get-app-version"),
   checkForUpdates: () => ipcRenderer.invoke("check-for-updates"),
+  getUpdateResult: () => ipcRenderer.invoke("get-update-result"),
   openLatestReleasePage: () => ipcRenderer.invoke("open-latest-release-page"),
   installUpdate: () => ipcRenderer.invoke("install-update"),
   themeStudioOpen: () => ipcRenderer.invoke("theme-studio-open"),

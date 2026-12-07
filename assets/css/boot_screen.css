@@ -274,6 +274,17 @@ section#boot_screen.boot_terminal::after {
     transition: width 120ms linear;
 }
 
+.boot-update-status {
+    margin-top: 0.75vh;
+    color: rgba(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b, var(--color_b)), 0.58);
+    font-size: 0.76em;
+    letter-spacing: 0.12em;
+    text-align: left;
+}
+
+.boot-update-status[data-state="available"] { color: #2cffb0; }
+.boot-update-status[data-state="error"] { color: #ffcc4d; }
+
 .boot-final {
     position: absolute;
     inset: 0;
