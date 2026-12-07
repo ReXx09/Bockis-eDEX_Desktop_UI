@@ -1,4 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, screen, Tray, Menu, nativeImage, clipboard, desktopCapturer, systemPreferences, nativeTheme, powerMonitor } = require("electron");
+const SAFE_GPU_ARGUMENT = "--bockis-safe-gpu";
+if (process.argv.includes(SAFE_GPU_ARGUMENT)) app.disableHardwareAcceleration();
 const APP_VERSION = String(require("./package.json").displayVersion || app.getVersion());
 const LATEST_RELEASE_URL = "https://github.com/ReXx09/Bockis-eDEX_Desktop_UI/releases/latest";
 const { execFile, spawn } = require("child_process");
@@ -684,6 +686,21 @@ function createWindowForDisplay(display, index) {
     console.error("render-process-gone", display.id, details);
     stopWindowTerminalSessions(win.id);
     if (quitting || win.isDestroyed()) return;
+
+    if (details.reason === "crashed"
+      && !process.argv.includes(SAFE_GPU_ARGUMENT)
+      && typeof app.relaunch === "function") {
+      appLog.warn("desktop.renderer-gpu-fallback", "Renderer-Ausfall; BOCKIS startet mit deaktivierter GPU-Beschleunigung neu.", {
+        displayId: display.id,
+        reason: details.reason,
+        exitCode: details.exitCode
+      });
+      app.relaunch({
+        args: [...process.argv.slice(1).filter((arg) => arg !== SAFE_GPU_ARGUMENT), SAFE_GPU_ARGUMENT]
+      });
+      app.quit();
+      return;
+    }
 
     const now = performance.now();
     while (rendererFailures.length && now - rendererFailures[0] >= 60000) rendererFailures.shift();

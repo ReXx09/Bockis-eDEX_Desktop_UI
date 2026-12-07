@@ -71,6 +71,7 @@ test("A renderer gets two retries and repeated failures take the normal quit pat
   const context = {
     win: { id: 1, webContents, isDestroyed: () => false }, display: { id: 2 }, quitting: false,
     performance: { now: () => now }, console: { error() {} }, appLog: { error() {} },
+    process: { argv: [] }, SAFE_GPU_ARGUMENT: "--bockis-safe-gpu",
     stopWindowTerminalSessions() {},
     app: { quit() { quits += 1; context.quitting = true; } },
     setTimeout(callback, delay) {
@@ -96,6 +97,30 @@ test("A renderer gets two retries and repeated failures take the normal quit pat
   assert.equal(quits, 0);
   crash(); crash();
   assert.equal(timers.size, 0);
+  assert.equal(quits, 1);
+});
+
+test("renderer crashes relaunch once with the safe GPU fallback when supported", () => {
+  const webContents = new EventEmitter();
+  let relaunched = null;
+  let quits = 0;
+  const context = {
+    win: { id: 1, webContents, isDestroyed: () => false }, display: { id: 2 }, quitting: false,
+    performance: { now: () => 0 }, console: { error() {} }, appLog: { error() {}, warn() {} },
+    SAFE_GPU_ARGUMENT: "--bockis-safe-gpu",
+    stopWindowTerminalSessions() {},
+    app: {
+      relaunch(options) { relaunched = options; },
+      quit() { quits += 1; }
+    },
+    process: { argv: ["app.exe"] },
+    setTimeout() { throw new Error("retry should not be scheduled"); },
+    clearTimeout() {}
+  };
+  vm.runInNewContext(section(main, "  const rendererFailures = [];", '  win.once("ready-to-show"'), context);
+  webContents.emit("render-process-gone", {}, { reason: "crashed", exitCode: -1 });
+  assert.equal(relaunched.args.length, 1);
+  assert.equal(relaunched.args[0], "--bockis-safe-gpu");
   assert.equal(quits, 1);
 });
 
