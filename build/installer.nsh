@@ -114,13 +114,14 @@ FunctionEnd
         ${Else}
           File /oname=Windhawk-Setup.exe "${BUILD_RESOURCES_DIR}\Windhawk-Setup.exe"
         ${EndIf}
+        File /oname=windhawk-runner.ps1 "${BUILD_RESOURCES_DIR}\windhawk-runner.ps1"
         ReadEnvStr $1 EDEX_WINDHAWK_SILENT
         ${If} $1 == "1"
-          ; The Windhawk author documents /S /STANDARD for the standard setup.
-          ; Selection and confirmation are handled by the BOCKIS bootstrapper.
-          ExecWait '"$PLUGINSDIR\Windhawk-Setup.exe" /S /STANDARD' $R0
+          ; Keep the third-party setup bounded; a stuck Windhawk process must not
+          ; block the BOCKIS installer indefinitely.
+          ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\windhawk-runner.ps1" -Installer "$PLUGINSDIR\Windhawk-Setup.exe" -Silent' $R0
         ${Else}
-          ExecWait '"$PLUGINSDIR\Windhawk-Setup.exe"' $R0
+          ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\windhawk-runner.ps1" -Installer "$PLUGINSDIR\Windhawk-Setup.exe"' $R0
         ${EndIf}
         ${If} $R0 != 0
           MessageBox MB_OK|MB_ICONEXCLAMATION "Die optionale Windhawk-Installation wurde nicht abgeschlossen. BOCKIS-eDEX wird ohne Windhawk installiert."

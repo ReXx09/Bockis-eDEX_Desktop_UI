@@ -36,7 +36,7 @@ test('bootstrap consent controls silent Windhawk setup and background launch', (
   assert.match(bootstrap, /selection\.WindhawkTray = windhawk\.Checked && windhawkTray\.Checked/);
   assert.match(bootstrap, /Arguments = "-tray-only"/);
   assert.match(nsis, /ReadEnvStr \$1 EDEX_WINDHAWK_SILENT/);
-  assert.match(nsis, /\/S \/STANDARD/);
+  assert.match(nsis, /windhawk-runner\.ps1/);
 });
 
 function openSettingsFixture(saveSettings) {
