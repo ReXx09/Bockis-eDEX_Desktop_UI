@@ -336,8 +336,6 @@
   "boot.phaseProcesses": "程序",
   "boot.phaseDiagnostics": "系統診斷",
   "boot.phaseComponents": "元件",
-  "boot.phaseTimeline": "啟動階段",
-  "boot.phaseOnline": "已上線",
   "boot.updateCheckStep": "更新檢查",
   "boot.updateDownloadStep": "下載",
   "boot.updateInstallStep": "安裝／交接",

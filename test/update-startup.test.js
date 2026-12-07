@@ -98,9 +98,6 @@ test("startup update results remain available after the renderer boot sequence",
   assert.match(renderer, /updateCheckStep/);
   assert.match(renderer, /updateDownloadStep/);
   assert.match(renderer, /updateInstallStep/);
-  assert.match(renderer, /data-boot-phase-timeline/);
-  assert.match(renderer, /setBootPhase\("components"\)/);
-  assert.match(renderer, /setBootPhase\("online"\)/);
   assert.doesNotMatch(renderer, /systemctl start bockis-edex/);
 });
 

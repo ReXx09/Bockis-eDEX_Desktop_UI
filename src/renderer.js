@@ -1777,18 +1777,6 @@ async function boot() {
             <span>${escapeHtml(state.primary ? bootText("primary", "PRIMARY") : bootText("secondary", "SECONDARY"))} / ${escapeHtml(bootText("display", "DISPLAY"))} ${state.displayIndex + 1}</span>
           </div>
           <div class="boot-track" role="progressbar" aria-label="${escapeHtml(bootText("bootProgress", "Boot-Fortschritt"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i data-boot-fill></i></div>
-          <div class="boot-phase-timeline" data-boot-phase-timeline aria-label="${escapeHtml(bootText("phaseTimeline", "Bootphasen"))}">
-            ${[
-              ["hardware", "phaseHardware", "HARDWARE"],
-              ["services", "phaseServices", "SERVICES"],
-              ["network", "phaseNetwork", "NETWORK"],
-              ["drives", "phaseDrives", "DRIVES"],
-              ["processes", "phaseProcesses", "PROCESSES"],
-              ["diagnostics", "phaseDiagnostics", "DIAGNOSTICS"],
-              ["components", "phaseComponents", "COMPONENTS"],
-              ["online", "phaseOnline", "ONLINE"]
-            ].map(([id, key, fallback]) => `<span class="boot-phase" data-boot-phase="${id}" data-state="pending"><i></i><b>${escapeHtml(bootText(key, fallback))}</b></span>`).join("")}
-          </div>
         </div>
       </aside>
     </div>
@@ -1805,18 +1793,6 @@ async function boot() {
   const percent = bootScreen.querySelector("[data-boot-percent]");
   const finalScreen = bootScreen.querySelector("[data-boot-final]");
   const countdown = bootScreen.querySelector("[data-boot-count]");
-  const phaseNodes = [...bootScreen.querySelectorAll("[data-boot-phase]")];
-  const setBootPhase = (phase) => {
-    const index = phaseNodes.findIndex((node) => node.dataset.bootPhase === phase);
-    if (index < 0) return;
-    phaseNodes.forEach((node, nodeIndex) => {
-      const stateName = nodeIndex < index ? "done" : nodeIndex === index ? "active" : "pending";
-      node.dataset.state = stateName;
-      if (stateName === "active") node.setAttribute("aria-current", "step");
-      else node.removeAttribute("aria-current");
-    });
-  };
-  setBootPhase("hardware");
   const wait = (ms) => (fast ? Promise.resolve() : delay(ms));
   let bootAudioContext = null;
   let bootAudioOut = null;
@@ -2080,7 +2056,6 @@ async function boot() {
   line();
 
   // Phase 2: Module und Dienste
-  setBootPhase("services");
   bootSound("section");
   const services = [
     ["Loading HUD effects", modules[0]],
@@ -2104,7 +2079,6 @@ async function boot() {
   line();
 
   // Phase 3: Netzwerk
-  setBootPhase("network");
   bootSound("section");
   line(span("w", ":: Netzwerk-Schnittstelle"));
   bootSound(network.iface && network.ip4 ? "ok" : "warn");
@@ -2119,7 +2093,6 @@ async function boot() {
   line();
 
   // Phase 4: Laufwerke
-  setBootPhase("drives");
   bootSound("section");
   line(span("w", ":: Dateisystem / Laufwerke"));
   if (drives.length) {
@@ -2141,7 +2114,6 @@ async function boot() {
   await wait(120);
 
   // Phase 5: Prozesse
-  setBootPhase("processes");
   if (processes.length) {
     bootSound("section");
     line(span("w", `:: Top-Prozesse (RAM)  ${snapshot?.processes?.tasks || processes.length} aktiv`));
@@ -2155,7 +2127,6 @@ async function boot() {
   }
 
   // Phase 6: Systemdiagnose
-  setBootPhase("diagnostics");
   bootSound("section");
   line(span("w", ":: Systemdiagnose"));
   if (!deps.length) line(`   ${span("w", "Diagnose nicht verfügbar")}`);
@@ -2180,7 +2151,6 @@ async function boot() {
   await wait(180);
 
   // Phase 7: Komponenten
-  setBootPhase("components");
   bootSound("section");
   line(span("w", `:: ${bootText("components", "Komponentendateien")}`));
   if (versions.electron) line(span("d", `Electron ${versions.electron} / Chromium ${versions.chrome} / Node ${versions.node}`));
@@ -2216,7 +2186,6 @@ async function boot() {
   }
 
   // Abschluss
-  setBootPhase("online");
   await wait(650);
   setProgress(100);
   bootSound("online");
