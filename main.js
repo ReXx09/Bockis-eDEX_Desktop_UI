@@ -862,15 +862,19 @@ async function checkForUpdates(source = "manual") {
     if (updateCheckInFlight.source === "manual") updateCheckInFlight.source = source;
     return updateCheckInFlight.promise;
   }
-  const check = { source, promise: null };
+  const check = { source, promise: null, phase: null };
   updateCheckInFlight = check;
+  const onPhase = (phase) => {
+    if (check.phase === phase) return;
+    check.phase = phase;
+    broadcast("update-check-progress", { phase, source: check.source });
+  };
   check.promise = (async () => {
     try {
       const currentVersion = APP_VERSION;
-      broadcast("update-check-progress", { phase: "connecting", source: check.source });
-      const release = await fetchLatestRelease("ReXx09", "Bockis-eDEX_Desktop_UI");
+      onPhase("connecting");
+      const release = await fetchLatestRelease("ReXx09", "Bockis-eDEX_Desktop_UI", undefined, { onPhase });
       const source = check.source;
-      broadcast("update-check-progress", { phase: "verifying", source });
       const comparison = compareVersions(release.version, currentVersion);
       if (comparison == null) throw new Error("Versionsformat konnte nicht verglichen werden");
       const result = {
@@ -900,7 +904,13 @@ async function checkForUpdates(source = "manual") {
       return result;
     } catch (error) {
       const source = check.source;
-      const result = { ok: false, source, currentVersion: APP_VERSION, error: error?.message || String(error) };
+      const result = {
+        ok: false,
+        source,
+        currentVersion: APP_VERSION,
+        failedPhase: check.phase,
+        error: error?.message || String(error)
+      };
       lastUpdateResult = result;
       broadcast("update-check-progress", {
         phase: "error",

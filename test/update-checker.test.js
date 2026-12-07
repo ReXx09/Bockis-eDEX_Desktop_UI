@@ -35,7 +35,10 @@ test("Rejects an HTTP response that closes before its body is complete", async (
     return request;
   };
   try {
-    await assert.rejects(fetchLatestRelease("owner", "repo"), /abgebrochen|unvollständig/);
+    const phases = [];
+    await assert.rejects(fetchLatestRelease("owner", "repo", undefined, { onPhase: (phase) => phases.push(phase) }),
+      /abgebrochen|unvollständig/);
+    assert.deepEqual(phases, ["connected"]);
   } finally {
     https.get = originalGet;
   }
@@ -111,8 +114,11 @@ test("Update check falls back to the published latest.yml metadata on GitHub API
     return request;
   };
   try {
-    const release = await fetchLatestRelease("o", "r", 1000);
-    assert.deepEqual(calls, ["api.github.com", "github.com", "release-assets.githubusercontent.com"]);
+    const release = await fetchLatestRelease("o", "r", 1000, { onPhase: (phase) => calls.push(phase) });
+    assert.deepEqual(calls, [
+      "api.github.com", "connected", "github.com", "connected",
+      "release-assets.githubusercontent.com", "connected", "verifying"
+    ]);
     assert.equal(release.version, "1.2.10.0");
     assert.equal(release.url, "https://github.com/o/r/releases/latest");
     assert.deepEqual(release.installer, {

@@ -1543,81 +1543,144 @@ async function loadBootSnapshot() {
   return Object.keys(snapshot).length ? { ...snapshot } : null;
 }
 
-async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
-  const api = window.edex;
+function createBootProgressRow(label) {
+  const cells = 20;
+  const root = document.createElement("div");
+  root.className = "boot-line boot-progress-row";
+  const title = document.createElement("span");
+  title.className = "boot-progress-label b";
+  title.textContent = label;
+  const meter = document.createElement("span");
+  meter.className = "boot-progress-meter";
+  const track = document.createElement("span");
+  track.className = "boot-progress-track";
+  track.setAttribute("role", "progressbar");
+  track.setAttribute("aria-label", label);
+  track.setAttribute("aria-valuemin", "0");
+  track.setAttribute("aria-valuemax", "100");
+  const outline = document.createElement("span");
+  outline.className = "boot-progress-dots";
+  outline.setAttribute("aria-hidden", "true");
+  outline.textContent = ".".repeat(cells);
+  const fill = document.createElement("span");
+  fill.className = "boot-progress-fill";
+  fill.setAttribute("aria-hidden", "true");
+  fill.textContent = "#".repeat(cells);
+  const value = document.createElement("span");
+  value.className = "boot-progress-value";
+  const detail = document.createElement("span");
+  detail.className = "boot-progress-detail d";
+  track.append(outline, fill);
+  meter.append(track, value);
+  root.append(title, meter, detail);
+
+  let current = 0;
+  const update = ({ percent = current, state = "active", caption, detailText } = {}) => {
+    current = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+    root.dataset.state = state;
+    if (state === "running") track.removeAttribute("aria-valuenow");
+    else track.setAttribute("aria-valuenow", String(current));
+    track.style.setProperty("--boot-filled-columns", String(Math.floor(current * cells / 100)));
+    value.textContent = caption ?? `${current}%`;
+    if (detailText !== undefined) detail.textContent = detailText;
+  };
+  const animateFill = (progress) => {
+    // Resolve the previous style so a cached result can animate immediately after insertion.
+    track.getAnimations();
+    update(progress);
+    if (document.hidden) return;
+    const transition = track.getAnimations().find((animation) => animation.transitionProperty === "--boot-filled-columns");
+    return transition?.finished.catch(() => {});
+  };
+  update({ state: "pending" });
+  return { root, update, animateFill };
+}
+
+function createBootUpdateSection(title) {
   const section = document.createElement("section");
   section.className = "boot-update-log";
-  section.setAttribute("aria-label", bootText("updateHeading", "Updatecheck"));
+  section.setAttribute("aria-label", title);
   const heading = document.createElement("div");
   heading.className = "boot-line w";
-  heading.textContent = `:: ${bootText("updateHeading", "Updatecheck")}`;
-  const createStep = (key, fallback) => {
-    const root = document.createElement("div");
-    root.className = "boot-update-step";
-    if (root.dataset) root.dataset.state = "pending";
-    const meta = document.createElement("div");
-    meta.className = "boot-update-progress-meta";
-    const label = document.createElement("span");
-    label.textContent = bootText(key, fallback);
-    const value = document.createElement("span");
-    value.textContent = "0%";
-    meta.append(label, value);
-    const track = document.createElement("div");
-    track.className = "boot-update-progress-track";
-    track.setAttribute("role", "progressbar");
-    track.setAttribute("aria-label", bootText(key, fallback));
-    track.setAttribute("aria-valuemin", "0");
-    track.setAttribute("aria-valuemax", "100");
-    track.setAttribute("aria-valuenow", "0");
-    const fill = document.createElement("i");
-    track.appendChild(fill);
-    root.append(meta, track);
-    return { root, track, fill, value };
-  };
-  const checkStep = createStep("updateCheckStep", "Updateprüfung");
-  const downloadStep = createStep("updateDownloadStep", "Download");
-  const installStep = createStep("updateInstallStep", "Installation");
-  const status = document.createElement("div");
-  status.setAttribute("role", "status");
-  section.append(heading, checkStep.root, downloadStep.root, installStep.root, status);
+  heading.textContent = `:: ${title}`;
+  section.append(heading);
+  return section;
+}
+
+async function runBootUpdate(log, { skipPromise, bootText, setInstalling, actions }) {
+  const api = window.edex;
+  const section = createBootUpdateSection(bootText("updateHeading", "Updatecheck"));
+  const connectionStep = createBootProgressRow(bootText("updateConnectionStep", "GitHub-Verbindung"));
+  const verificationStep = createBootProgressRow(bootText("updateVerificationStep", "Release & Installer"));
+  const resultStep = createBootProgressRow(bootText("updateResultStep", "Ergebnis"));
+  resultStep.root.setAttribute("aria-live", "polite");
+  section.append(connectionStep.root, verificationStep.root, resultStep.root);
   log.appendChild(section);
 
   const scrollToEnd = () => { log.scrollTop = log.scrollHeight; };
-  const setStep = (step, value, state = "active") => {
-    const percent = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
-    if (step.fill.style) step.fill.style.width = `${percent}%`;
-    step.value.textContent = `${percent}%`;
-    step.track.setAttribute("aria-valuenow", String(percent));
-    if (step.root.dataset) step.root.dataset.state = state;
-  };
-  setStep(checkStep, 5, "active");
-  const showStatus = (text, tone = "d") => {
-    status.className = `boot-line ${tone}`;
-    status.textContent = text;
-    scrollToEnd();
-  };
-  showStatus(state.primary
-    ? bootText("updateInitializing", "Updateprüfung wird gestartet …")
-    : bootText("secondaryChannel", "Warte auf die Updateprüfung am Hauptmonitor …"));
+  const waiting = bootText("updateStepWaiting", "Wartet");
+  const notStarted = bootText("updateStepNotStarted", "Nicht gestartet");
+  const inProgress = bootText("updateStepInProgress", "Läuft");
+  const complete = { percent: 100, state: "done" };
+  const connectionReady = { ...complete, caption: bootText("updateStepConnected", "Verbunden"), detailText: "" };
+  for (const step of [connectionStep, verificationStep, resultStep]) {
+    step.update({ state: "pending", caption: waiting });
+  }
+  if (!state.primary) {
+    connectionStep.update({
+      state: "pending", caption: waiting,
+      detailText: bootText("secondaryChannel", "Warte auf die Updateprüfung am Hauptmonitor …")
+    });
+  }
+  scrollToEnd();
 
+  let stopped = false;
+  const stopDisplay = skipPromise.then(() => {
+    stopped = true;
+    return null;
+  });
+  let phaseDisplay = Promise.resolve();
+  const showPhase = (render) => {
+    phaseDisplay = phaseDisplay.then(() => {
+      if (stopped) return;
+      const animation = render();
+      scrollToEnd();
+      return animation;
+    });
+  };
+  const finishConnection = () => {
+    if (connectionStep.root.dataset.state !== "done") return connectionStep.animateFill(connectionReady);
+  };
+  let observedPhase;
   let finishFromProgress;
   const fromProgress = new Promise((resolve) => { finishFromProgress = resolve; });
   const unsubscribeCheck = api?.onUpdateCheckProgress?.((progress) => {
-    if (progress.phase === "connecting") {
-      setStep(checkStep, 20, "active");
-      showStatus(bootText("updateConnecting", "Verbinde mit GitHub …"));
-    }
-    if (progress.phase === "verifying") {
-      setStep(checkStep, 75, "active");
-      showStatus(bootText("updateVerifying", "Prüfe Release-Daten …"));
-    }
-    if (progress.result) {
-      setStep(checkStep, 100, "done");
-      finishFromProgress(progress.result);
-    }
-    if (progress.phase === "error") {
-      setStep(checkStep, 100, "error");
-      finishFromProgress({ ok: false, error: progress.error || "Updateprüfung fehlgeschlagen" });
+    switch (progress.phase) {
+      case "connecting":
+        observedPhase = progress.phase;
+        showPhase(() => connectionStep.update({
+          state: "running",
+          caption: inProgress,
+          detailText: bootText("updateConnecting", "Verbindung zu GitHub wird aufgebaut …")
+        }));
+        break;
+      case "connected":
+        observedPhase = progress.phase;
+        showPhase(finishConnection);
+        break;
+      case "verifying":
+        observedPhase = progress.phase;
+        showPhase(finishConnection);
+        showPhase(() => verificationStep.update({
+          state: "running",
+          caption: inProgress,
+          detailText: bootText("updateVerifying", "Release- und Installer-Daten werden geprüft …")
+        }));
+        break;
+      case "complete":
+      case "error":
+        finishFromProgress(progress.result ?? { ok: false, error: progress.error });
+        break;
     }
   });
   let secondaryDeadline;
@@ -1627,53 +1690,95 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
     const pending = state.primary
       ? Promise.resolve(readResult)
       : Promise.resolve(readResult).then((cached) => cached || fromProgress);
-    const responses = [pending, skipPromise.then(() => null)];
+    const responses = [pending, stopDisplay];
     if (!state.primary) {
       responses.push(new Promise((resolve) => { secondaryDeadline = setTimeout(() => resolve(null), 6500); }));
     }
     result = await Promise.race(responses);
-  } catch {
-    result = { ok: false };
+  } catch (error) {
+    result = { ok: false, error: error?.message };
   } finally {
     clearTimeout(secondaryDeadline);
     unsubscribeCheck?.();
   }
 
-  if (!result) return false;
-  if (!result.ok) {
-    setStep(checkStep, 100, "error");
-    showStatus(bootText("updateUnavailable", "Updateprüfung fehlgeschlagen."), "w");
+  if (!result) {
+    stopped = true;
+    const noResult = bootText("updateStepNoResult", "Kein Ergebnis");
+    for (const step of [connectionStep, verificationStep]) {
+      if (step.root.dataset.state === "done") continue;
+      step.update({ state: "idle", caption: step.root.dataset.state === "running" ? noResult : notStarted, detailText: "" });
+    }
+    resultStep.update({ state: "idle", caption: noResult });
     return false;
   }
-  setStep(checkStep, 100, "done");
+
+  const failedPhase = result.failedPhase ?? observedPhase;
+  const connected = result.ok || failedPhase === "connected" || failedPhase === "verifying";
+  const failed = { state: "error", caption: bootText("updateStepFailed", "Fehlgeschlagen"), detailText: "" };
+  showPhase(connected ? finishConnection : () => connectionStep.update(failed));
   const version = result.latestVersion;
-  if (!result.updateAvailable) {
-    showStatus(bootText("systemCurrent", "Installierte Version v{version} ist aktuell.", { version: result.currentVersion }), "ok");
+  const availableTitle = bootText("updateAvailableHeading", "Update verfügbar");
+  if (!result.ok) {
+    showPhase(() => verificationStep.update(failedPhase === "verifying" ? failed : { state: "idle", caption: notStarted, detailText: "" }));
+    showPhase(() => resultStep.animateFill({
+      ...failed,
+      percent: 100,
+      detailText: result.error || bootText("updateUnavailable", "Updateprüfung fehlgeschlagen.")
+    }));
+  } else {
+    showPhase(() => verificationStep.animateFill({ ...complete, caption: bootText("updateStepVerified", "Geprüft"), detailText: "" }));
+    showPhase(() => resultStep.animateFill({
+      ...complete,
+      caption: result.updateAvailable ? availableTitle : bootText("updateStepCurrent", "Aktuell"),
+      detailText: `v${result.updateAvailable ? version : result.currentVersion}`
+    }));
+  }
+  await Promise.race([phaseDisplay, stopDisplay]);
+  if (stopped || !result.ok || !result.updateAvailable) return false;
+
+  const updateSection = createBootUpdateSection(availableTitle);
+  const downloadStep = createBootProgressRow(bootText("updateDownloadStep", "Download"));
+  const installStep = createBootProgressRow(bootText("updateInstallStep", "Installation"));
+  const status = document.createElement("div");
+  status.setAttribute("role", "status");
+  updateSection.append(downloadStep.root, installStep.root, status);
+  log.appendChild(updateSection);
+
+  const setStepStatus = (step, caption) => step.update({ percent: 0, state: "idle", caption, detailText: "" });
+  const setRemainingStatus = (caption) => {
+    setStepStatus(downloadStep, caption);
+    setStepStatus(installStep, caption);
+  };
+  setRemainingStatus(waiting);
+  const showStatus = (text, tone = "d") => {
+    status.className = `boot-line ${tone}`;
+    status.textContent = text;
+    status.hidden = !text;
+    scrollToEnd();
+  };
+  if (!result.installable) {
+    setRemainingStatus(bootText("updateStepManual", "Nur manuell"));
+    showStatus(bootText("updateManualDownload", "Download über GitHub Releases."));
     return false;
   }
-  showStatus(bootText("updateReady", "Version v{version} ist verfügbar.", { version }), "ok");
-  if (!result.installable) {
-    const detail = document.createElement("div");
-    detail.className = "boot-line d";
-    detail.textContent = bootText("updateManualDownload", "Download über GitHub Releases.");
-    section.appendChild(detail);
+  if (!state.primary) {
+    setRemainingStatus(bootText("updateStepOnPrimary", "Am Hauptmonitor"));
     scrollToEnd();
     return false;
   }
-  if (!state.primary) return false;
 
   updatePromptedVersions.add(version);
-  const actions = document.createElement("div");
-  actions.className = "boot-update-buttons";
+  actions.setAttribute("aria-label", availableTitle);
   const install = document.createElement("button");
   install.type = "button";
   install.className = "boot-update-install";
-  install.textContent = bootText("install", "Jetzt installieren");
-  const later = document.createElement("button");
-  later.type = "button";
-  later.textContent = bootText("later", "Später");
-  actions.append(install, later);
-  section.appendChild(actions);
+  install.textContent = bootText("install", "Installieren");
+  const skipUpdate = document.createElement("button");
+  skipUpdate.type = "button";
+  skipUpdate.textContent = bootText("updateSkipAction", "Überspringen");
+  actions.append(install, skipUpdate);
+  actions.hidden = false;
 
   const choose = async () => {
     let timer;
@@ -1682,7 +1787,7 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
         skipPromise.then(() => "later"),
         new Promise((resolve) => {
           install.onclick = () => resolve("install");
-          later.onclick = () => resolve("later");
+          skipUpdate.onclick = () => resolve("later");
           timer = setTimeout(() => resolve("timeout"), 30000);
           scrollToEnd();
           install.focus({ preventScroll: true });
@@ -1691,36 +1796,46 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
     } finally {
       clearTimeout(timer);
       install.onclick = null;
-      later.onclick = null;
+      skipUpdate.onclick = null;
     }
   };
   let choice;
   while ((choice = await choose()) === "install") {
     setInstalling(true);
     actions.hidden = true;
-    setStep(downloadStep, 0, "active");
-    setStep(installStep, 0, "pending");
+    downloadStep.update({ percent: 0, detailText: "" });
+    setStepStatus(installStep, waiting);
     showStatus(bootText("updatePreparing", "Bereite Download vor …"));
+    let handingOff = false;
+    const showHandoff = () => {
+      handingOff = true;
+      downloadStep.update({ percent: 100, state: "done" });
+      installStep.update({
+        percent: 100,
+        state: "handoff",
+        caption: bootText("updateInstallerHandoff", "Installer-Übergabe")
+      });
+      showStatus(bootText("installerStarting", "Installer wird gestartet …"), "ok");
+    };
     const unsubscribeInstall = api.onUpdateInstallProgress?.((progress) => {
       if (progress.version !== version) return;
       if (progress.phase === "download") {
-        setStep(downloadStep, progress.percent, "active");
-        const sizes = Number.isFinite(progress.received) && Number.isFinite(progress.total)
-          ? ` · ${bootBytes(progress.received)} / ${bootBytes(progress.total)}` : "";
-        showStatus(`${bootText("updateDownload", "Download {percent} %", progress)}${sizes}`);
+        const detailText = Number.isFinite(progress.received) && Number.isFinite(progress.total)
+          ? `${bootBytes(progress.received)} / ${bootBytes(progress.total)}` : "";
+        downloadStep.update({ percent: progress.percent, detailText });
+        showStatus("");
       } else if (progress.phase === "installing") {
-        setStep(downloadStep, 100, "done");
-        setStep(installStep, 100, "handoff");
-        showStatus(bootText("installerStarting", "Installer wird gestartet …"), "ok");
+        showHandoff();
       }
     });
     try {
       await api.installUpdate();
-      showStatus(bootText("installerStarting", "Installer wird gestartet …"), "ok");
+      if (!handingOff) showHandoff();
       return true;
     } catch (error) {
-      setStep(downloadStep, 100, "error");
-      setStep(installStep, 0, "pending");
+      const failedStep = handingOff ? installStep : downloadStep;
+      failedStep.update({ state: "error" });
+      if (!handingOff) setStepStatus(installStep, notStarted);
       showStatus(`${bootText("updateFailed", "Update fehlgeschlagen.")} ${error?.message || String(error)}`, "er");
       actions.hidden = false;
       setInstalling(false);
@@ -1728,8 +1843,9 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling }) {
       unsubscribeInstall?.();
     }
   }
-  setStep(downloadStep, 0, "pending");
-  setStep(installStep, 0, "pending");
+  if (downloadStep.root.dataset.state !== "error" && installStep.root.dataset.state !== "error") {
+    setRemainingStatus(bootText("updateStepDeferred", "Zurückgestellt"));
+  }
   actions.hidden = true;
   showStatus(choice === "timeout"
     ? bootText("updateTimeout", "Update zurückgestellt.")
@@ -1771,6 +1887,7 @@ async function boot() {
         <img class="boot-logo" src="../assets/icons/branding/logo.webp" alt="Bockis eDEX">
         <pre class="boot-ascii">${BOOT_ASCII_LOGO}</pre>
         <div class="boot-tagline">DESKTOP UI / TRON SYSTEM <span class="boot-version">v${escapeHtml(state.appVersion || "unbekannt")}</span></div>
+        <div class="boot-update-buttons" data-boot-update-actions role="group" hidden></div>
         <div class="boot-progress-panel">
           <div class="boot-progress-meta">
             <span data-boot-percent>BOOT 0%</span>
@@ -2155,16 +2272,26 @@ async function boot() {
   line(span("w", `:: ${bootText("components", "Komponentendateien")}`));
   if (versions.electron) line(span("d", `Electron ${versions.electron} / Chromium ${versions.chrome} / Node ${versions.node}`));
 
+  const animateComponents = !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   for (const pkg of packages) {
     bootSound("seek");
-    const label = span("b", pkg.name.padEnd(18, " "));
-    const detail = pkg.version ? `v${pkg.version} · ${bootBytes(pkg.size)}` : bootBytes(pkg.size);
-    line(pkg.ok
-      ? `   ${label}  ${span("ok", bootText("componentRead", "gelesen"))}  ${span("d", `${detail} · SHA-256 ${pkg.sha}…`)}`
-      : `   ${label}  ${span("er", bootText("componentUnavailable", "nicht lesbar"))}`);
+    const component = createBootProgressRow(pkg.name);
+    component.root.classList.add("boot-component-progress");
+    log.appendChild(component.root);
+    log.scrollTop = log.scrollHeight;
+    if (pkg.ok && animateComponents) {
+      for (let percent = 5; percent < 100 && !fast; percent += 5) {
+        await wait(18);
+        if (!fast) component.update({ percent });
+      }
+    }
+    component.update(pkg.ok ? {
+      percent: 100, state: "done", caption: bootText("componentRead", "gelesen"),
+      detailText: [pkg.version && `v${pkg.version}`, bootBytes(pkg.size), pkg.sha && `SHA-256 ${pkg.sha}…`].filter(Boolean).join(" · ")
+    } : { state: "error", caption: bootText("componentUnavailable", "nicht lesbar") });
     bootSound(pkg.ok ? "ok" : "error");
     tick();
-    await wait(75);
+    if (animateComponents) await wait(25);
   }
 
   const readable = packages.filter((pkg) => pkg.ok).length;
@@ -2176,6 +2303,7 @@ async function boot() {
   tick();
   if (!fast && await runBootUpdate(log, {
     skipPromise, bootText,
+    actions: bootScreen.querySelector("[data-boot-update-actions]"),
     setInstalling: (active) => {
       startingInstaller = active;
       if (skipButton) skipButton.disabled = active;

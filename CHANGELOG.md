@@ -24,12 +24,12 @@ The application version is 1.2.10.0 (npm SemVer `1.2.10`); the Settings version 
 
 - **Manual update download:** provide a localized Settings link to the latest
   GitHub release page as a fallback when the automatic update check is unavailable.
-- **Live boot update check:** show the startup update phases, current version or
-  available release in the last section of the startup log. If an
-  installer is available, the install/later controls also appear below the logo;
-  download progress stays in the boot screen until the external installer starts.
-  `ESC`/`SKIP` can postpone the choice, and an unattended boot resumes after a
-  short safety timeout.
+- **Animated boot progress:** show component reads, the GitHub connection,
+  release and installer verification, and the check result with terminal bars.
+  An available update opens a section for download and installer handoff.
+  When an installer is available, Install and Skip appear under the logo.
+  The taller boot panel shows more of the startup log. An unattended boot
+  resumes after a short safety timeout.
 - **Container picker preview:** the Add Container menu now shows a live,
   selection-driven preview for panels, desktop containers, and folder panels
   before anything is added.
