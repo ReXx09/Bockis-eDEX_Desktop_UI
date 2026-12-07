@@ -27,3 +27,9 @@ test("Everything-backed search avoids duplicating the local-drive index", () => 
   assert.match(search, /String\(entry\.nameLower \|\| entry\.name\)\.toLowerCase\(\)/);
   assert.match(search, /String\(entry\.pathLower \|\| entry\.path\)\.toLowerCase\(\)/);
 });
+
+test("enabling live taskbar integration restores a visible primary Task Dock", () => {
+  assert.match(renderer, /function ensureLiveTaskDockVisible\(\)/);
+  assert.match(renderer, /if \(enabled\) ensureLiveTaskDockVisible\(\)/);
+  assert.match(renderer, /if \(taskbarIntegrationEnabled && state\.primary\) ensureLiveTaskDockVisible\(\)/);
+});

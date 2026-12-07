@@ -3037,6 +3037,22 @@ function renderTaskDockItems() {
   });
 }
 
+function ensureLiveTaskDockVisible() {
+  if (!state.primary) return false;
+  const previous = state.layout.taskdock;
+  if (!previous) {
+    state.layout.taskdock = { ...PANEL_META.taskdock.box };
+    persistLayout().catch((error) => console.warn("Task-Dock-Layout konnte nicht gespeichert werden:", error));
+    rebuildWorkspace();
+    return true;
+  }
+  if (!previous.minimized) return false;
+  state.layout.taskdock = { ...previous, minimized: false };
+  persistLayout().catch((error) => console.warn("Task-Dock-Layout konnte nicht gespeichert werden:", error));
+  rebuildWorkspace();
+  return true;
+}
+
 function showTaskDockContextMenu(event, { pinned, item }) {
   const taskDockText = (key, fallback) => window.edexI18n?.t?.(`taskDock.context.${key}`) || fallback;
   const origin = event.target?.closest?.("[data-task-dock-path], [data-task-window-hwnd]");
@@ -5678,8 +5694,10 @@ function openAddPicker(focusPage = "regular") {
     window.edex?.saveSettings?.(patch).catch?.(() => {});
   };
   modal.querySelector("#dock-taskbar-integration")?.addEventListener("change", (event) => {
-    saveDockSettings({ taskbarIntegrationEnabled: Boolean(event.target.checked) });
-    renderTaskDockItems();
+    const enabled = Boolean(event.target.checked);
+    saveDockSettings({ taskbarIntegrationEnabled: enabled });
+    if (enabled) ensureLiveTaskDockVisible();
+    else renderTaskDockItems();
   });
   const labelMode = modal.querySelector("#dock-label-color-mode");
   const labelColor = modal.querySelector("#dock-label-color");
@@ -10157,6 +10175,7 @@ function openSettings(focusPanel = "") {
         clearInterval(taskbarWindowTimer);
         taskbarWindowTimer = null;
       }
+      if (taskbarIntegrationEnabled && state.primary) ensureLiveTaskDockVisible();
       window.edexI18n?.setLocale?.(state.settings.locale);
       applyTheme(result.theme, wallpaper);
       applyClockMetrics();
