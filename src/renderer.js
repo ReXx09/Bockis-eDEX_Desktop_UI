@@ -1686,7 +1686,7 @@ async function boot() {
   }
   if (state.primary) setUpdateProgress({ percent: 5 });
   const updateCheckPromise = state.primary
-    ? Promise.resolve(window.edex?.checkForUpdates?.()).catch((error) => ({ ok: false, error: error.message || String(error) }))
+    ? Promise.resolve(window.edex?.checkForStartupUpdates?.()).catch((error) => ({ ok: false, error: error.message || String(error) }))
     : Promise.resolve(null);
   updateCheckPromise.then((result) => {
     if (!updateStatus) return;
@@ -8353,7 +8353,7 @@ function openSettings(focusPanel = "") {
       <tr>
         <td data-i18n="settings.startup.version">Version & Updates</td>
         <td>Installierte Version und Prüfung auf neue GitHub-Releases</td>
-        <td><span id="set-app-version">${escapeHtml(state.appVersion || "unbekannt")}</span> <button type="button" id="set-check-updates">Jetzt prüfen</button> <button type="button" id="set-install-update" data-i18n="update.install" ${state.updateResult?.installable ? "" : "hidden"}>Jetzt installieren</button> <a id="set-download-exe" class="settings-release-download" href="https://github.com/ReXx09/Bockis-eDEX_Desktop_UI/releases/latest" data-i18n="update.downloadExe">EXE herunterladen</a> <span id="set-update-status" class="settings-inline-status" aria-live="polite"></span></td>
+        <td><span id="set-app-version">${escapeHtml(state.appVersion || "unbekannt")}</span> <button type="button" id="set-check-updates">Jetzt prüfen</button> <button type="button" id="set-install-update" data-i18n="update.install" ${state.updateResult?.installable ? "" : "hidden"}>Jetzt installieren</button> <a id="set-download-exe" class="settings-release-download" href="https://github.com/ReXx09/Bockis-eDEX_Desktop_UI/releases/latest" data-i18n="update.downloadExe">EXE herunterladen</a> <span id="set-update-status" class="settings-inline-status" aria-live="polite">${escapeHtml(state.updateResult ? updateResultText(state.updateResult) : "")}</span></td>
       </tr>
       <tr id="set-windows-sync-row">
         <td>Windows-Synchronisierung</td>
@@ -10163,7 +10163,10 @@ window.addEventListener("keydown", (event) => {
   state.displayId = state.bootstrap.displayId ?? window.edex.displayId;
   state.displayIndex = state.bootstrap.displayIndex ?? window.edex.displayIndex ?? 0;
   state.primary = Boolean(state.bootstrap.primary ?? window.edex.isPrimary);
-  if (state.primary) await window.edexDesktopCustomizations.init();
+  if (state.primary) {
+    const desktopCustomization = await window.edexDesktopCustomizations.init();
+    if (Array.isArray(desktopCustomization?.favorites)) state.settings.desktopFavorites = desktopCustomization.favorites;
+  }
   window.edex.onShutdownRequested?.(() => { if (state.primary) openPowerMenu(); });
   state.bounds = state.bootstrap.bounds || {
     x: 0,
@@ -10297,7 +10300,7 @@ window.addEventListener("keydown", (event) => {
       .map((path) => String(path || "").trim())
       .filter(Boolean)
   )];
-  if (!hasGlobalFavorites && savedFavorites.length) {
+  if (state.primary && !hasGlobalFavorites && savedFavorites.length) {
     queueMicrotask(() => window.edex.saveSettings({ desktopFavorites: state.desktopFavorites }));
   }
   state.desktopFilter = saved?.desktopFilter || "all";
@@ -10428,10 +10431,14 @@ window.addEventListener("keydown", (event) => {
       promptUpdateInstall(result);
     }
   };
-  window.edex.onUpdateCheckResult?.(handleUpdateCheckResult);
+  let receivedUpdateResult = false;
+  window.edex.onUpdateCheckResult?.((result) => {
+    receivedUpdateResult = true;
+    handleUpdateCheckResult(result);
+  });
   window.edex.onUpdateAvailable?.(handleUpdateAvailable);
   Promise.resolve(window.edex.getUpdateResult?.()).then((result) => {
-    if (!result) return;
+    if (!result || receivedUpdateResult) return;
     handleUpdateCheckResult(result);
     if (result.updateAvailable) handleUpdateAvailable(result);
   }).catch((error) => {

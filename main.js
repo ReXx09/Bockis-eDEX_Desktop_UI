@@ -206,6 +206,7 @@ let fullDisplaySyncPending = false;
 let syncTimer = null;
 let updateTimer = null;
 let updateCheckInFlight = null;
+let startupUpdateRequested = false;
 let lastUpdateResult = null;
 let updateInstallInFlight = null;
 let pendingUpdateInstaller = "";
@@ -839,12 +840,18 @@ function broadcast(channel, payload) {
 
 async function checkForUpdates(source = "manual") {
   if (quitting) return { ok: false, source, currentVersion: APP_VERSION, error: "BOCKIS wird beendet" };
-  if (updateCheckInFlight) return updateCheckInFlight;
-  updateCheckInFlight = (async () => {
+  if (updateCheckInFlight) {
+    if (updateCheckInFlight.source === "manual") updateCheckInFlight.source = source;
+    return updateCheckInFlight.promise;
+  }
+  const check = { source, promise: null };
+  updateCheckInFlight = check;
+  check.promise = (async () => {
     try {
       const currentVersion = APP_VERSION;
-      broadcast("update-check-progress", { phase: "connecting", percent: 10, source });
+      broadcast("update-check-progress", { phase: "connecting", percent: 10, source: check.source });
       const release = await fetchLatestRelease("ReXx09", "Bockis-eDEX_Desktop_UI");
+      const source = check.source;
       broadcast("update-check-progress", { phase: "verifying", percent: 75, source });
       const comparison = compareVersions(release.version, currentVersion);
       if (comparison == null) throw new Error("Versionsformat konnte nicht verglichen werden");
@@ -875,16 +882,18 @@ async function checkForUpdates(source = "manual") {
       if (result.updateAvailable) broadcast("update-available", result);
       return result;
     } catch (error) {
-      const result = { ok: false, source, currentVersion: APP_VERSION, error: error.message };
+      const source = check.source;
+      const result = { ok: false, source, currentVersion: APP_VERSION, error: error?.message || String(error) };
+      lastUpdateResult = result;
       broadcast("update-check-progress", {
         phase: "error",
         percent: 100,
         source,
-        error: error.message || String(error)
+        error: result.error
       });
       appLog.error("update.check", "Updateprüfung fehlgeschlagen", {
         source,
-        error: error.message || String(error)
+        error: result.error
       });
       broadcast("update-check-result", result);
       return result;
@@ -892,7 +901,13 @@ async function checkForUpdates(source = "manual") {
       updateCheckInFlight = null;
     }
   })();
-  return updateCheckInFlight;
+  return check.promise;
+}
+
+function checkForStartupUpdates() {
+  if (startupUpdateRequested) return updateCheckInFlight?.promise ?? lastUpdateResult;
+  startupUpdateRequested = true;
+  return checkForUpdates("startup");
 }
 
 // Installs only the release main itself verified; the renderer merely triggers it.
@@ -1142,7 +1157,7 @@ if (!gotLock) {
         if (!desktopOverlayReady && !quitting) syncAllWindows();
       }, delay);
     });
-    scheduleStartupJob(() => { checkForUpdates("startup"); }, 5000);
+    scheduleStartupJob(checkForStartupUpdates, 5000);
     updateTimer = setInterval(() => { checkForUpdates("interval"); }, 6 * 60 * 60 * 1000);
 
     screen.on("display-added", () => scheduleSync("added"));
@@ -2585,6 +2600,11 @@ ipcMain.handle("check-for-updates", (event) => {
   return checkForUpdates("manual");
 });
 
+ipcMain.handle("check-for-startup-updates", (event) => {
+  requireTrustedWindow(event);
+  return checkForStartupUpdates();
+});
+
 ipcMain.handle("get-update-result", (event) => {
   requireTrustedWindow(event);
   return lastUpdateResult;
@@ -2605,25 +2625,21 @@ ipcMain.handle("install-update", (event) => {
 function customDataDirectory() {
   return settings?.desktopCustomizationDirectory || "";
 }
-function desktopCustomState() {
-  if (customDataDirectory() && !fs.existsSync(customDataDirectory())) throw new Error("Desktop-Speicherordner ist nicht verfügbar. Bitte den Speicherort wieder anschließen.");
-  const file = desktopCustomStore.filePath(app.getPath("userData"), customDataDirectory());
-  const data = desktopCustomStore.readFile(file);
-  // Migrating to a new eDEX profile? Restore portable favorites if no preferences exist.
-  if (data.favorites.length && !(settings.desktopFavorites || []).length) {
-    settings = saveSettings(app.getPath("userData"), { desktopFavorites: data.favorites.map(restoreDesktopFavorite).filter(Boolean) });
-  }
-  return { data, file, external: Boolean(customDataDirectory()) };
-}
 ipcMain.handle("desktop-custom-get", (event) => {
   requireTrustedWindow(event);
-  return desktopCustomState();
+  const directory = customDataDirectory();
+  const result = desktopCustomStore.load(app.getPath("userData"), directory);
+  if (result.data.favorites.length && !Array.isArray(settings.desktopFavorites)) {
+    settings = saveSettings(app.getPath("userData"), { desktopFavorites: result.data.favorites.map(restoreDesktopFavorite).filter(Boolean) });
+  }
+  return { ...result, favorites: settings.desktopFavorites, external: Boolean(directory) };
 });
-ipcMain.handle("desktop-custom-save", (event, data) => {
+ipcMain.handle("desktop-custom-save", (event, data, revision) => {
   requireTrustedWindow(event);
+  if (typeof revision !== "string" || !revision) throw new Error("Desktop-Konfiguration muss vor dem Speichern geladen werden.");
   const result = desktopCustomStore.save(app.getPath("userData"), customDataDirectory(), {
     ...data, favorites: (settings.desktopFavorites || []).map(portableDesktopFavorite)
-  });
+  }, { expectedRevision: revision });
   return { ...result, external: Boolean(customDataDirectory()) };
 });
 ipcMain.handle("desktop-custom-change-dir", async (event) => {
@@ -2679,7 +2695,7 @@ ipcMain.handle("desktop-custom-export", async (event) => {
     filters: [{ name: "BOCKIS Desktop Backup", extensions: ["json"] }]
   });
   if (pick.canceled || !pick.filePath) return null;
-  const data = desktopCustomState().data;
+  const { data } = desktopCustomStore.load(app.getPath("userData"), customDataDirectory());
   const payload = { ...data, favorites: Array.isArray(settings.desktopFavorites)
     ? settings.desktopFavorites.map(portableDesktopFavorite) : [] };
   // Save dialog grants the target. Backup includes portable inline icons and favorites.
@@ -2715,8 +2731,11 @@ ipcMain.handle("desktop-custom-save-favorites", (event, favorites) => {
   if (!Array.isArray(favorites)) throw new Error("Ungültige Favoriten");
   const clean = [...new Set(favorites.filter((entry) => typeof entry === "string" && entry.trim() && entry.length <= 2048).slice(0, 5000))];
   settings = saveSettings(app.getPath("userData"), { desktopFavorites: clean });
-  const current = desktopCustomState().data;
-  return desktopCustomStore.save(app.getPath("userData"), customDataDirectory(), { ...current, favorites: clean.map(portableDesktopFavorite) });
+  const directory = customDataDirectory();
+  const { data, revision } = desktopCustomStore.load(app.getPath("userData"), directory);
+  return desktopCustomStore.save(app.getPath("userData"), directory, {
+    ...data, favorites: clean.map(portableDesktopFavorite)
+  }, { expectedRevision: revision });
 });
 
 ipcMain.handle("desktop-custom-pick-icon", async (event) => {

@@ -4,7 +4,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const vm = require("node:vm");
 const store = require("../lib/desktop-customization-store");
+const { loadSettings, saveSettings } = require("../lib/settings-store");
 
 function temp(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-desktop-"));
@@ -55,9 +57,63 @@ test("selecting a directory with existing desktop metadata loads it without over
 test("corrupt JSON raises an error without silently discarding saved work", (t) => {
   const root = temp(t);
   const file = store.filePath(root);
+  const { revision } = store.load(root);
   fs.writeFileSync(file, "{not-json");
   assert.throws(() => store.readFile(file), /kann nicht gelesen/);
+  assert.throws(() => store.save(root, "", {}, { expectedRevision: revision }), /kann nicht gelesen/);
   assert.equal(fs.readFileSync(file, "utf8"), "{not-json");
+});
+test("an editor can only save against the desktop data it loaded", (t) => {
+  const root = temp(t);
+  const original = store.load(root);
+  const newer = store.save(root, "", { categories: [{ id: "c_games", name: "Games" }] });
+  assert.throws(() => store.save(root, "", {}, { expectedRevision: original.revision }), /wurde geändert/);
+  assert.deepEqual(store.load(root), newer);
+
+  const withFavorite = store.save(root, "", { ...newer.data, favorites: ["desktop://game.lnk"] });
+  assert.equal(withFavorite.revision, newer.revision);
+  const saved = store.save(root, "", { ...withFavorite.data, categories: [] }, { expectedRevision: newer.revision });
+  assert.deepEqual(saved.data.favorites, ["desktop://game.lnk"]);
+  assert.notEqual(saved.revision, newer.revision);
+});
+test("saving desktop styling cannot recreate an offline storage directory", (t) => {
+  const root = temp(t);
+  const storage = path.join(root, "external");
+  const { data, revision } = store.save(root, storage, { categories: [{ id: "c_games", name: "Games" }] });
+  const offline = path.join(root, "offline");
+  fs.renameSync(storage, offline);
+  assert.throws(() => store.save(root, storage, {}, { expectedRevision: revision }), /nicht verfügbar/);
+  assert.equal(fs.existsSync(storage), false);
+  assert.deepEqual(store.load(root, offline).data, data);
+});
+test("an empty saved favorites list wins over a stale portable backup", (t) => {
+  const userData = temp(t);
+  const directory = path.join(userData, "storage");
+  const original = store.save(userData, directory, { favorites: ["desktop://game.lnk"] });
+  let settings = saveSettings(userData, { desktopCustomizationDirectory: directory });
+  const main = fs.readFileSync(path.join(__dirname, "../main.js"), "utf8");
+  const handlers = new Map();
+  const context = vm.createContext({
+    settings, saveSettings, fs, path,
+    app: { getPath: () => userData },
+    resolveDesktop: () => path.join(userData, "Desktop"),
+    desktopCustomStore: store,
+    ipcMain: { handle: (name, callback) => handlers.set(name, callback) },
+    requireTrustedWindow() {}
+  });
+  vm.runInContext(main.slice(main.indexOf("function customDataDirectory()"), main.indexOf('ipcMain.handle("desktop-custom-pick-icon"')), context);
+  const get = () => handlers.get("desktop-custom-get")({});
+  assert.throws(() => handlers.get("desktop-custom-save")({}, {}), /vor dem Speichern geladen/);
+  assert.deepEqual(Array.from(get().favorites), [path.join(userData, "Desktop", "game.lnk")]);
+
+  handlers.get("desktop-custom-save-favorites")({}, []);
+  assert.deepEqual(loadSettings(userData).desktopFavorites, []);
+  assert.deepEqual(store.load(userData, directory).data.favorites, []);
+
+  store.save(userData, directory, original.data);
+  context.settings = loadSettings(userData);
+  assert.deepEqual(Array.from(get().favorites), []);
+  assert.deepEqual(loadSettings(userData).desktopFavorites, []);
 });
 test("renderer, preload and Desktop context menu expose the metadata editor", () => {
   const root = path.join(__dirname, "..");

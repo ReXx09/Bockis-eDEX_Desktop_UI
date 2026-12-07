@@ -19,6 +19,19 @@ test('concurrent file renames preserve both original contents', async t=>{
  assert.equal(result.filter(x=>x.status==='fulfilled').length,1);
  assert.equal(fs.readFileSync(dest,'utf8'),'A');assert.equal(fs.readFileSync(b,'utf8'),'B');
 });
+test('changing only letter case preserves the file and folder on disk', async (t) => {
+  const dir = tmp(t);
+  const originalFile = path.join(dir, 'File.txt');
+  const originalFolder = path.join(dir, 'Folder');
+  fs.writeFileSync(originalFile, 'content');
+  fs.mkdirSync(originalFolder);
+
+  const file = await renameItem(originalFile, 'FILE.txt');
+  const folder = await renameItem(originalFolder, 'FOLDER');
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['FILE.txt', 'FOLDER']);
+  assert.equal(fs.readFileSync(file.path, 'utf8'), 'content');
+  assert.equal(fs.statSync(folder.path).isDirectory(), true);
+});
 test('external file appearing during rename is not overwritten',async t=>{
  const dir=tmp(t), from=path.join(dir,'a'),to=path.join(dir,'b');fs.writeFileSync(from,'A');
  const link=fsp.link;fsp.link=async(a,b)=>{fs.writeFileSync(b,'external');return link(a,b);};

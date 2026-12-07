@@ -1,6 +1,7 @@
 (() => {
   "use strict";
   let config = { version: 1, categories: [], items: {}, favorites: [] };
+  let revision = "";
   let savedFile = "";
   let external = false;
   let changed = null;
@@ -23,26 +24,32 @@
   const emojis = ["", "🎮", "🕹️", "🚀", "⚔️", "🎯", "🎲", "🧩", "💿", "🗂️", "📁", "⭐", "🖥️", "🌐"];
   const el = (id, root = document) => root.querySelector(`#${id}`);
 
+  function applySnapshot(result) {
+    config = result.data;
+    revision = result.revision;
+    savedFile = result.file;
+    external = result.external;
+    window.edexDesktopCustomizations.loadError = null;
+    notify();
+    return result;
+  }
   async function init() {
     try {
-      const result = await window.edex.desktopCustomGet();
-      config = result.data;
-      savedFile = result.file;
-      external = result.external;
-      notify();
+      return applySnapshot(await window.edex.desktopCustomGet());
     } catch (error) {
-      // Keep last known state if an external drive is unavailable. Never overwrite it.
+      revision = "";
       console.error("BOCKIS desktop customization load failed:", error);
       window.edexDesktopCustomizations.loadError = error.message;
     }
   }
   async function save(next) {
-    const result = await window.edex.desktopCustomSave(next);
-    config = result.data;
-    savedFile = result.file;
-    external = result.external;
-    notify();
-    return result;
+    if (!revision) throw new Error(window.edexDesktopCustomizations.loadError || "Bitte den Desktop-Editor erneut öffnen.");
+    try {
+      return applySnapshot(await window.edex.desktopCustomSave(next, revision));
+    } catch (error) {
+      revision = "";
+      throw error;
+    }
   }
   function categories() { return config.categories.map((item) => ({ ...item })); }
   function matches(item, filter) {
@@ -104,6 +111,7 @@
   }
   async function editItem(item) {
     if (!item?.path) return;
+    if (!revision) await init();
     const original = dataFor(item);
     let customIcon = String(original.icon || "").startsWith("data:image/") ? original.icon : "";
     const selectedEmoji = customIcon ? "" : (original.icon || "");
@@ -156,7 +164,8 @@
       } catch (error) { dialogError(modal, error); }
     };
   }
-  function manager() {
+  async function manager() {
+    if (!revision) await init();
     let selectedCategory = "";
     const { modal, close } = showModal(translate("manageTitle", "Desktop-Kategorien und Sicherung"), "");
     const body = modal.querySelector(".bockis-custom-body");
@@ -220,9 +229,8 @@
         try {
           const res = await window.edex.desktopCustomChangeDirectory();
           if (!res) return;
-          config = res.data; savedFile = res.file; external = res.external;
-          window.edexDesktopCustomizations.loadError = null;
-          notify(); render();
+          applySnapshot(res);
+          render();
         } catch (error) { dialogError(modal, error); }
       };
       el("bockis-export", modal).onclick = async () => {
@@ -234,12 +242,12 @@
         try {
           const res = await window.edex.desktopCustomImport(true);
           if (!res) return;
-          config = res.data; savedFile = res.file; external = res.external;
           if (window.edexRendererState) {
             window.edexRendererState.desktopFavorites = res.favorites || [];
             window.edexRendererState.settings.desktopFavorites = res.favorites || [];
           }
-          notify(); render();
+          applySnapshot(res);
+          render();
         } catch (error) { dialogError(modal, error); }
       };
     }
