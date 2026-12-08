@@ -24,3 +24,9 @@ Theme Studio besitzt bereits eine visuelle Theme-Bibliothek (`renderThemeLibrary
 ## Grenzen
 
 Die neuen Designs sind statisch. Die vorhandene globale Windows-Hintergrundlogik und das Verhalten bei einem ausgewählten eigenen Windows-Hintergrundbild bleiben unverändert; ein benutzerdefiniertes Bild hat weiterhin Vorrang. Individuelle Monitor-Wallpapers werden in der Vorschau wie bisher berücksichtigt, aber diese Version baut die native globale Windows-Anwendung nicht zu einer neuen monitorindividuellen Renderpipeline um. Miniaturen und Geometrie sind Simulationen; die native Windows-Skalierung und tatsächliche Hintergrunddarstellung sind auf dem Zielgerät zu prüfen. Keine Aussagen zu realen CPU-/RAM-Einsparungen. Installer nicht gebaut, native Windows-/Electron-Abnahme steht aus.
+
+## 08.12.2026 · Kachelraster in Hintergrund & Effekte
+
+Die feste Höhe normaler Dialogschaltflächen begrenzte die Zeilen der Hintergrundgalerie. Die gewachsenen Miniaturen ragten deshalb aus ihren Kacheln bis in die nächste Zeile und den Bereich **Windows-Hintergrundbild**. Die Kachelhöhe richtet sich jetzt nach Miniatur, Innenabstand und Titel.
+
+Ein separates Electron-Testfenster reproduzierte den Überlauf mit dem bisherigen Stylesheet und prüfte die korrigierten 18 Kacheln in einem Raster mit einer, zwei und drei Spalten. Mausvorschau und Auswahl wurden mit dem vorhandenen Picker getestet. Die Projekttestsuite meldete 700 bestandene und einen übersprungenen Test.
