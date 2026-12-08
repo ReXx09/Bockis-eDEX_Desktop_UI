@@ -70,8 +70,8 @@ test("A renderer gets two retries and repeated failures take the normal quit pat
   webContents.reload = () => { loads += 1; };
   const context = {
     win: { id: 1, webContents, isDestroyed: () => false }, display: { id: 2 }, quitting: false,
-    performance: { now: () => now }, console: { error() {} }, appLog: { error() {} },
-    process: { argv: [] }, SAFE_GPU_ARGUMENT: "--bockis-safe-gpu",
+    performance: { now: () => now }, appLog: { error() {} },
+    getSampledCpuLoad: () => 38, safeGpuMode: true,
     stopWindowTerminalSessions() {},
     app: { quit() { quits += 1; context.quitting = true; } },
     setTimeout(callback, delay) {
@@ -104,9 +104,11 @@ test("renderer crashes relaunch once with the safe GPU fallback when supported",
   const webContents = new EventEmitter();
   let relaunched = null;
   let quits = 0;
+  const errors = [];
   const context = {
     win: { id: 1, webContents, isDestroyed: () => false }, display: { id: 2 }, quitting: false,
-    performance: { now: () => 0 }, console: { error() {} }, appLog: { error() {}, warn() {} },
+    performance: { now: () => 0 }, appLog: { error: (...args) => errors.push(args), warn() {} },
+    getSampledCpuLoad: () => 96, safeGpuMode: false,
     SAFE_GPU_ARGUMENT: "--bockis-safe-gpu",
     stopWindowTerminalSessions() {},
     app: {
@@ -122,6 +124,70 @@ test("renderer crashes relaunch once with the safe GPU fallback when supported",
   assert.equal(relaunched.args.length, 1);
   assert.equal(relaunched.args[0], "--bockis-safe-gpu");
   assert.equal(quits, 1);
+  assert.equal(errors[0][0], "desktop.renderer-gone");
+  assert.equal(errors[0][2].reason, "crashed");
+  assert.equal(errors[0][2].exitCode, -1);
+  assert.equal(errors[0][2].systemCpu, 96);
+});
+
+test("startup CPU reporting uses existing samples, rate limits high load and stops after 90 seconds", () => {
+  let now = 0;
+  let cpu = 99;
+  let collectionCount = 0;
+  const scheduled = [];
+  const logs = [];
+  const context = {
+    performance: { now: () => now },
+    app: { getAppMetrics() {
+      collectionCount++;
+      return [{ pid: 12, type: "GPU", cpu: { percentCPUUsage: 66 } }];
+    } },
+    resourceSnapshot: require("../lib/resource-status").snapshot,
+    getSampledCpuLoad: () => cpu,
+    scheduleStartupJob: (sample, delay) => scheduled.push({ sample, delay }),
+    appLog: { warn: (...args) => logs.push(args) },
+    safeGpuMode: true
+  };
+  vm.runInNewContext(section(main, "function startStartupCpuDiagnostics", "function logGpuProcessExit"), context);
+  context.startStartupCpuDiagnostics();
+  const sampleAt = (time) => {
+    now = time;
+    const { sample, delay } = scheduled.shift();
+    assert.equal(delay, 2000);
+    sample();
+  };
+  sampleAt(2000);
+  sampleAt(4000);
+  cpu = 24;
+  sampleAt(12_000);
+  cpu = 95;
+  sampleAt(14_000);
+  sampleAt(91_000);
+  assert.equal(scheduled.length, 0);
+  assert.equal(collectionCount, 5);
+  assert.deepEqual(logs.map(([event, , details]) => [event, details.systemCpu, details.cpuTotal, details.safeGpuMode]), [
+    ["desktop.startup-cpu", 99, 66, true],
+    ["desktop.startup-cpu", 95, 66, true]
+  ]);
+});
+
+test("an unexpected Electron GPU exit is logged separately from window renderers", () => {
+  const logs = [];
+  const context = {
+    quitting: false,
+    getSampledCpuLoad: () => 88,
+    appLog: { error: (...args) => logs.push(args) },
+    safeGpuMode: true
+  };
+  vm.runInNewContext(section(main, "function logGpuProcessExit", "let exitDesktopRestore"), context);
+  context.logGpuProcessExit({}, { type: "Utility", reason: "crashed", exitCode: 23 });
+  context.logGpuProcessExit({}, { type: "GPU", reason: "clean-exit", exitCode: 0 });
+  context.logGpuProcessExit({}, { type: "GPU", reason: "crashed", exitCode: -1 });
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0][0], "desktop.gpu-process-gone");
+  assert.equal(logs[0][2].reason, "crashed");
+  assert.equal(logs[0][2].exitCode, -1);
+  assert.equal(logs[0][2].systemCpu, 88);
 });
 
 test("Closing the task menu releases its document listeners", () => {

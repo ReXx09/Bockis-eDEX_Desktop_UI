@@ -6,6 +6,7 @@
 | --- | --- |
 | 07.12.2026 | Desktopbetrieb, Systemlast und vorhandene Integrationen geprüft. |
 | 07.12.2026 | Installierten Build auf zwei Monitoren gestartet und Last gemessen. Verknüpfungsstart, Absturzbehandlung und Task-Dock-Kontextmenü im Projekt repariert. |
+| 08.12.2026 | Gleichzeitige Renderer-Ausfälle abgeglichen, Startdiagnose ergänzt und parallele PowerShell-Abfragen zusammengeführt. |
 
 ## Live-Messung
 
@@ -41,3 +42,18 @@ Die relevanten Implementierungen liegen in [Renderer](../../../src/renderer.js),
 - Das Task-Dock-Kontextmenü räumt die Dokument-Listener beim Schließen auf. Die [Laufzeittests](../../../test/desktop-runtime.test.js) prüfen die Reparaturen. Die Projekttestsuite meldete 676 bestandene Tests, einen übersprungenen Test und keinen fehlgeschlagenen Test.
 
 Für eine Freigabe zum unbeaufsichtigten Dauerbetrieb fehlen eine längere Lastmessung mit aktivierter Live-Taskleiste und Praxistests mit Standby, Explorer-Neustart, Monitorwechsel, gemischter DPI-Skalierung und Vollbildspielen. Steam-Spielstart und der Betrieb mit einem Stream Deck wurden in diesem Durchlauf nicht praktisch geprüft.
+
+## Renderer-Ausfälle und CPU-Spitzen am 08.12.2026
+
+| Ortszeit | Befund |
+| --- | --- |
+| 00:17 und 00:19 | Die beiden Fenster-Renderer fielen mehrmals im Abstand von 29 bis 63 Millisekunden aus. Die kurzen Neuladungen führten weitere Startarbeiten aus. Bei wiederholten Ausfällen protokollierte die Desktop-Wiederherstellung `crashed` und Exitcode `-1`. |
+| 00:38 bis 00:41 | Windows installierte den NVIDIA-Treiber `32.0.16.2147`. Die ersten Ausfälle waren davor erfasst. |
+| 00:54 | Beim ersten von zwei weiteren Fenster-Renderer-Ausfällen löste BOCKIS den Neustart ohne Hardwarebeschleunigung aus. |
+| 00:58 | Beide Fenster-Renderer fielen auch nach diesem Neustart erneut aus. |
+
+Die älteren Einträge `render-process-gone` betreffen die Fenster-Renderer. Für den separaten GPU-Prozess verwendet Electron `child-process-gone` mit dem Typ `GPU`. Die Windows-Fehlerberichte im Prüfzeitraum verweisen auf ältere WATCHDOG-Dumps. Die Ursache der Renderer-Ausfälle und die Zuordnung der gemeldeten 100-%-CPU-Spitze bleiben offen. [Electron-Dokumentation zu Absturzereignissen](https://www.electronjs.org/docs/latest/tutorial/crash-reporting)
+
+Der Projektstand protokolliert jetzt Renderer- und GPU-Ausfälle mit eigenen Ereignissen. Der Start protokolliert den Grafikmodus und, sobald Electron sie bereitstellt, die Grafikfunktionen. In den ersten 90 Sekunden schreibt BOCKIS bei hoher Systemlast den Systemwert und die CPU-Anteile der Electron-Prozesse in das lokale Protokoll. Die Messung verwendet den bereits erfassten Systemwert und endet automatisch. Externe Helfer erscheinen in der Systemlast.
+
+Gleichzeitige identische PowerShell-Leseabfragen beider Monitore teilen sich eine Ausführung, etwa für die Windows-Speicher- und Prozessdaten. Spätere Abfragen erhalten eine frische Messung. Die Fehlerpfade, Messgrenzen und Abfragebündelung sind durch gezielte Tests abgedeckt. Die Suite meldete 700 bestandene und einen übersprungenen Projekttest.

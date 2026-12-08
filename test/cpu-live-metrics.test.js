@@ -1,5 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const vm = require("node:vm");
 const { normalizeCpuLiveMetrics } = require("../lib/cpu-live-metrics");
 
 test("Uses the aggregate Windows CPU frequency and I/O counters", () => {
@@ -31,4 +34,26 @@ test("Leaves live readings unavailable when Windows counters are missing", () =>
   assert.equal(metrics.currentGHz, null);
   assert.equal(metrics.ioAvailable, false);
   assert.equal(metrics.ioBps, 0);
+});
+
+test("concurrent monitor reads share one PowerShell query and a later read starts fresh", async () => {
+  const source = readFileSync(join(__dirname, "..", "lib", "net-info.js"), "utf8");
+  const commands = [];
+  const script = source.slice(source.indexOf("const pendingPsQueries"), source.indexOf("function parseJson"));
+  const runPs = vm.runInNewContext(`${script}\nrunPs;`, {
+    execFile: (_file, args, options, done) => commands.push({ command: args.at(-1), timeout: options.timeout, done })
+  });
+  const first = runPs("processes", 4500);
+  const mirror = runPs("processes", 4500);
+  const memory = runPs("memory", 1800);
+  assert.equal(first, mirror);
+  assert.deepEqual(commands.map(({ command }) => command), ["processes", "memory"]);
+  commands[0].done(null, " process list ");
+  commands[1].done(new Error("timeout"));
+  assert.equal(await first, "process list");
+  assert.equal(await memory, "");
+  const next = runPs("processes", 4500);
+  assert.equal(commands.length, 3);
+  commands[2].done(null, "new sample");
+  assert.equal(await next, "new sample");
 });

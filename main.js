@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, screen, Tray, Menu, nativeImage, clipboard, desktopCapturer, systemPreferences, nativeTheme, powerMonitor } = require("electron");
 const SAFE_GPU_ARGUMENT = "--bockis-safe-gpu";
-if (process.argv.includes(SAFE_GPU_ARGUMENT)) app.disableHardwareAcceleration();
+const safeGpuMode = process.argv.includes(SAFE_GPU_ARGUMENT);
+if (safeGpuMode) app.disableHardwareAcceleration();
 const APP_VERSION = String(require("./package.json").displayVersion || app.getVersion());
 const LATEST_RELEASE_URL = "https://github.com/ReXx09/Bockis-eDEX_Desktop_UI/releases/latest";
 const { execFile, spawn } = require("child_process");
@@ -74,7 +75,8 @@ const { listDrives } = require("./lib/drives");
 const fileSearch = require("./lib/file-search");
 const { commitLoginSettings } = require("./lib/login-settings-transaction");
 const { loadNotes, addNote, updateNote, removeNote } = require("./lib/calendar-store");
-const { getNetStatus, getLiveConnections, getTrafficSample, getCpuMetrics, getMemMetrics, getSysMetrics, loadGlobeGrid, getHardwareInfo, getTopProcesses, getWeather } = require("./lib/net-info");
+const { getNetStatus, getLiveConnections, getTrafficSample, getCpuMetrics, getSampledCpuLoad, getMemMetrics, getSysMetrics, loadGlobeGrid, getHardwareInfo, getTopProcesses, getWeather } = require("./lib/net-info");
+const { snapshot: resourceSnapshot } = require("./lib/resource-status");
 const { createHardwareMonitor } = require("./lib/hardware-monitor");
 const hardwareMonitor = createHardwareMonitor({
   platform: process.platform,
@@ -221,6 +223,38 @@ const startupTimers = new Set();
 function scheduleStartupJob(fn, delay) {
   const timer = setTimeout(() => { startupTimers.delete(timer); if (!quitting) fn(); }, delay);
   startupTimers.add(timer);
+}
+function startStartupCpuDiagnostics() {
+  const started = performance.now();
+  let lastHighLoad = -Infinity;
+  app.getAppMetrics();
+  const sample = () => {
+    const now = performance.now();
+    const elapsedMs = Math.round(now - started);
+    if (elapsedMs >= 90_000) return;
+    const metrics = app.getAppMetrics();
+    const systemCpu = getSampledCpuLoad();
+    if (systemCpu >= 85 && now - lastHighLoad >= 10_000) {
+      lastHighLoad = now;
+      const { processes, cpuTotal } = resourceSnapshot(metrics);
+      appLog.warn("desktop.startup-cpu", "Hohe CPU-Auslastung während des Starts", {
+        systemCpu, cpuTotal, processes, elapsedMs, safeGpuMode
+      });
+    }
+    scheduleStartupJob(sample, 2000);
+  };
+  scheduleStartupJob(sample, 2000);
+}
+
+function logGpuProcessExit(_event, details) {
+  if (quitting || details.type !== "GPU" || details.reason === "clean-exit") return;
+  appLog.error("desktop.gpu-process-gone", "Electron-GPU-Prozess ausgefallen", {
+    reason: details.reason,
+    exitCode: details.exitCode,
+    systemErrorCode: details.systemErrorCode,
+    systemCpu: getSampledCpuLoad(),
+    safeGpuMode
+  });
 }
 let exitDesktopRestore = null;
 let desktopOverlayReady = false;
@@ -683,18 +717,16 @@ function createWindowForDisplay(display, index) {
   const rendererFailures = [];
   let rendererReloadTimer = null;
   win.webContents.on("render-process-gone", (_e, details) => {
-    console.error("render-process-gone", display.id, details);
     stopWindowTerminalSessions(win.id);
     if (quitting || win.isDestroyed()) return;
 
-    if (details.reason === "crashed"
-      && !process.argv.includes(SAFE_GPU_ARGUMENT)
-      && typeof app.relaunch === "function") {
-      appLog.warn("desktop.renderer-gpu-fallback", "Renderer-Ausfall; BOCKIS startet mit deaktivierter GPU-Beschleunigung neu.", {
-        displayId: display.id,
-        reason: details.reason,
-        exitCode: details.exitCode
-      });
+    const failure = {
+      displayId: display.id, reason: details.reason, exitCode: details.exitCode,
+      systemCpu: getSampledCpuLoad(), safeGpuMode
+    };
+    appLog.error("desktop.renderer-gone", "Fenster-Renderer ausgefallen", failure);
+    if (details.reason === "crashed" && !safeGpuMode && typeof app.relaunch === "function") {
+      appLog.warn("desktop.renderer-gpu-fallback", "Renderer-Ausfall. BOCKIS startet mit deaktivierter GPU-Beschleunigung neu.", failure);
       app.relaunch({
         args: [...process.argv.slice(1).filter((arg) => arg !== SAFE_GPU_ARGUMENT), SAFE_GPU_ARGUMENT]
       });
@@ -708,9 +740,7 @@ function createWindowForDisplay(display, index) {
     if (rendererFailures.length >= 3) {
       clearTimeout(rendererReloadTimer);
       rendererReloadTimer = null;
-      appLog.error("desktop.renderer-recovery", "Wiederholte Renderer-Ausfälle. Der Windows-Desktop wird wiederhergestellt.", {
-        displayId: display.id, reason: details.reason, exitCode: details.exitCode
-      });
+      appLog.error("desktop.renderer-recovery", "Wiederholte Renderer-Ausfälle. Der Windows-Desktop wird wiederhergestellt.", failure);
       // The normal quit path releases embedded windows and restores the desktop.
       app.quit();
       return;
@@ -1053,6 +1083,15 @@ if (!gotLock) {
   startupTask = app.whenReady().then(async () => {
     if (quitting) return;
     appLog.init(app.getPath("userData"));
+    appLog.info("desktop.graphics-mode", "Grafikmodus beim Start", { safeGpuMode, electron: process.versions.electron });
+    app.once("gpu-info-update", () => {
+      const { gpu_compositing: compositing, webgl } = app.getGPUFeatureStatus();
+      appLog.info("desktop.gpu-status", "Electron-Grafikfunktionen", {
+        hardwareAcceleration: app.isHardwareAccelerationEnabled(), compositing, webgl
+      });
+    });
+    app.on("child-process-gone", logGpuProcessExit);
+    startStartupCpuDiagnostics();
     if (process.platform === "win32" && app.isPackaged) appLog.info("app.admin", "Administratorrechte beim Start bestätigt");
     desktopRecovery = makeDesktopRecovery();
     try {
@@ -4077,7 +4116,7 @@ ipcMain.handle("connect-manager-copy-token", event => { requireConnectWindow(eve
 ipcMain.handle("connect-manager-test", event => { requireConnectWindow(event); return connectManager.test(); });
 ipcMain.handle("get-resource-status", (event) => {
   requireTrustedWindow(event);
-  return require("./lib/resource-status").snapshot(app.getAppMetrics(), hardwareMonitor.status(), connectManager.status().stats);
+  return resourceSnapshot(app.getAppMetrics(), hardwareMonitor.status(), connectManager.status().stats);
 });
 ipcMain.handle("save-performance-profile", (event, profile, expected) => {
   const win = requireTrustedWindow(event);
