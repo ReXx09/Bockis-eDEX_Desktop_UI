@@ -5411,6 +5411,7 @@ dialog.edex-themed-dialog.settings-preset-compare-dialog {width:min(1120px,94vw)
 .settings-design-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,124px),1fr));gap:7px;}
 .settings-modal .settings-design-tile {display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:.35rem;min-width:0;margin:0;padding:.3rem;white-space:normal;text-align:center;border:1px solid var(--settings-line,currentColor);background:var(--settings-surface,transparent);color:var(--settings-ink,currentColor);cursor:pointer;}
 .settings-design-sample {display:flex;align-items:center;justify-content:center;aspect-ratio:16/9;min-width:0;overflow:hidden;background:var(--color_light_black,#080e12);border:1px solid rgba(var(--color_r),var(--color_g),var(--color_b),.22);}
+.settings-modal .settings-design-tile:not(.settings-design-tile-inner-label)>.settings-design-sample {width:100%;height:5.5rem;min-height:5.5rem;aspect-ratio:auto;flex:none;}
 .settings-design-sample img {display:block;width:100%;height:100%;object-fit:fill;transition:transform 150ms ease;}
 .settings-design-tile:hover .settings-design-sample img,.settings-design-tile:focus-visible .settings-design-sample img {transform:scale(1.13);}
 .settings-modal .settings-design-tile[aria-pressed=true] {border-color:#72eaff;box-shadow:inset 0 0 0 1px #72eaff;}
