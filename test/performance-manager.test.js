@@ -44,6 +44,23 @@ test('Changing a running effects profile re-arms existing polling timers only an
  assert.equal(effects.performanceStatus().intervals.globe,500);assert.equal(effects.performanceStatus().active.sensor,true);effects.stop();assert.equal(timers.size,0);
  effects.setPerformanceProfile(policy.modes.standard);assert.equal(timers.size,0);assert.equal(effects.performanceStatus().active.sensor,false);
 });
+test('Hardware polling ignores setup-only markers outside the active workspace',()=>{
+ let next=1;const timers=new Map();
+ const workspace={querySelector:()=>null};
+ const document={
+  getElementById:id=>id==='workspace'?workspace:null,
+  querySelector:s=>s.includes('data-hardware-status')?{}:null,
+  querySelectorAll:()=>[],
+  visibilityState:'visible'
+ };
+ const window={edexPerformanceProfile:policy};
+ const sandbox={window,document,setInterval:(fn,ms)=>{const id=next++;timers.set(id,ms);return id;},clearInterval:id=>timers.delete(id)};
+ vm.runInNewContext(source('src/edex-effects.js'),sandbox);
+ const effects=window.edexEffects;effects.start();
+ assert.equal(effects.performanceStatus().active.sensor,false);
+ assert.equal([...timers.values()].includes(policy.defaults.sensorMs),false);
+ effects.stop();
+});
 test('Performance IPC only permits trusted monitor windows and does not invoke layout rebuild or global settings broadcast',()=>{
  const main=source('main.js'),preload=source('preload.js'),renderer=source('src/renderer.js'),html=source('src/index.html');
  const handlers=main.slice(main.indexOf('ipcMain.handle("get-resource-status"'),main.indexOf('ipcMain.handle("get-net-status"'));

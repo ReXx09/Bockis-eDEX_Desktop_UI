@@ -847,8 +847,9 @@
       if (immediate) refreshSys();
       sysTimer = setInterval(() => { if (pageActive()) refreshSys(); }, timings.sys);
     }
-    const hasHardwareInfo = Boolean(document.getElementById("mod_hardwareInspector"));
-    const hasHardwarePanel = Boolean(document.querySelector("[data-hardware-status], [data-hardware-sensors]"));
+    const workspace = document.getElementById("workspace") || document;
+    const hasHardwareInfo = Boolean(workspace.querySelector("#mod_hardwareInspector"));
+    const hasHardwarePanel = Boolean(workspace.querySelector("[data-hardware-status], [data-hardware-sensors]"));
     if (immediate && hasHardwareInfo) refreshHardware();
     if (hasHardwarePanel) {
       if (immediate) refreshHardwareSensors();
