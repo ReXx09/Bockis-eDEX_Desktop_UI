@@ -216,47 +216,47 @@ This release consolidates internal development milestones 4.0–4.9.10 since the
 ### Internal milestone 4.8 – Clean Settings (application 1.2.8.1)
 
 - Six main categories, 23 standard pages and 24 expert routes; combine zone controls, hide advanced tools by default, simplify navigation and enlarge the single preview.
-- Details: [`UNIFIED-SETTINGS-4.8-CLEAN.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.8-CLEAN.md).
+- Details: [Settings 4.8](docs/development-reports/settings/UNIFIED-SETTINGS-3-4.md#settings-48).
 
 ### Internal milestone 4.7 – Interactive Live Preview (application 1.2.8.1)
 
 - Selectable panels, dock and zones link to their settings; object dimensions, zoom, geometry differences and bounded user wallpaper thumbnails.
-- Details: [`UNIFIED-SETTINGS-4.7-INTERACTIVE.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.7-INTERACTIVE.md).
+- Details: [Settings 4.7](docs/development-reports/settings/UNIFIED-SETTINGS-3-4.md#settings-47).
 
 ### Internal milestone 4.6 – Smart Control Center (application 1.2.8.1)
 
 - Clickable dirty areas, navigation markers, section reset to saved baseline, contextual preview help and keyboard search.
-- Details: [`UNIFIED-SETTINGS-4.6-SMART.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.6-SMART.md).
+- Details: [Settings 4.6](docs/development-reports/settings/UNIFIED-SETTINGS-3-4.md#settings-46).
 
 ### Internal milestone 4.5 – UX & Live (application 1.2.8.1)
 
 - Six background simulations, code-rain sample, pixel zone editor, Windows integration grouping and coordinated save/retry of settings and performance profiles.
-- Details: [`UNIFIED-SETTINGS-4.5-UX.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.5-UX.md).
+- Details: [Settings 4.5](docs/development-reports/settings/UNIFIED-SETTINGS-3-4.md#settings-45).
 
 ### Internal milestone 4.4 – eDEX UI (application 1.2.8.1)
 
 - Replace narrow tables with settings groups, improve search and labels, dock-frame and grid-opacity previews, D-pad behavior and route standalone Theme Studio into Settings.
-- Details: [`UNIFIED-SETTINGS-4.4-UX.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.4-UX.md).
+- Details: [Settings 4.4](docs/development-reports/settings/UNIFIED-SETTINGS-3-4.md#settings-44).
 
 ### Internal milestone 4.3 – Central Preview (application 1.2.8.1)
 
 - One shared preview container for all 24 routes; integrate layout, theme, Windows, preset, Connect and performance views; fix studio and Connect navigation.
-- Details: [`UNIFIED-SETTINGS-4.3-ZENTRALE-VORSCHAU.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.3-ZENTRALE-VORSCHAU.md).
+- Details: [Settings 4.3](docs/development-reports/settings/UNIFIED-SETTINGS-3-4.md#settings-43).
 
 ### Internal milestone 4.2 – D-Pad (application 1.2.8.1)
 
 - Raster-aligned zone editing with direction controls, step sizes, pixel and cell values and minimum bounds.
-- Details: [`UNIFIED-SETTINGS-4.2-DPAD.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.2-DPAD.md).
+- Details: [Settings 4.2](docs/development-reports/settings/UNIFIED-SETTINGS-3-4.md#settings-42).
 
 ### Internal milestone 4.1 – Live Focus (application 1.2.8.1)
 
 - Contextual focus, cyan highlights, active menu labels and preserved conflict warnings.
-- Details: [`UNIFIED-SETTINGS-4.1-LIVE-FOKUS.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.1-LIVE-FOKUS.md).
+- Details: [Settings 4.1](docs/development-reports/settings/UNIFIED-SETTINGS-3-4.md#settings-41).
 
 ### Internal milestone 4.0 – Consolidation (application 1.2.8.1)
 
 - Correct dirty-state tracking, stale draft handling, validation, workspace rebuild behavior, preset synchronization and native preview lifecycle.
-- Details: [`UNIFIED-SETTINGS-4.0.md`](docs/development-reports/settings/UNIFIED-SETTINGS-4.0.md).
+- Details: [Settings 4.0](docs/development-reports/settings/UNIFIED-SETTINGS-3-4.md#settings-40).
 
 ## [1.2.8.1] - 2026-11-30
 

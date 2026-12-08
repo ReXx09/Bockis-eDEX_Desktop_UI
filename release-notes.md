@@ -105,13 +105,13 @@ Dieses Archiv enthält den Quellcode, keinen fertig gebauten oder signierten Ins
 
 # Interner Entwicklungsstand v1.2.19.0 – Visual Theme Studio
 
-Unified Settings 4.9.10: visuelle Kacheln für Rahmen, HUD und Scrollleisten sowie typografische Dropdowns. Keine zusätzlichen Vorschaufenster. Siehe `docs/development-reports/audits-and-releases/BOCKIS-4.9.10-Visual-Theme-Studio-Report.md`. Kein fertig gebauter Windows-Installer.
+Unified Settings 4.9.10: visuelle Kacheln für Rahmen, HUD und Scrollleisten sowie typografische Dropdowns. Keine zusätzlichen Vorschaufenster. Siehe [Visual Theme Studio 4.9.10](docs/development-reports/audits-and-releases/BOCKIS-DESIGN-UND-ONBOARDING-4.9.md#visual-theme-studio-4910). Kein fertig gebauter Windows-Installer.
 
 ---
 
 # Interner Entwicklungsstand v1.2.18.0 – Standard Theme Refresh
 
-Unified Settings 4.9.9: 22 überarbeitete Standard-Themes, individuelle Akzent- und Textfarben, verschiedene Schriftkombinationen, Panelrahmen, HUD-Layouts und Scrollleisten. Benutzer-Themes und Hintergrund-Einstellungen bleiben erhalten. Siehe `docs/development-reports/audits-and-releases/BOCKIS-4.9.9-Standard-Theme-Report.md`. Kein fertig gebauter Windows-Installer.
+Unified Settings 4.9.9: 22 überarbeitete Standard-Themes, individuelle Akzent- und Textfarben, verschiedene Schriftkombinationen, Panelrahmen, HUD-Layouts und Scrollleisten. Benutzer-Themes und Hintergrund-Einstellungen bleiben erhalten. Siehe [Standard Themes 4.9.9](docs/development-reports/audits-and-releases/BOCKIS-DESIGN-UND-ONBOARDING-4.9.md#standard-themes-499). Kein fertig gebauter Windows-Installer.
 
 ---
 
@@ -129,43 +129,43 @@ Unified Settings 4.9.7: Größere gelbe Überschrift und feiner theme-unabhängi
 
 # Interner Entwicklungsstand v1.2.15.0 – Update Onboarding
 
-Unified Settings 4.9.6: Versionsabhängiger Update-Start, geschütztes Standard-Preset, Auswahl bestehender Presets und Update-Tourguide. Siehe `docs/development-reports/audits-and-releases/BOCKIS-4.9.6-Update-Onboarding-Report.md`. Kein fertig gebauter Windows-Installer.
+Unified Settings 4.9.6: Versionsabhängiger Update-Start, geschütztes Standard-Preset, Auswahl bestehender Presets und Update-Tourguide. Siehe [Onboarding 4.9.6](docs/development-reports/audits-and-releases/BOCKIS-DESIGN-UND-ONBOARDING-4.9.md#onboarding-496). Kein fertig gebauter Windows-Installer.
 
 ---
 
 # Interner Entwicklungsstand v1.2.14.0 – Herausgeberwechsel und Größenanalyse
 
-Herausgeber ReXx09; `npm run size:report` analysiert die Installation ohne Änderungen. Originale Urheberhinweise bleiben erhalten. Siehe `docs/development-reports/audits-and-releases/BOCKIS-4.9.5-Publisher-Size-Report.md`.
+Herausgeber ReXx09; `npm run size:report` analysiert die Installation ohne Änderungen. Originale Urheberhinweise bleiben erhalten. Siehe [Herausgeber und Installationsgröße 4.9.5](docs/development-reports/audits-and-releases/BOCKIS-STABILITAETSARCHIV-4.8-4.9.5.md#herausgeber-495).
 
 ---
 
 # Interner Entwicklungsstand v1.2.14.0 – RC4 Windows Installer Hotfix
 
-Unified Settings 4.9.5: Windows-kompatible Datei-Vorschauprüfung; siehe `docs/development-reports/audits-and-releases/BOCKIS-4.9.5-Windows-Preview-Hotfix.md`. Kein fertig gebauter Windows-Installer.
+Unified Settings 4.9.5: Windows-kompatible Datei-Vorschauprüfung; siehe [Windows-Dateivorschau 4.9.5](docs/development-reports/audits-and-releases/BOCKIS-STABILITAETSARCHIV-4.8-4.9.5.md#windows-dateivorschau-495). Kein fertig gebauter Windows-Installer.
 
 ---
 
 # Interner Entwicklungsstand v1.2.14.0 – Core Architecture / RC4
 
-Atomare gemeinsame Speicherung von Settings, Layout und Leistungsprofil, Konfliktprüfung und begrenzte Log-Verarbeitung. Siehe `docs/development-reports/audits-and-releases/BOCKIS-4.9.5-Core-Architecture-Report.md`.
+Atomare gemeinsame Speicherung von Settings, Layout und Leistungsprofil, Konfliktprüfung und begrenzte Log-Verarbeitung. Siehe [Core Architecture 4.9.5](docs/development-reports/audits-and-releases/BOCKIS-STABILITAETSARCHIV-4.8-4.9.5.md#core-architecture-495).
 
 ---
 
 # Interner Entwicklungsstand v1.2.13.0 – Core Cleanup & Security / Source RC3
 
-Unified Settings 4.9.4: Pfad-, IPC-, Datei- und Update-Härtung; keine neue Settings-Oberfläche. Details in `docs/development-reports/audits-and-releases/BOCKIS-4.9.4-Core-Security-Report.md`. Kein fertig gebauter oder signierter Windows-Installer in diesem Quellarchiv.
+Unified Settings 4.9.4: Pfad-, IPC-, Datei- und Update-Härtung; keine neue Settings-Oberfläche. Details in [Core Security 4.9.4](docs/development-reports/audits-and-releases/BOCKIS-STABILITAETSARCHIV-4.8-4.9.5.md#core-security-494). Kein fertig gebauter oder signierter Windows-Installer in diesem Quellarchiv.
 
 ---
 
 # Interner Entwicklungsstand v1.2.12.0 – RC2
 
-Begrenzte Caches, Terminal-Ressourcen und korrigierte Monitor-/DPI-Ereignisse. Siehe `docs/development-reports/audits-and-releases/BOCKIS-4.9.3-RC2-Report.md`.
+Begrenzte Caches, Terminal-Ressourcen und korrigierte Monitor-/DPI-Ereignisse. Siehe [RC2 4.9.3](docs/development-reports/audits-and-releases/BOCKIS-STABILITAETSARCHIV-4.8-4.9.5.md#rc2-493).
 
 ---
 
 # Interner Entwicklungsstand v1.2.11.0 – Source Release Candidate 1
 
-Unified Settings 4.9.2: Laufzeit- und Shutdown-Stabilisierung ohne neue Settings-Bedienelemente. Details und Abnahmegrenzen in `docs/development-reports/audits-and-releases/BOCKIS-4.9.2-RC1-Report.md`. Kein fertig gebauter oder signierter Windows-Installer in diesem Quellarchiv.
+Unified Settings 4.9.2: Laufzeit- und Shutdown-Stabilisierung ohne neue Settings-Bedienelemente. Details und Abnahmegrenzen in [RC1 4.9.2](docs/development-reports/audits-and-releases/BOCKIS-STABILITAETSARCHIV-4.8-4.9.5.md#rc1-492). Kein fertig gebauter oder signierter Windows-Installer in diesem Quellarchiv.
 
 ---
 
@@ -174,14 +174,14 @@ Unified Settings 4.9.2: Laufzeit- und Shutdown-Stabilisierung ohne neue Settings
 Unified Settings 4.9.1: keine neue Settings-Oberfläche. Verbesserungen bei
 Datei-Umbenennung, Ordnererstellung, Selbstimport, Standardwerten und Prüfung
 von Update-Metadaten. Details und verbleibende Build-Blocker in
-`docs/development-reports/audits-and-releases/BOCKIS-4.9.1-Reliability-Report.md`. Kein fertig gebauter oder signierter
+[Reliability 4.9.1](docs/development-reports/audits-and-releases/BOCKIS-STABILITAETSARCHIV-4.8-4.9.5.md#reliability-491). Kein fertig gebauter oder signierter
 Windows-Installer in diesem Quellarchiv.
 
 ---
 
 # Interner Entwicklungsstand v1.2.9.0 – Stability & Reliability
 
-Datei- und Kalender-Datenintegrität, Wiederherstellung, Validierung und zentrale Connect-Vorschau. Siehe `docs/development-reports/audits-and-releases/BOCKIS-4.9-Stability-Report.md`.
+Datei- und Kalender-Datenintegrität, Wiederherstellung, Validierung und zentrale Connect-Vorschau. Siehe [Stabilisierung 4.9](docs/development-reports/audits-and-releases/BOCKIS-STABILITAETSARCHIV-4.8-4.9.5.md#stabilisierung-49).
 
 ---
 

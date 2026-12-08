@@ -14,7 +14,16 @@ Hier liegen technische Entwicklungs-, Audit-, Reparatur- und Testergebnisbericht
 
 ## Pflege
 
-Jedes Entwicklungsthema hat einen eigenen Report im passenden Bereich. Kommt zu einem bestehenden Thema eine Änderung hinzu, wird dessen Report fortgeschrieben: neue Zeile im Abschnitt „Änderungsverlauf“, Ursache, Lösung, Dateien und Tests ergänzen. Für ein neues Thema entsteht ein neuer Report. Das [CHANGELOG](../../CHANGELOG.md) bleibt die kurze Zusammenfassung für Benutzer.
+Änderungen an einem bestehenden Thema gehören in dessen Report. Der Änderungsverlauf hält Datum und Befund fest. Verwandte ältere Stände stehen in gemeinsamen Berichten mit einem Abschnitt pro Entwicklungsstand. Das [CHANGELOG](../../CHANGELOG.md) fasst die Änderungen für Benutzer zusammen.
+
+## Gebündelte Entwicklungsstände
+
+| Bereich | Bericht |
+| --- | --- |
+| Aufbau der zentralen Einstellungen | [Unified Settings 3.0 bis 4.8](./settings/UNIFIED-SETTINGS-3-4.md) |
+| Repository-Audit und Laufzeitstabilität | [Stabilitätsberichte 4.8 bis 4.9.5](./audits-and-releases/BOCKIS-STABILITAETSARCHIV-4.8-4.9.5.md) |
+| Update-Auswahl, Designprofile und Theme Studio | [Design und Update-Onboarding in 4.9](./audits-and-releases/BOCKIS-DESIGN-UND-ONBOARDING-4.9.md) |
+| Hintergrundgalerie und Kachelraster | [Visual Background Studio](./audits-and-releases/BOCKIS-4.9.8-Visual-Background-Report.md) |
 
 ## Aktuelle Themenreports (1.2.10.0)
 
