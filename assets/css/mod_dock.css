@@ -348,6 +348,13 @@
 .dock-item-icon-settings { background-image: url("../icons/dock/settings.png"); }
 .dock-item-icon-power { background-image: url("../icons/dock/power.png"); }
 .dock-item-icon-email { background-image: url("../icons/dock/email.png"); }
+.dock-item-icon-code-rain { background-image: url("../icons/dock/code-rain.png"); }
+.dock-item-icon-cockpit { background-image: url("../icons/dock/cockpit.png"); }
+.dock-item-icon-cassette { background-image: url("../icons/dock/cassette.png"); }
+.dock-item-icon-ddj { background-image: url("../icons/dock/ddj.png"); }
+.dock-item-icon-cpu-rail { background-image: url("../icons/dock/cpu-rail.png"); }
+.dock-item-icon-dock { background-image: url("../icons/dock/dock.png"); }
+.dock-item-icon-task-panel { background-image: url("../icons/dock/task-panel.png"); }
 .dock-item-icon-fallback {
     background-image: none;
     background-color: rgba(var(--ddj), 0.12);

@@ -994,6 +994,11 @@ body.is-card-dragging .desktop-card:not(.dragging) {
     white-space: nowrap;
 }
 
+.dock-item-icon.panel-title-icon {
+    width: 1.35rem;
+    height: 1.35rem;
+}
+
 .card-tools {
     display: inline-flex;
     align-items: center;

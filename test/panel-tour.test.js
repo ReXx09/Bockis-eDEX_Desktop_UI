@@ -198,10 +198,12 @@ function panelSetupFixture(id, saveSettings, options = {}) {
   };
   const messages = [];
   let rebuilds = 0;
+  const iconChoices = [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }];
   const context = {
     state, PANEL_META: { clock: { title: "Clock", icon: "clock" } },
     WEATHER_LOCATION_PRESETS: ["Berlin"],
-    PANEL_ICON_CHOICES: [{ id: "clock", label: "Clock" }, { id: "calendar", label: "Calendar" }],
+    PANEL_ICON_CHOICES: iconChoices,
+    PANEL_ICON_IDS: new Set(iconChoices.map(({ id }) => id)),
     document: {
       createElement: () => modal,
       body: { appendChild: (node) => { node.isConnected = true; } }

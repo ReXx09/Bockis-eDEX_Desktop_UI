@@ -11,6 +11,7 @@ Stand: 6. Dezember 2026 · Bereich: Einstellungen / Panel-Setup
 | 06.12.2026 | Dock-Rahmen-Kacheln mit Beschriftung innerhalb der Rahmenvorschau |
 | 07.12.2026 | Panel-Setup, Container-Picker und weitere Vorschauwege auf verständliche Zweckangaben und Laufzeitkosten geprüft. |
 | 07.12.2026 | Der Container-Picker zeigt Beispiele aus dem sichtbaren Bereich und verwendet die vorhandenen Panelsymbole. |
+| 08.12.2026 | Sieben TRON-Symbole ergänzt und jedem Panel eine eigene Standardzuordnung gegeben. |
 
 Die Folgeprüfung unterscheidet echte Panel-Vorschau, Einstellungsübersicht und statische Beispiele. Ergebnisse und Maßnahmen stehen im [Menü- und Vorschau-Audit](../audits-and-releases/BOCKIS-1.2.10.0-Menues-Live-Vorschauen-Performance.md).
 
@@ -77,3 +78,11 @@ Das Panel-Setup sah anders aus als die Einstellungen. Bei der Uhr fehlte „Als 
 ## Grenzen
 
 - Die Darstellung ist im Browser-Harness geprüft, nicht in der echten Electron-App.
+
+## TRON-Symbole für Panels
+
+Code-Regen, Cockpit, Musikkassette, DDJ-1000, CPU-Versorgung, Dock und Task-Panel verwenden die sieben Motive des freigegebenen Entwurfs. Die neuen PNG-Dateien haben eine Zeichenfläche von 256 × 256 Pixeln, einen Alphakanal und einen vollständig transparenten Außenrand. Sie liegen im [Ordner der Dock-Symbole](../../../assets/icons/dock/).
+
+Alle 22 registrierten Panels haben eigene Standardsymbole. Rahmen mit Titelzeile, minimierte Panels im Dock und die Setup-Vorschau greifen auf dieselbe Zuordnung zu. Eine gespeicherte Symbolwahl hat Vorrang. Der Hardware-Monitor verwendet das Computer-Motiv, Autostart das Power-Motiv. Systemdesktop und Ordner-Panel sind im Dock anhand ihrer vorhandenen Motive unterscheidbar. Das rahmenlose Dock zeigt sein neues Motiv in den Dock-Einstellungen.
+
+Im separaten Electron-Testfenster wurden alle Standardzuordnungen, die einheitliche Größe der sichtbaren Titel- und Dock-Symbole, ein gespeichertes Ersatzsymbol und das Laden der sieben PNGs geprüft. Die Dateiprüfung bestätigte einen transparenten Außenrand an allen vier Seiten. Die Projekttestsuite meldete 704 bestandene und einen übersprungenen Test.

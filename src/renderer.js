@@ -35,28 +35,28 @@ const DEFAULT_DESKTOP_SECONDARY = { x: 8, y: 8, w: 84, h: 84 };
 const COMPONENT_VERSIONS = window.edexComponentVersions || { panels: {} };
 
 const PANEL_META = {
-  clock: { title: "Uhr", box: { x: 1.2, y: 2, w: 16, h: 8 } },
-  coderain: { title: "Code-Regen", box: { x: 34, y: 64, w: 16, h: 22 } },
-  cpu: { title: "Prozessor", box: { x: 1.2, y: 13, w: 16, h: 20 } },
-  ram: { title: "Arbeitsspeicher", box: { x: 1.2, y: 34, w: 16, h: 16 } },
-  toplist: { title: "Prozesse", box: { x: 1.2, y: 51, w: 16, h: 18 } },
-  globe: { title: "Weltansicht", box: { x: 82, y: 2, w: 16.5, h: 48 } },
-  conninfo: { title: "Netzwerkverkehr", box: { x: 82, y: 52, w: 16.5, h: 23 } },
+  clock: { title: "Uhr", icon: "clock", box: { x: 1.2, y: 2, w: 16, h: 8 } },
+  coderain: { title: "Code-Regen", icon: "code-rain", box: { x: 34, y: 64, w: 16, h: 22 } },
+  cpu: { title: "Prozessor", icon: "cpu", box: { x: 1.2, y: 13, w: 16, h: 20 } },
+  ram: { title: "Arbeitsspeicher", icon: "ram", box: { x: 1.2, y: 34, w: 16, h: 16 } },
+  toplist: { title: "Prozesse", icon: "processes", box: { x: 1.2, y: 51, w: 16, h: 18 } },
+  globe: { title: "Weltansicht", icon: "world", box: { x: 82, y: 2, w: 16.5, h: 48 } },
+  conninfo: { title: "Netzwerkverkehr", icon: "network", box: { x: 82, y: 52, w: 16.5, h: 23 } },
   calendar: { title: "Kalender", icon: "calendar", box: { x: 66, y: 2, w: 15, h: 38 } },
-  drives: { title: "Laufwerke", box: { x: 66, y: 42, w: 15, h: 38 } },
-  filesearch: { title: "Schnellsuche", box: { x: 18, y: 82, w: 47, h: 16 } },
-  terminal: { title: "Terminal", box: { x: 19, y: 42, w: 31, h: 36 } },
-  weather: { title: "Wetter", box: { x: 52, y: 42, w: 13, h: 28 } },
-  hwinfo: { title: "Hardware-Monitor", icon: "cpu", box: { x: 66, y: 44, w: 18, h: 28 } },
-  cockpit: { title: "Cockpit", box: { x: 20, y: 22, w: 38, h: 54 } },
-  cassette: { title: "Musikkassette", box: { x: 28, y: 28, w: 36, h: 38 } },
-  ddj: { title: "DDJ-1000", box: { x: 8, y: 6, w: 84, h: 86 } },
-  cpuRail: { title: "CPU-Versorgung", box: { x: 20, y: 28, w: 42, h: 40 } },
+  drives: { title: "Laufwerke", icon: "drive", box: { x: 66, y: 42, w: 15, h: 38 } },
+  filesearch: { title: "Schnellsuche", icon: "search", box: { x: 18, y: 82, w: 47, h: 16 } },
+  terminal: { title: "Terminal", icon: "terminal", box: { x: 19, y: 42, w: 31, h: 36 } },
+  weather: { title: "Wetter", icon: "weather", box: { x: 52, y: 42, w: 13, h: 28 } },
+  hwinfo: { title: "Hardware-Monitor", icon: "computer", box: { x: 66, y: 44, w: 18, h: 28 } },
+  cockpit: { title: "Cockpit", icon: "cockpit", box: { x: 20, y: 22, w: 38, h: 54 } },
+  cassette: { title: "Musikkassette", icon: "cassette", box: { x: 28, y: 28, w: 36, h: 38 } },
+  ddj: { title: "DDJ-1000", icon: "ddj", box: { x: 8, y: 6, w: 84, h: 86 } },
+  cpuRail: { title: "CPU-Versorgung", icon: "cpu-rail", box: { x: 20, y: 28, w: 42, h: 40 } },
   calculator: { title: "Rechner", icon: "calculator", box: { x: 40, y: 18, w: 18, h: 48 } },
-  autostart: { title: "Autostart", icon: "processes", box: { x: 20, y: 28, w: 42, h: 36 } },
-  log: { title: "Log", box: { x: 52, y: 42, w: 29, h: 38 } },
-  dock: { title: "Dock", box: { x: 25, y: 94, w: 50, h: 6 } },
-  taskdock: { title: "Task-Panel", box: { x: 25, y: 86, w: 50, h: 7, zone: "edge" } }
+  autostart: { title: "Autostart", icon: "power", box: { x: 20, y: 28, w: 42, h: 36 } },
+  log: { title: "Log", icon: "log", box: { x: 52, y: 42, w: 29, h: 38 } },
+  dock: { title: "Dock", icon: "dock", box: { x: 25, y: 94, w: 50, h: 6 } },
+  taskdock: { title: "Task-Panel", icon: "task-panel", box: { x: 25, y: 86, w: 50, h: 7, zone: "edge" } }
 };
 
 Object.entries(PANEL_META).forEach(([id, meta]) => {
@@ -2792,6 +2792,7 @@ function panelHtml(id) {
   return `
     <section data-frame-layout="${layout}" class="hud-card${extra}${forceLocked ? " locked" : ""}" id="card_${id}" data-panel-id="${id}" ${id === "globe" ? `data-globe-options="${escapeHtml(JSON.stringify(window.edexGlobeOptions.normalize(state.layout[id].globeOptions)))}"` : ""} style="${styleFromBox(state.layout[id])}">
       <h3 class="card-title">
+        <span class="dock-item-icon panel-title-icon dock-item-icon-${dockIcon("panel", id)}" aria-hidden="true"></span>
         <span class="card-title-text">${escapeHtml(panelDisplayTitle(id))}</span>
         ${cardToolsHtml({ allowMinimize: id !== "dock" })}
       </h3>
@@ -2826,19 +2827,22 @@ const PANEL_ICON_CHOICES = [
   { id: "log", label: "Log" },
   { id: "settings", label: "Einstellungen" },
   { id: "power", label: "Power" },
-  { id: "email", label: "E-Mail" }
+  { id: "email", label: "E-Mail" },
+  { id: "code-rain", label: "Code-Regen" },
+  { id: "cockpit", label: "Cockpit" },
+  { id: "cassette", label: "Musikkassette" },
+  { id: "ddj", label: "DDJ-1000" },
+  { id: "cpu-rail", label: "CPU-Versorgung" },
+  { id: "dock", label: "Dock" },
+  { id: "task-panel", label: "Task-Panel" }
 ];
+const PANEL_ICON_IDS = new Set(PANEL_ICON_CHOICES.map(({ id }) => id));
 
 function dockIcon(kind, id) {
-  if (kind === "desktop" || kind === "path") return "folders";
-  const icons = {
-    desktop: "desktop",
-    clock: "clock", cpu: "cpu", ram: "ram", toplist: "processes", globe: "world", conninfo: "network",
-    calendar: "calendar", drives: "drive", filesearch: "search", terminal: "terminal", weather: "weather", log: "log",
-    cockpit: "world", cassette: "sound", ddj: "sound", cpuRail: "cpu", calculator: "calculator",
-    hwinfo: "cpu", autostart: "power"
-  };
-  return state.layout[id]?.icon || PANEL_META[id]?.icon || icons[id] || "fallback";
+  if (kind === "desktop") return "desktop";
+  if (kind === "path") return "folder-clipboard";
+  const customIcon = state.layout[id]?.icon;
+  return PANEL_ICON_IDS.has(customIcon) ? customIcon : PANEL_META[id]?.icon || "fallback";
 }
 
 function renderDockItems() {
@@ -4305,7 +4309,8 @@ function attachPanelSetupWorkspace(modal, id, title = "") {
   const update = () => {
     const nameInput = field("#panel-name");
     name.textContent = nameInput?.value.trim() || nameInput?.placeholder || title;
-    const iconId = field("#panel-icon-select")?.value || (id === "desktop" || id === "path" ? "folders" : dockIcon("panel", id));
+    const iconKind = id === "desktop" || id === "path" ? id : "panel";
+    const iconId = field("#panel-icon-select")?.value || dockIcon(iconKind, id);
     icon.className = `dock-item-icon panel-setup-preview-icon dock-item-icon-${iconId}`;
     const bgSelect = field("#panel-bg-select");
     const bg = bgSelect?.value === "__custom__" ? field("#panel-bg-custom")?.value || "" : bgSelect && bgSelect.value !== "__default__" ? bgSelect.value : "";
@@ -4801,7 +4806,7 @@ function openPanelSetup(el) {
         state.desktopGrouped = Boolean(desktopGrouped?.checked);
         state.desktopIconScale = Math.max(0.6, Math.min(2, Number(desktopIconScale?.value) || 1));
       }
-      if (panelIconChanged && state.layout[id] && PANEL_ICON_CHOICES.some((item) => item.id === selectedPanelIcon)) {
+      if (panelIconChanged && state.layout[id] && PANEL_ICON_IDS.has(selectedPanelIcon)) {
         state.layout[id] = { ...state.layout[id], icon: selectedPanelIcon };
       }
       if (pathCard && pathAppearanceChanged) {
@@ -5517,6 +5522,7 @@ function openAddPicker(focusPage = "regular") {
             <div class="action-row" style="align-items:center;gap:0.8rem;flex-wrap:wrap;">
               <label style="display:inline-flex;align-items:center;gap:0.45rem;cursor:pointer;">
                 <input type="checkbox" id="toggle-dock" ${dockOn ? "checked" : ""}>
+                <span class="dock-item-icon panel-title-icon dock-item-icon-dock" aria-hidden="true"></span>
                 <span data-dock-label>${dockPosition === "top" ? "Oberes Dock (am oberen Bildschirmrand)" : "Unteres Dock (am unteren Bildschirmrand)"}</span>
               </label>
               <label style="display:inline-flex;align-items:center;gap:0.35rem;opacity:${dockOn ? 1 : 0.45};">
@@ -5641,7 +5647,7 @@ function openAddPicker(focusPage = "regular") {
       return `<div class="add-picker-preview-clock" style="--preview-cols:${cols}">${cells}</div>`;
     }
     if (id === "desktop" || id === "path") {
-      const icon = id === "desktop" ? "desktop" : "folders";
+      const icon = dockIcon(id, id);
       return `<div class="add-picker-preview-container"><span class="add-picker-preview-icon dock-item-icon dock-item-icon-${escapeHtml(icon)}" aria-hidden="true"></span><strong>${escapeHtml(id === "desktop" ? "Desktop-Container" : "Ordner-Panel")}</strong></div>`;
     }
     try {
