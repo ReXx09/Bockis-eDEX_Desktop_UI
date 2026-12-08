@@ -2801,24 +2801,32 @@ function panelHtml(id) {
 }
 
 const PANEL_ICON_CHOICES = [
-  { id: "desktop", label: "Desktop" },
-  { id: "calendar", label: "Kalender" },
-  { id: "calculator", label: "Rechner" },
-  { id: "clock", label: "Uhr" },
   { id: "cpu", label: "Prozessor" },
+  { id: "processes", label: "Prozesse" },
+  { id: "clock", label: "Uhr" },
+  { id: "world", label: "Welt" },
   { id: "ram", label: "Arbeitsspeicher" },
   { id: "network", label: "Netzwerk" },
-  { id: "world", label: "Welt" },
   { id: "drive", label: "Laufwerk" },
   { id: "directories", label: "Verzeichnisse" },
-  { id: "folders", label: "Ordner" },
-  { id: "search", label: "Suche" },
-  { id: "browser", label: "Browser" },
-  { id: "cloud", label: "Cloud" },
-  { id: "terminal", label: "Terminal" },
-  { id: "log", label: "Log" },
   { id: "weather", label: "Wetter" },
-  { id: "processes", label: "Prozesse" }
+  { id: "folders", label: "Ordner" },
+  { id: "desktop", label: "Desktop" },
+  { id: "search", label: "Suche" },
+  { id: "terminal", label: "Terminal" },
+  { id: "sound", label: "Audio" },
+  { id: "calendar", label: "Kalender" },
+  { id: "editor", label: "Editor" },
+  { id: "folder-clipboard", label: "Ordnerablage" },
+  { id: "archive", label: "Archiv" },
+  { id: "browser", label: "Browser" },
+  { id: "calculator", label: "Rechner" },
+  { id: "computer", label: "Computer" },
+  { id: "cloud", label: "Cloud" },
+  { id: "log", label: "Log" },
+  { id: "settings", label: "Einstellungen" },
+  { id: "power", label: "Power" },
+  { id: "email", label: "E-Mail" }
 ];
 
 function dockIcon(kind, id) {
@@ -2826,9 +2834,9 @@ function dockIcon(kind, id) {
   const icons = {
     desktop: "desktop",
     clock: "clock", cpu: "cpu", ram: "ram", toplist: "processes", globe: "world", conninfo: "network",
-    calendar: "clock", drives: "drive", filesearch: "search", terminal: "terminal", weather: "weather", log: "log",
-    cockpit: "world", cassette: "drive", ddj: "cpu", cpuRail: "cpu", calculator: "terminal",
-    hwinfo: "cpu", autostart: "processes"
+    calendar: "calendar", drives: "drive", filesearch: "search", terminal: "terminal", weather: "weather", log: "log",
+    cockpit: "world", cassette: "sound", ddj: "sound", cpuRail: "cpu", calculator: "calculator",
+    hwinfo: "cpu", autostart: "power"
   };
   return state.layout[id]?.icon || PANEL_META[id]?.icon || icons[id] || "fallback";
 }

@@ -340,6 +340,14 @@
 .dock-item-icon-weather { background-image: url("../icons/dock/wetter.png"); }
 .dock-item-icon-calendar { background-image: url("../icons/dock/kalender.png"); }
 .dock-item-icon-calculator { background-image: url("../icons/dock/taschenrechner.png"); }
+.dock-item-icon-sound { background-image: url("../icons/dock/sound.png"); }
+.dock-item-icon-editor { background-image: url("../icons/dock/editor.png"); }
+.dock-item-icon-folder-clipboard { background-image: url("../icons/dock/folder-clipboard.png"); }
+.dock-item-icon-archive { background-image: url("../icons/dock/archive.png"); }
+.dock-item-icon-computer { background-image: url("../icons/dock/computer.png"); }
+.dock-item-icon-settings { background-image: url("../icons/dock/settings.png"); }
+.dock-item-icon-power { background-image: url("../icons/dock/power.png"); }
+.dock-item-icon-email { background-image: url("../icons/dock/email.png"); }
 .dock-item-icon-fallback {
     background-image: none;
     background-color: rgba(var(--ddj), 0.12);
