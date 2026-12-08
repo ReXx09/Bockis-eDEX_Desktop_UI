@@ -5420,10 +5420,57 @@ function createNavigationAccordion(navigation) {
   };
 }
 
+function bindNavigationSearch({ search, feedback, entries, accordion, activate, searchText, noResultsKey, noResultsFallback, isAvailable = () => true }) {
+  const groups = new Set(entries.map(entry => entry.group));
+  const activeEntry = () => entries.find(({ button }) => button.getAttribute("aria-current") === "true");
+  let matches = [];
+
+  const filter = () => {
+    const query = search.value.trim().toLocaleLowerCase();
+    const visibleGroups = new Set();
+    matches = entries.filter(entry => {
+      const visible = isAvailable(entry) && (!query || searchText(entry).toLocaleLowerCase().includes(query));
+      entry.button.hidden = !visible;
+      if (visible) visibleGroups.add(entry.group);
+      return visible;
+    });
+    for (const group of groups) group.hidden = !visibleGroups.has(group);
+
+    feedback.hidden = !query;
+    feedback.textContent = !query ? "" : matches.length
+      ? window.edexI18n?.t?.("settings.ux.searchMatches", { count: matches.length }) || `Treffer: ${matches.length}`
+      : window.edexI18n?.t?.(noResultsKey) || noResultsFallback;
+
+    const active = activeEntry();
+    if (query && active?.button.hidden && matches.length) {
+      activate(matches[0]);
+    } else if (!query || !accordion.expandedGroup || accordion.expandedGroup.hidden) {
+      accordion.setExpandedGroup(active && !active.button.hidden ? active.group : null);
+    }
+  };
+
+  search.addEventListener("input", filter);
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && search.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      search.value = "";
+      filter();
+    } else if (event.key === "Enter" && search.value.trim() && matches.length) {
+      event.preventDefault();
+      const active = activeEntry();
+      const target = matches.includes(active) ? active : matches[0];
+      activate(target);
+      target.button.focus();
+    }
+  });
+  return filter;
+}
+
 function setupAddPickerNavigation(modal, initialPage, onPageChange) {
   const navigation = modal.querySelector("[data-picker-navigation]");
   const search = modal.querySelector("#add-picker-search");
-  const noResults = modal.querySelector("[data-picker-no-results]");
+  const feedback = modal.querySelector(".settings-search-feedback");
   const breadcrumb = modal.querySelector("[data-picker-breadcrumb]");
   const title = modal.querySelector("[data-picker-title]");
   const viewBody = modal.querySelector(".settings-view-body");
@@ -5436,9 +5483,7 @@ function setupAddPickerNavigation(modal, initialPage, onPageChange) {
     return { button, page, group: button.closest(".settings-navigation-group") };
   });
   const accordion = createNavigationAccordion(navigation);
-  let activeEntry = null;
   const activate = (entry) => {
-    activeEntry = entry;
     accordion.setExpandedGroup(entry.group);
     entries.forEach((item) => {
       const active = item === entry;
@@ -5458,27 +5503,12 @@ function setupAddPickerNavigation(modal, initialPage, onPageChange) {
     group.querySelector(".settings-category").addEventListener("click", () => accordion.toggleGroup(group));
   });
   entries.forEach((entry) => entry.button.addEventListener("click", () => activate(entry)));
-  search.addEventListener("input", () => {
-    const query = search.value.trim().toLocaleLowerCase();
-    const matches = [];
-    groups.forEach((group) => {
-      const categoryLabel = group.querySelector(".settings-category-label").textContent;
-      const groupEntries = entries.filter((entry) => entry.group === group);
-      groupEntries.forEach((entry) => {
-        const text = `${categoryLabel} ${entry.button.textContent} ${entry.page.textContent}`.toLocaleLowerCase();
-        entry.button.hidden = Boolean(query) && !text.includes(query);
-        if (!entry.button.hidden) matches.push(entry);
-      });
-      group.hidden = groupEntries.every((entry) => entry.button.hidden);
-    });
-    noResults.hidden = matches.length > 0;
-    if (query && activeEntry.button.hidden && matches.length) {
-      activate(matches[0]);
-    } else if (!query) {
-      accordion.setExpandedGroup(activeEntry.group);
-    } else if (!accordion.expandedGroup || accordion.expandedGroup.hidden) {
-      accordion.setExpandedGroup(activeEntry.button.hidden ? null : activeEntry.group);
-    }
+  bindNavigationSearch({
+    search, feedback, entries, accordion, activate,
+    searchText: ({ group, button, page }) =>
+      `${group.querySelector(".settings-category-label").textContent} ${button.textContent} ${page.textContent}`,
+    noResultsKey: "addPicker.noResults",
+    noResultsFallback: "Keine passenden Bereiche gefunden."
   });
   const initialEntry = entries.find((entry) => entry.button.dataset.pickerNav === initialPage);
   if (!initialEntry) throw new Error(`Unknown add picker page: ${initialPage}`);
@@ -5523,6 +5553,8 @@ function openAddPicker(focusPage = "regular") {
   const modal = document.createElement("div");
   modal.id = "addPickerModal";
   modal.className = "modal_popup info settings-modal add-picker-modal";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-labelledby", "add-picker-dialog-title");
   const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1;
   const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 1;
   const maxWidth = Math.max(320, viewportWidth - 32);
@@ -5537,7 +5569,7 @@ function openAddPicker(focusPage = "regular") {
   modal.style.setProperty("top", `${Math.max(8, (viewportHeight - height) / 2)}px`, "important");
   modal.style.setProperty("transform", "none", "important");
   modal.innerHTML = `
-    <h1 data-i18n="addPicker.title">Container hinzufügen</h1>
+    <h1 id="add-picker-dialog-title" data-i18n="addPicker.title">Container hinzufügen</h1>
     <div id="addPicker" class="settings-workspace">
       <aside class="settings-sidebar">
         <label class="settings-search">
@@ -5545,6 +5577,7 @@ function openAddPicker(focusPage = "regular") {
           <input type="search" id="add-picker-search" placeholder="Panels und Bereiche suchen …"
             aria-label="Panels und Bereiche suchen" data-i18n-placeholder="addPicker.search" data-i18n-aria-label="addPicker.search">
         </label>
+        <p class="settings-search-feedback" role="status" hidden></p>
         <nav class="settings-navigation" data-picker-navigation aria-label="Panel-Kategorien" data-i18n-aria-label="addPicker.navigation">
           <section class="settings-navigation-group" data-picker-group="panels">
             <button type="button" class="settings-category" aria-expanded="false" aria-controls="add-picker-nav-panels">
@@ -5579,12 +5612,11 @@ function openAddPicker(focusPage = "regular") {
             </div>
           </section>
         </nav>
-        <p class="settings-view-help" data-picker-no-results data-i18n="addPicker.noResults" hidden>Keine passenden Bereiche gefunden.</p>
       </aside>
       <main class="settings-main">
         <header class="settings-view-header">
           <div class="settings-breadcrumb"><span data-i18n="addPicker.title">Container hinzufügen</span> / <span data-picker-breadcrumb></span></div>
-          <h2 class="settings-view-title" data-picker-title></h2>
+          <h2 class="settings-view-title" data-picker-title tabindex="-1"></h2>
         </header>
         <div class="settings-view-body">
           <section class="settings-view-panel" id="add-picker-page-regular" data-picker-page="regular">
@@ -8810,7 +8842,7 @@ function openSettings(focusPanel = "") {
   modal.className = "modal_popup info settings-modal settings-ux44 settings-clean48";
   modal.dataset.settingsMode = "standard";
   modal.setAttribute("role", "dialog");
-  modal.setAttribute("aria-label", "Einstellungen");
+  modal.setAttribute("aria-labelledby", "settings-dialog-title");
   const applySettingsModalDimensions = (settings) => {
     const viewportWidth = window.innerWidth || document.documentElement?.clientWidth || 1;
     const viewportHeight = window.innerHeight || document.documentElement?.clientHeight || 1;
@@ -8905,7 +8937,7 @@ function openSettings(focusPanel = "") {
   }[layoutProfile];
 
   modal.innerHTML = `
-    <h1>Einstellungen · Monitor ${state.displayIndex + 1}${state.primary ? " (Hauptmonitor)" : ""}</h1>
+    <h1 id="settings-dialog-title">Einstellungen · Monitor ${state.displayIndex + 1}${state.primary ? " (Hauptmonitor)" : ""}</h1>
     <h2>Sprache / 語言</h2>
     <table><tr><td>Sprache</td><td>UI-Sprache der Anwendung</td><td>
       <select id="set-locale">
@@ -9200,6 +9232,7 @@ function openSettings(focusPanel = "") {
     const addPanel = (id, title, description = "") => {
       const panel = document.createElement("section");
       panel.className = "settings-section settings-view-panel";
+      panel.id = `settings-page-${id}`;
       panel.dataset.settingsPanel = id;
       panel.hidden = true;
       const heading = document.createElement("h3");
@@ -9405,6 +9438,7 @@ function openSettings(focusPanel = "") {
     search.type = "search";
     search.placeholder = window.edexI18n?.t?.("settings.search") || "Search settings…";
     search.dataset.i18nPlaceholder = "settings.search";
+    search.dataset.i18nAriaLabel = "settings.search";
     search.setAttribute("aria-label", "Einstellungen suchen");
     searchLabel.append(search);
     const searchFeedback = document.createElement("p");
@@ -9447,6 +9481,7 @@ function openSettings(focusPanel = "") {
         button.dataset.i18n = child.key ? `settings.nav.${child.key}` : ({"language":"settings.nav.language","presets":"settings.nav.presets","startup":"settings.nav.startup","tours":"settings.nav.tours","layout":"settings.nav.layout","background":"settings.nav.background","panels":"settings.nav.panels","extensions":"settings.nav.extensions","theme-library":"settings.nav.library","studio-colors":"settings.nav.colors","studio-panels":"settings.nav.design","windows-style":"settings.nav.windowsStyle","windows-sync":"settings.nav.sync","profiles":"settings.nav.profiles"})[child.id];
         button.textContent = translated(button.dataset.i18n, child.label);
         button.setAttribute("aria-current", "false");
+        button.setAttribute("aria-controls", `settings-page-${child.panel}`);
         children.append(button);
         menuEntries.set(child.id, { ...child, category, group, button });
       });
@@ -9683,53 +9718,25 @@ function openSettings(focusPanel = "") {
       });
     };
     renderTourManager();
-    function filterSettingsNavigation() {
-      const query = search.value.trim().toLocaleLowerCase();
-      const matches = [];
-      navigationTree.forEach((category) => {
-        const group = navigation.querySelector(`[data-category="${category.id}"]`);
-        let visibleCount = 0;
-        category.children.forEach((child) => {
-          const entry = menuEntries.get(child.id);
-          // Studio subsections share one DOM host; searching its entire text would
-          // incorrectly mark every Studio submenu as a match.
-          const studioTerms = {
-            "theme-library": "Theme Bibliothek importieren exportieren speichern aktivieren library import export save activate 主題 匯入 匯出",
-            "studio-colors": "Akzentfarbe Akzent Primärfarbe Sekundärfarbe Textfarbe Hintergrundfarbe Farbpalette accent color primary secondary text background 色彩 強調色",
-            "studio-panels": "Panel Design Rahmen Schrift Typografie Schriftgröße Transparenz Leuchteffekt frame font typography opacity glow 面板 字體 邊框",
-            "windows-style": "Windows Akzentfarbe Taskleiste Explorer Startmenü Windhawk dark mode Farbmanager taskbar accent Windows 深色",
-            "profiles": "Backup Sicherung Wiederherstellung Profile restore recovery 備份 還原"
-          };
-          const panelText = child.panel === "overview" ? "" : child.panel === "studio" ? (studioTerms[child.id] || "") : (panels.get(child.panel)?.textContent || "");
-          const synonyms = {"scale-zone":"Arbeitsfläche Nutzfläche work area", "edge-zone":"Randabstand Ränder margin border", "background":"Wallpaper Hintergrundbild Code-Regen Matrix", "performance":"Leistung FPS CPU RAM Energie", "dock":"Taskleiste Leiste Rahmen", "grid":"Gitter Rasterzellen"};
-          const isMatch = !(modal.dataset.settingsMode!=="expert"&&child.id==="edge-zone") && (!query || `${synonyms[child.id] || ""} ${category.label} ${translated(`settings.category.${category.id}`, category.label)} ${child.label} ${entry.button.textContent} ${panelText}`.toLocaleLowerCase().includes(query));
-          entry.button.hidden = !isMatch;
-          if (isMatch) {
-            visibleCount += 1;
-            matches.push(child.id);
-          }
-        });
-        group.hidden = visibleCount === 0;
-      });
-      searchFeedback.hidden = !query;
-      searchFeedback.textContent = matches.length ? translated("settings.ux.searchMatches", "Treffer: {count}").replace("{count}", String(matches.length)) : translated("settings.ux.noResults", "Keine passenden Einstellungen. Anderen Suchbegriff versuchen.");
-      const active = navigation.querySelector(".settings-submenu.active");
-      if (query && active?.hidden && matches.length) {
-        activateSettingsSubmenu(matches[0]);
-      } else if (!query) {
-        accordion.setExpandedGroup(menuEntries.get(active?.dataset.submenu)?.group || null);
-      } else if (!accordion.expandedGroup || accordion.expandedGroup.hidden) {
-        const activeGroup = active && !active.hidden ? menuEntries.get(active.dataset.submenu)?.group : null;
-        accordion.setExpandedGroup(activeGroup || null);
-      }
-    }
-    search.addEventListener("input", filterSettingsNavigation);
-    search.addEventListener("keydown",event=>{
-      if(event.key==='Escape'&&search.value){event.preventDefault();event.stopPropagation();search.value='';filterSettingsNavigation();}
-      if(event.key==='Enter'&&search.value.trim()){
-        const matches=[...menuEntries.values()].filter(entry=>!entry.button.hidden&&!entry.group.hidden);
-        if(matches.length){event.preventDefault();const match=matches.find(entry=>entry.id===activeSettingsPage)||matches[0];activateSettingsSubmenu(match.id);match.button.focus?.();}
-      }
+    // Studio pages share a host, so search only the terms for each subsection.
+    const studioTerms = {
+      "theme-library": "Theme Bibliothek importieren exportieren speichern aktivieren library import export save activate 主題 匯入 匯出",
+      "studio-colors": "Akzentfarbe Akzent Primärfarbe Sekundärfarbe Textfarbe Hintergrundfarbe Farbpalette accent color primary secondary text background 色彩 強調色",
+      "studio-panels": "Panel Design Rahmen Schrift Typografie Schriftgröße Transparenz Leuchteffekt frame font typography opacity glow 面板 字體 邊框",
+      "windows-style": "Windows Akzentfarbe Taskleiste Explorer Startmenü Windhawk dark mode Farbmanager taskbar accent Windows 深色",
+      "profiles": "Backup Sicherung Wiederherstellung Profile restore recovery 備份 還原"
+    };
+    const synonyms = {"scale-zone":"Arbeitsfläche Nutzfläche work area", "edge-zone":"Randabstand Ränder margin border", "background":"Wallpaper Hintergrundbild Code-Regen Matrix", "performance":"Leistung FPS CPU RAM Energie", "dock":"Taskleiste Leiste Rahmen", "grid":"Gitter Rasterzellen"};
+    const filterSettingsNavigation = bindNavigationSearch({
+      search, feedback: searchFeedback, accordion, entries: [...menuEntries.values()],
+      activate: ({ id }) => activateSettingsSubmenu(id),
+      isAvailable: ({ id }) => id !== "edge-zone" || modal.dataset.settingsMode === "expert",
+      searchText: ({ id, category, label, panel, button }) => {
+        const panelText = panel === "overview" ? "" : panel === "studio" ? (studioTerms[id] || "") : (panels.get(panel)?.textContent || "");
+        return `${synonyms[id] || ""} ${category.label} ${translated(`settings.category.${category.id}`, category.label)} ${label} ${button.textContent} ${panelText}`;
+      },
+      noResultsKey: "settings.ux.noResults",
+      noResultsFallback: "Keine passenden Einstellungen. Anderen Suchbegriff versuchen."
     });
 
     syncZoneMode();

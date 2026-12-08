@@ -195,6 +195,8 @@ function openAddPickerFixture({
   };
   const modal = {
     style: modalStyle,
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
     querySelector: (selector) => controls.get(selector) || null,
     querySelectorAll: (selector) => selector === "[data-add-panel]" ? modal.panelButtons : []
   };
@@ -257,6 +259,10 @@ test("The add picker groups animated panels without duplicating or changing pane
   const animated = animatedPanelMarkup(modal.innerHTML);
   assert.match(modal.innerHTML, /class="settings-sidebar"/);
   assert.match(modal.innerHTML, /class="settings-navigation"/);
+  assert.equal(modal.attributes.role, "dialog");
+  assert.equal(modal.attributes["aria-labelledby"], "add-picker-dialog-title");
+  assert.match(modal.innerHTML, /id="add-picker-dialog-title"/);
+  assert.match(modal.innerHTML, /class="settings-search-feedback" role="status"/);
   assert.match(modal.innerHTML, /data-picker-nav="animated"/);
   assert.deepEqual(panelIds(animated), ["coderain", "ddj", "cockpit", "cpuRail", "cassette"]);
   const regular = panelIds(modal.innerHTML.replace(animated, ""));
@@ -325,7 +331,8 @@ function addPickerNavigationFixture(initialPage = "regular") {
       setAttribute: (name, value) => { attributes[name] = String(value); },
       getAttribute: (name) => attributes[name] ?? null,
       addEventListener: (type, handler) => { listeners[type] = handler; },
-      dispatch: (type) => listeners[type]?.()
+      dispatch: (type, event) => listeners[type]?.(event),
+      focus() { this.focused = true; }
     };
   }
   const pages = [
@@ -363,7 +370,8 @@ function addPickerNavigationFixture(initialPage = "regular") {
   };
   const search = node();
   search.value = "";
-  const noResults = node();
+  const feedback = node();
+  feedback.hidden = true;
   const breadcrumb = node();
   const title = node();
   const viewBody = node();
@@ -371,14 +379,14 @@ function addPickerNavigationFixture(initialPage = "regular") {
     querySelector: (selector) => ({
       "[data-picker-navigation]": navigation,
       "#add-picker-search": search,
-      "[data-picker-no-results]": noResults,
+      ".settings-search-feedback": feedback,
       "[data-picker-breadcrumb]": breadcrumb,
       "[data-picker-title]": title,
       ".settings-view-body": viewBody
     })[selector] || null,
     querySelectorAll: () => pages
   };
-  const context = {};
+  const context = { window: {} };
   vm.runInNewContext(renderer.slice(start, end), context);
   context.setupAddPickerNavigation(modal, initialPage);
   const button = (id) => buttons.find((entry) => entry.dataset.pickerNav === id);
@@ -392,7 +400,7 @@ function addPickerNavigationFixture(initialPage = "regular") {
         entry.querySelector(".settings-category").getAttribute("aria-expanded") !== "true");
     });
   };
-  return { pages, buttons, search, noResults, title, button, group, assertExpanded };
+  return { pages, buttons, search, feedback, title, button, group, assertExpanded };
 }
 
 test("The add picker uses a single-open navigation without changing the selected page on category clicks", () => {
@@ -413,22 +421,43 @@ test("The add picker uses a single-open navigation without changing the selected
 });
 
 test("The add picker search finds panel content and restores the selected category", () => {
-  const { search, noResults, title, group, assertExpanded } = addPickerNavigationFixture();
+  const { search, feedback, title, group, assertExpanded } = addPickerNavigationFixture();
   const input = (value) => { search.value = value; search.dispatch("input"); };
   input("Musikkassette");
   assertExpanded(["panels"]);
   assert.equal(title.textContent, "animated");
+  assert.equal(feedback.hidden, false);
+  assert.equal(feedback.textContent, "Treffer: 1");
   assert.equal(group("dock").hidden, true);
   input("no matching item");
   assertExpanded([]);
-  assert.equal(noResults.hidden, false);
+  assert.equal(feedback.textContent, "Keine passenden Bereiche gefunden.");
   input("");
   assertExpanded(["panels"]);
-  assert.equal(noResults.hidden, true);
+  assert.equal(feedback.hidden, true);
   assert.equal(title.textContent, "animated");
   input("Fenster laden");
   assertExpanded(["dock"]);
   assert.equal(title.textContent, "embed");
+});
+
+test("Enter focuses the matching add picker submenu and Escape clears the search", () => {
+  const { search, feedback, button } = addPickerNavigationFixture();
+  search.value = "Musikkassette";
+  search.dispatch("input");
+  const press = (key) => {
+    let prevented = false;
+    search.dispatch("keydown", {
+      key, preventDefault: () => { prevented = true; }, stopPropagation: () => {}
+    });
+    return prevented;
+  };
+  assert.equal(press("Enter"), true);
+  assert.equal(button("animated").focused, true);
+  assert.equal(press("Escape"), true);
+  assert.equal(search.value, "");
+  assert.equal(feedback.hidden, true);
+  assert.equal(button("animated").getAttribute("aria-current"), "true");
 });
 
 test("The add picker can reopen directly on the container page", () => {

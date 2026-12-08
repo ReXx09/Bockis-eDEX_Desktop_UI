@@ -86,6 +86,7 @@ function openSettingsFixture(saveSettings) {
       (this.listeners[event.type] || []).forEach((handler) => handler(event));
     }
     click() { this.dispatchEvent({ type: 'click' }); }
+    focus() { this.focused = true; }
     append(...children) {
       children.forEach((child) => {
         child.remove();
@@ -296,10 +297,35 @@ test('settings categories form a single-open accordion without changing the sele
   assert.equal(title.textContent, 'Panel-Einstellungen');
   assert.equal(background.hidden, true);
   assert.equal(submenu('panels').getAttribute('aria-current'), 'true');
+  assert.equal(submenu('panels').getAttribute('aria-controls'), 'settings-page-panels');
+  assert.equal(fixture.created.find(element => element.dataset.settingsPanel === 'panels').id, 'settings-page-panels');
+  assert.equal(fixture.modal.getAttribute('aria-labelledby'), 'settings-dialog-title');
   assert.equal(submenu('background').getAttribute('aria-current'), 'false');
   const children = group('modules').querySelector('.settings-navigation-children');
   assert.ok(children.id);
   assert.equal(categoryButton('modules').getAttribute('aria-controls'), children.id);
+});
+
+test('settings use Enter and Escape to focus a search result and clear the query', () => {
+  const fixture = navigationFixture();
+  const { search, submenu } = fixture;
+  const feedback = fixture.created.find(element => element.className === 'settings-search-feedback');
+  search.value = 'Synchronisierung';
+  search.dispatchEvent({ type: 'input' });
+  assert.equal(feedback.hidden, false);
+  assert.match(feedback.textContent, /Treffer:/);
+  const press = (key) => {
+    let prevented = false;
+    search.dispatchEvent({
+      type: 'keydown', key, preventDefault: () => { prevented = true; }, stopPropagation: () => {}
+    });
+    return prevented;
+  };
+  assert.equal(press('Enter'), true);
+  assert.equal(submenu('windows-sync').focused, true);
+  assert.equal(press('Escape'), true);
+  assert.equal(search.value, '');
+  assert.equal(feedback.hidden, true);
 });
 
 test('search keeps one matching category open and restores the selected category when cleared', () => {
