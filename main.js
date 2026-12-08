@@ -129,8 +129,10 @@ function showResourceStatus() {
 const fileOps = require("./lib/file-ops");
 const { PathPolicy } = require("./lib/path-policy");
 const { compareVersions, fetchLatestRelease } = require("./lib/update-checker");
-const { downloadInstaller } = require("./lib/update-installer");
+const { downloadInstaller, createUpdateDirectory, removeUpdateDirectory } = require("./lib/update-installer");
 const { launchElevatedUpdateInstaller } = require("./lib/update-installer-launcher");
+const { readAuthenticodeFingerprint } = require("./lib/windows-authenticode");
+const { findVsCodeExecutable } = require("./lib/vscode-launcher");
 const { remotePathExpression } = require("./lib/ssh-path");
 const clipboardFiles = require("./lib/clipboard-files");
 const win32Embed = require("./lib/win32-embed");
@@ -213,8 +215,9 @@ let updateTimer = null;
 let updateCheckInFlight = null;
 let startupUpdateRequested = false;
 let lastUpdateResult = null;
+let lastUpdatePublisher = "";
 let updateInstallInFlight = null;
-let pendingUpdateInstaller = "";
+let pendingUpdateInstaller = null;
 const { createShutdownGate } = require("./lib/shutdown-gate");
 let quitting = false;
 // Set at startup when a version change still needs the user's configuration choice.
@@ -922,18 +925,25 @@ async function checkForUpdates(source = "manual") {
       const currentVersion = APP_VERSION;
       onPhase("connecting");
       const release = await fetchLatestRelease("ReXx09", "Bockis-eDEX_Desktop_UI", undefined, { onPhase });
-      const source = check.source;
       const comparison = compareVersions(release.version, currentVersion);
       if (comparison == null) throw new Error("Versionsformat konnte nicht verglichen werden");
+      const autoCandidate = comparison > 0 && process.platform === "win32" && app.isPackaged && Boolean(release.installer);
+      const publisher = autoCandidate ? await readAuthenticodeFingerprint(process.execPath).catch(error => {
+        appLog.error("update.publisher", "Signatur der installierten Anwendung konnte nicht geprüft werden", { error: error.message });
+        return "";
+      }) : "";
+      const source = check.source;
       const result = {
         ok: true,
         source,
         currentVersion,
         latestVersion: release.version,
         updateAvailable: comparison > 0,
-        installable: comparison > 0 && process.platform === "win32" && app.isPackaged && Boolean(release.installer),
+        installable: Boolean(publisher),
+        manualReason: autoCandidate && !publisher ? "signature" : "",
         release
       };
+      lastUpdatePublisher = publisher;
       lastUpdateResult = result;
       broadcast("update-check-progress", {
         phase: "complete",
@@ -952,6 +962,7 @@ async function checkForUpdates(source = "manual") {
       return result;
     } catch (error) {
       const source = check.source;
+      lastUpdatePublisher = "";
       const result = {
         ok: false,
         source,
@@ -988,12 +999,18 @@ function checkForStartupUpdates() {
 async function installUpdate() {
   if (quitting) throw new Error("BOCKIS wird beendet");
   if (updateInstallInFlight) return updateInstallInFlight;
+  if (pendingUpdateInstaller) return { ok: true, version: pendingUpdateInstaller.version };
   const result = lastUpdateResult;
-  if (!result?.installable || !result.release?.installer) throw new Error("Kein installierbares Update verfügbar");
+  const publisher = lastUpdatePublisher;
+  if (!result?.installable || !result.release?.installer || !publisher) throw new Error("Kein installierbares Update verfügbar");
   updateInstallInFlight = (async () => {
     let lastPercent = -1;
+    let directory;
     try {
-      const file = await downloadInstaller(result.release.installer, path.join(app.getPath("temp"), "bockis-update"), {
+      directory = await createUpdateDirectory(app.getPath("userData"));
+      if (quitting) throw new Error("BOCKIS wird beendet");
+      const installer = result.release.installer;
+      const file = await downloadInstaller(installer, directory, {
         onProgress: ({ received, total }) => {
           const percent = Math.floor((received / total) * 100);
           if (percent === lastPercent) return;
@@ -1001,12 +1018,20 @@ async function installUpdate() {
           broadcast("update-install-progress", { phase: "download", percent, received, total, version: result.latestVersion });
         }
       });
+      if (await readAuthenticodeFingerprint(file) !== publisher) {
+        if (lastUpdateResult === result) {
+          lastUpdateResult = { ...result, installable: false, manualReason: "signature" };
+          broadcast("update-check-result", lastUpdateResult);
+        }
+        throw new Error("Die Signatur des Installers passt nicht zur installierten Anwendung. Öffne die GitHub-Release-Seite für die manuelle Installation.");
+      }
       if (quitting) throw new Error("BOCKIS wird beendet");
-      pendingUpdateInstaller = file;
+      pendingUpdateInstaller = { file, directory, installer, publisher, version: result.latestVersion };
       broadcast("update-install-progress", { phase: "installing", percent: 100, version: result.latestVersion });
       setTimeout(() => app.quit(), 300);
       return { ok: true, version: result.latestVersion };
     } catch (error) {
+      if (directory) await removeUpdateDirectory(directory).catch(() => {});
       broadcast("update-install-progress", { phase: "error", error: error.message, version: result.latestVersion });
       throw error;
     } finally {
@@ -1018,11 +1043,12 @@ async function installUpdate() {
 
 async function launchPendingUpdateInstaller() {
   if (!pendingUpdateInstaller) return;
-  const file = pendingUpdateInstaller;
-  pendingUpdateInstaller = "";
+  const update = pendingUpdateInstaller;
+  pendingUpdateInstaller = null;
   try {
-    await launchElevatedUpdateInstaller(file, path.dirname(process.execPath));
+    await launchElevatedUpdateInstaller(update, path.dirname(process.execPath));
   } catch (error) {
+    await removeUpdateDirectory(update.directory).catch(() => {});
     console.error("update installer", error);
     dialog.showErrorBox(
       "BOCKIS Update",
@@ -3733,8 +3759,12 @@ ipcMain.handle("open-in-vscode", async (event, target) => {
     return { ok: false, message: `Pfad nicht gefunden: ${resolved}` };
   }
 
+  const executable = process.platform === "win32" ? findVsCodeExecutable() : "code";
+  if (!executable) {
+    return { ok: false, message: "Microsoft Visual Studio Code wurde nicht gefunden. Bitte prüfe die Installation oder den PATH." };
+  }
   return new Promise((resolve) => {
-    const child = spawn("code", ["--reuse-window", resolved], {
+    const child = spawn(executable, ["--reuse-window", resolved], {
       detached: true,
       stdio: "ignore",
       windowsHide: true
@@ -3743,7 +3773,7 @@ ipcMain.handle("open-in-vscode", async (event, target) => {
       resolve({
         ok: false,
         message: error.code === "ENOENT"
-          ? "VS Code CLI 'code' wurde nicht gefunden. Bitte VS Code zum PATH hinzufügen."
+          ? "Microsoft Visual Studio Code wurde nicht gefunden. Bitte prüfe die Installation oder den PATH."
           : error.message || "VS Code konnte nicht gestartet werden"
       });
     });

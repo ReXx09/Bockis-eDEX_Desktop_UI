@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
+const { powershellCommand, powershellString, signerFingerprintScript } = require('../lib/windows-authenticode');
 
 const root = path.resolve(__dirname, '..');
 const dist = path.resolve(process.env.TRON_DIST_DIR || path.join(root, 'dist'));
@@ -23,6 +24,34 @@ const cscCandidates = [
   path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe')
 ];
 const csc = cscCandidates.find(candidate => fs.existsSync(candidate));
+
+function signBootstrapper() {
+  const tool = process.env.BOCKIS_SIGNTOOL_PATH;
+  const thumbprint = String(process.env.BOCKIS_SIGN_CERT_SHA1 || '').trim().toUpperCase();
+  if (!tool && !thumbprint) return;
+  if (!tool || !path.isAbsolute(tool) || !fs.existsSync(tool) || !/^[A-F0-9]{40}$/.test(thumbprint)) {
+    throw new Error('BOCKIS_SIGNTOOL_PATH und BOCKIS_SIGN_CERT_SHA1 müssen für den signierten Bootstrapper gesetzt sein.');
+  }
+  const appExecutable = path.join(dist, 'win-unpacked', `${metadata.build.productName || metadata.productName}.exe`);
+  const command = powershellCommand(`
+    $ErrorActionPreference = 'Stop'
+    ${signerFingerprintScript}
+    $app = ${powershellString(appExecutable)}
+    $setup = ${powershellString(installer)}
+    $tool = ${powershellString(tool)}
+    $publisher = Get-SignerFingerprint $app
+    if (!$publisher -or (Get-AuthenticodeSignature -LiteralPath $app).SignerCertificate.Thumbprint -ne '${thumbprint}') {
+      throw 'Die gepackte Anwendung muss bereits mit dem gewählten Zertifikat signiert sein.'
+    }
+    & $tool sign /sha1 '${thumbprint}' /fd SHA256 /tr 'https://timestamp.digicert.com' /td SHA256 $setup
+    if ($LASTEXITCODE -ne 0 -or (Get-SignerFingerprint $setup) -cne $publisher) {
+      throw 'Die Signatur des fertigen Installers konnte nicht bestätigt werden.'
+    }
+  `);
+  const signed = spawnSync(command.executable, command.args, { stdio: 'inherit', timeout: 180000, windowsHide: true });
+  if (signed.error) throw signed.error;
+  if (signed.status !== 0) throw new Error(`Signierung des Bootstrapper fehlgeschlagen (Exitcode ${signed.status}).`);
+}
 
 if (!fs.existsSync(installer)) throw new Error(`NSIS installer not found: ${installer}`);
 if (!csc) throw new Error('csc.exe (.NET Framework 4) not found');
@@ -58,6 +87,7 @@ try {
 
   const result = spawnSync(csc, args, { stdio: 'inherit' });
   if (result.status !== 0) throw new Error(`csc failed with exit code ${result.status}`);
+  signBootstrapper();
   if (fs.existsSync(blockmap)) fs.unlinkSync(blockmap);
   const installerBuffer = fs.readFileSync(installer);
   const sha512 = crypto.createHash('sha512').update(installerBuffer).digest('base64');

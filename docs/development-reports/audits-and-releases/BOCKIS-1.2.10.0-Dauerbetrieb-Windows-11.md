@@ -7,6 +7,7 @@
 | 07.12.2026 | Desktopbetrieb, Systemlast und vorhandene Integrationen geprüft. |
 | 07.12.2026 | Installierten Build auf zwei Monitoren gestartet und Last gemessen. Verknüpfungsstart, Absturzbehandlung und Task-Dock-Kontextmenü im Projekt repariert. |
 | 08.12.2026 | Gleichzeitige Renderer-Ausfälle abgeglichen, Startdiagnose ergänzt und parallele PowerShell-Abfragen zusammengeführt. |
+| 08.12.2026 | Übergabe des Update-Installers abgesichert, VS-Code-Start repariert und Hinweise für Quellarchive aktualisiert. |
 
 ## Live-Messung
 
@@ -57,3 +58,9 @@ Die älteren Einträge `render-process-gone` betreffen die Fenster-Renderer. Fü
 Der Projektstand protokolliert jetzt Renderer- und GPU-Ausfälle mit eigenen Ereignissen. Der Start protokolliert den Grafikmodus und, sobald Electron sie bereitstellt, die Grafikfunktionen. In den ersten 90 Sekunden schreibt BOCKIS bei hoher Systemlast den Systemwert und die CPU-Anteile der Electron-Prozesse in das lokale Protokoll. Die Messung verwendet den bereits erfassten Systemwert und endet automatisch. Externe Helfer erscheinen in der Systemlast.
 
 Gleichzeitige identische PowerShell-Leseabfragen beider Monitore teilen sich eine Ausführung, etwa für die Windows-Speicher- und Prozessdaten. Spätere Abfragen erhalten eine frische Messung. Die Fehlerpfade, Messgrenzen und Abfragebündelung sind durch gezielte Tests abgedeckt. Die Suite meldete 700 bestandene und einen übersprungenen Projekttest.
+
+## Update-Installer und VS-Code-Start am 08.12.2026
+
+Jeder Download landet in einem eigenen Ordner im BOCKIS-Profil mit eigenen Windows-Zugriffsrechten für Benutzer, SYSTEM und Administratoren. Bei der Übergabe prüft der Launcher Größe, Prüfsumme, Herausgeber, Produkt und Version. Die Datei bleibt bis zum Start gegen Schreiben und Ersetzen gesperrt. Die Authenticode-Signaturen der installierten App und des Installers müssen gültig sein und dasselbe Zertifikat verwenden. Für unsignierte Installationen bleibt GitHub Releases als manueller Download verfügbar. Die [Windows-Build-Anleitung](../../../BUILD-WINDOWS-ANLEITUNG.md) beschreibt die Signierung des fertigen Bootstrapper vor der Erzeugung der Release-Prüfsummen.
+
+„In VS Code öffnen“ löst die native `Code.exe` aus den Windows-Installationspfaden oder dem PATH auf und übergibt den gewählten Pfad als eigenes Argument. Der direkte Preflight bleibt eine Prüfung lokaler Quelldateien. `npm run dist` lädt die geprüften Schriften und Lizenzen zuerst.

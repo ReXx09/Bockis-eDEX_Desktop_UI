@@ -8,6 +8,10 @@ const { PassThrough } = require("node:stream");
 const path = require("node:path");
 const { buildElevatedLaunchCommand, launchElevatedUpdateInstaller } = require("../lib/update-installer-launcher");
 
+function updateFixture(file) {
+  return { file, installer: { size: 15, sha256: "1".repeat(64) }, publisher: "A".repeat(64), version: "1.2.11.0" };
+}
+
 test("the bootstrapper can start from an older non-elevating updater and request UAC itself", () => {
   const root = path.join(__dirname, "..");
   const manifest = fs.readFileSync(path.join(root, "build", "tron_bootstrap.manifest"), "utf8");
@@ -23,18 +27,27 @@ test("update installer launch requests elevation and preserves the current insta
   const installerPath = "C:\\Users\\User\\AppData\\Local\\Temp\\Bockis Setup.exe";
   const installPath = "C:\\Users\\User\\AppData\\Local\\Programs\\Bockis-eDEX Desktop UI";
   const windowsRoot = "C:\\Windows";
-  const command = buildElevatedLaunchCommand(installerPath, installPath, windowsRoot);
+  const update = updateFixture(installerPath);
+  const command = buildElevatedLaunchCommand(update, installPath, windowsRoot);
   const script = Buffer.from(command.args[command.args.length - 1], "base64").toString("utf16le");
   assert.equal(command.executable, path.join(windowsRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"));
   assert.match(script, /-Verb RunAs/);
   assert.match(script, /-ArgumentList \$updateArgument/);
+  const open = script.indexOf("[IO.File]::Open($installer, 'Open', 'Read', 'Read')");
+  const hash = script.indexOf("ComputeHash($stream)");
+  const publisher = script.indexOf("(Get-SignerFingerprint $installer)");
+  const metadata = script.indexOf("[Diagnostics.FileVersionInfo]::GetVersionInfo($installer)");
+  const elevate = script.indexOf("Start-Process -FilePath $installer");
+  assert.ok(open >= 0 && open < hash && hash < publisher && publisher < metadata && metadata < elevate);
+  assert.match(script, /\$version -ne '1\.2\.11\.0'/);
+  assert.ok(elevate < script.indexOf("$stream.Dispose()"));
   assert.ok(script.includes(Buffer.from(installerPath, "utf16le").toString("base64")));
   assert.ok(script.includes(Buffer.from(installPath, "utf16le").toString("base64")));
 
   const child = new EventEmitter();
   child.stderr = new PassThrough();
   let spawnArgs;
-  const started = launchElevatedUpdateInstaller(installerPath, installPath, {
+  const started = launchElevatedUpdateInstaller(update, installPath, {
     windowsRoot,
     spawnProcess: (...args) => {
       spawnArgs = args;
@@ -51,7 +64,7 @@ test("update installer launch requests elevation and preserves the current insta
 test("update installer launch rejects when elevation fails", async () => {
   const child = new EventEmitter();
   child.stderr = new PassThrough();
-  const started = launchElevatedUpdateInstaller("C:\\Temp\\Setup.exe", "C:\\Apps\\BOCKIS", {
+  const started = launchElevatedUpdateInstaller(updateFixture("C:\\Temp\\Setup.exe"), "C:\\Apps\\BOCKIS", {
     spawnProcess: () => {
       setImmediate(() => {
         child.stderr.write("The operation was canceled by the user.");
@@ -61,4 +74,11 @@ test("update installer launch rejects when elevation fails", async () => {
     }
   });
   await assert.rejects(started, /Administratorrechten gestartet werden.*canceled by the user/);
+});
+
+test("launch is refused before spawning when expected integrity or publisher data is missing", async () => {
+  const good = updateFixture("C:\\Temp\\Setup.exe");
+  const spawnProcess = () => assert.fail("The launcher must not spawn");
+  await assert.rejects(launchElevatedUpdateInstaller({ ...good, publisher: "" }, "C:\\Apps\\BOCKIS", { spawnProcess }), /Herausgeber/);
+  await assert.rejects(launchElevatedUpdateInstaller({ ...good, installer: { size: 15 } }, "C:\\Apps\\BOCKIS", { spawnProcess }), /Prüfsumme/);
 });

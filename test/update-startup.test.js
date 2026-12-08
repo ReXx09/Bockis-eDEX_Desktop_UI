@@ -8,21 +8,24 @@ const root = path.join(__dirname, "..");
 const main = fs.readFileSync(path.join(root, "main.js"), "utf8");
 const renderer = fs.readFileSync(path.join(root, "src", "renderer.js"), "utf8");
 
-function updateHandlers(fetchLatestRelease) {
+function updateHandlers(fetchLatestRelease, readAuthenticodeFingerprint = async () => "A".repeat(64)) {
   const handlers = new Map();
   const events = [];
   const context = vm.createContext({
     APP_VERSION: "1.2.10.0",
     app: { isPackaged: true },
     appLog: { info() {}, error() {} },
-    process: { platform: "win32" },
+    process: { platform: "win32", execPath: "C:\\BOCKIS\\Bockis-eDEX Desktop UI.exe" },
     broadcast: (channel, payload) => events.push({ channel, payload }),
     compareVersions: require("../lib/update-checker").compareVersions,
     fetchLatestRelease,
+    readAuthenticodeFingerprint,
     updateCheckInFlight: null,
     updateInstallInFlight: null,
     startupUpdateRequested: false,
     lastUpdateResult: null,
+    lastUpdatePublisher: "",
+    pendingUpdateInstaller: null,
     quitting: false,
     ipcMain: { handle: (name, handler) => handlers.set(name, handler) },
     requireTrustedWindow() {}
@@ -31,6 +34,35 @@ function updateHandlers(fetchLatestRelease) {
   vm.runInContext(main.slice(main.indexOf('ipcMain.handle("check-for-updates"'), main.indexOf("// Desktop file decorations")), context);
   return { context, events, invoke: (channel) => handlers.get(channel)({}) };
 }
+
+test("an unsigned installed application offers the release as a manual update", async () => {
+  const { invoke, context } = updateHandlers(async () => ({ version: "1.2.11.0", installer: {} }), async () => "");
+  const result = await invoke("check-for-updates");
+  assert.equal(result.ok, true);
+  assert.equal(result.updateAvailable, true);
+  assert.equal(result.installable, false);
+  assert.equal(result.manualReason, "signature");
+  assert.equal(context.lastUpdatePublisher, "");
+  await assert.rejects(invoke("install-update"), /Kein installierbares Update/);
+});
+
+test("a downloaded installer must match the installed publisher before shutdown is scheduled", async () => {
+  const { invoke, context, events } = updateHandlers(
+    async () => ({ version: "1.2.11.0", installer: {} }),
+    async file => file.endsWith("Setup.exe") ? "B".repeat(64) : "A".repeat(64)
+  );
+  const cleaned = [];
+  context.app.getPath = () => "C:\\Profile";
+  context.createUpdateDirectory = async () => "C:\\Profile\\update";
+  context.downloadInstaller = async () => "C:\\Profile\\update\\Setup.exe";
+  context.removeUpdateDirectory = async directory => cleaned.push(directory);
+  assert.equal((await invoke("check-for-updates")).installable, true);
+  await assert.rejects(invoke("install-update"), /Signatur des Installers/);
+  assert.equal(context.pendingUpdateInstaller, null);
+  assert.deepEqual(cleaned, ["C:\\Profile\\update"]);
+  assert.equal(events.at(-1).payload.phase, "error");
+  assert.equal(invoke("get-update-result").installable, false);
+});
 
 test("the boot screen and background timer share one startup check", async () => {
   let release;

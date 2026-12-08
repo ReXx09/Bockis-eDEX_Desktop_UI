@@ -1831,7 +1831,9 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling, action
   };
   if (!result.installable) {
     setRemainingStatus(bootText("updateStepManual", "Nur manuell"));
-    showStatus(bootText("updateManualDownload", "Download über GitHub Releases."));
+    showStatus(result.manualReason === "signature"
+      ? bootText("updateManualSignature", "Automatik erfordert passende Codesignaturen. Download über GitHub Releases.")
+      : bootText("updateManualDownload", "Download über GitHub Releases."));
     return false;
   }
   if (!state.primary) {
@@ -2587,6 +2589,9 @@ function updateResultText(result) {
   if (!result?.ok) return `Prüfung fehlgeschlagen: ${result?.error || ""}`;
   if (!result.updateAvailable) return "Keine neue Version verfügbar";
   const version = result.latestVersion;
+  if (result.manualReason === "signature") {
+    return updateText("manualSignature", `Version ${version} über GitHub Releases laden. Die Automatik erfordert passende Codesignaturen.`, { version });
+  }
   return result.installable
     ? updateText("available", `Neue Version ${version} verfügbar`, { version })
     : updateText("manual", `Neue Version ${version} verfügbar – Installer bitte über GitHub Releases laden`, { version });

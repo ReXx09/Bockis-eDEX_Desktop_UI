@@ -75,6 +75,22 @@ Der lokale Runner ueberspringt die zweite automatische native Kompilierung durch
 Electron Builder, nachdem der explizite Rebuild und Ladetest erfolgreich waren.
 `npm run dist` bleibt fuer die bisherigen CI-Workflows erhalten. Die BAT startet den Installer nicht.
 
+## Signierter Windows-Build für automatische Updates
+
+Für den automatischen Start eines Updates prüft BOCKIS die Authenticode-Signaturen der installierten Anwendung und der fertigen Setup-EXE. Beide müssen gültig sein und dasselbe Zertifikat verwenden. Unsignierte Builds und der erste Wechsel auf ein neues Zertifikat verwenden den Download über GitHub Releases.
+
+Mit einem Codesignaturzertifikat im Windows-Zertifikatspeicher des Build-Benutzers lässt sich der Build in PowerShell signieren. Verwende den Fingerabdruck des Zertifikats und den absoluten Pfad zu `signtool.exe` aus dem Windows SDK.
+
+```powershell
+$env:BOCKIS_SIGN_CERT_SHA1 = "<Zertifikat-Fingerabdruck>"
+$env:BOCKIS_SIGNTOOL_PATH = "<absoluter Pfad zu signtool.exe>"
+npm run dist -- "--config.win.signtoolOptions.certificateSha1=$env:BOCKIS_SIGN_CERT_SHA1"
+npm run release:verify
+npm run release:checksums
+```
+
+Electron Builder signiert die Anwendung. Der Build signiert anschließend den grafischen Bootstrapper und schreibt erst danach die Prüfsumme in `latest.yml`. Der reguläre Windows-Workflow erstellt weiterhin unsignierte Artefakte, solange dort kein Codesignaturzertifikat eingerichtet ist.
+
 ## Fehlerbehebung
 
 - **Installer-Quelldateien fehlen:** Die `build/`-Dateien `tron_bootstrap.cs`, `tron_bootstrap.manifest`, `installer.nsh` und `installer-language.generated.cs` muessen im Repository vorhanden sein. Sie sind kein temporaerer Build-Output und duerfen beim Packen des Quellcodes nicht ausgeschlossen werden.
