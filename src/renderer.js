@@ -3503,7 +3503,7 @@ function closeLiveGrid() {
 // New panels are placed through the Live Grid so that the user picks a spot
 // that is free in the rendered layout. Without a usable grid, auto placement applies.
 function choosePanelPlacement(id, preferredBox) {
-  const autoBox = () => findEmptyBox(preferredBox, { panelId: id });
+  const autoBox = () => findEmptyBox(preferredBox, { panelId: id }, { strict: true });
   if (!window.edexLiveGrid || !document.getElementById("workspace")) return Promise.resolve(autoBox());
   return new Promise((resolve) => {
     const placement = {
@@ -5326,9 +5326,19 @@ async function addPanel(id) {
     return;
   }
   closeAddPicker();
-  const placed = await choosePanelPlacement(id, window.edexMonitorLayout.normalizeBox({ ...PANEL_META[id].box }, state.settings));
-  if (!placed) {
+  const selected = await choosePanelPlacement(id, window.edexMonitorLayout.normalizeBox({ ...PANEL_META[id].box }, state.settings));
+  if (!selected) {
     toast(window.edexI18n?.t?.("liveGrid.placeCancelled") || "Panel wurde nicht hinzugefügt.");
+    return;
+  }
+  const placed = findEmptyBox(selected, { panelId: id }, { strict: true })
+    || findEmptyBox(
+      { ...selected, gx: 0, gy: 0, gw: 2, gh: 2 },
+      { panelId: id },
+      { strict: true }
+    );
+  if (!placed) {
+    toast(window.edexI18n?.t?.("panelSetup.noSpace") || "Kein ausreichender Platz für dieses Panel.");
     return;
   }
   if (!panelEnabled(id)) return;

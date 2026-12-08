@@ -31,6 +31,7 @@ test("panel addition reports localized success and duplicate messages", async ()
       translateDynamic: (value) => value
     } },
     closeAddPicker() {}, choosePanelPlacement: async (id, box) => box,
+    findEmptyBox: (box) => box,
     persistLayout: async () => {}, rebuildWorkspace() {},
     toast: (message) => messages.push(message)
   };
@@ -55,6 +56,7 @@ test("panel addition stores the Live Grid placement and saves nothing when cance
       translateDynamic: (value) => value
     } },
     closeAddPicker() {}, choosePanelPlacement: async () => choice,
+    findEmptyBox: (box) => box === choice ? choice : null,
     persistLayout: async () => { saves += 1; return true; }, rebuildWorkspace() {},
     toast: (message) => messages.push(message)
   };

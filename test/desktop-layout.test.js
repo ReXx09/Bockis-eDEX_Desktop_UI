@@ -314,6 +314,40 @@ test("Disabling the dock restores items that were minimized into it", () => {
   assert.equal(state.pathCards[0].minimized, false);
 });
 
+test("New panel placement rejects an occupied preferred box and tries a smaller free box", () => {
+  const renderer = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
+  const start = renderer.indexOf("async function addPanel(");
+  const end = renderer.indexOf("\nfunction createNavigationAccordion(", start);
+  assert.ok(start >= 0 && end > start);
+  const source = renderer.slice(start, end);
+  const saved = [];
+  const context = {
+    state: { layout: {}, settings: {}, primary: true },
+    PANEL_META: { cpu: { title: "Prozessor", box: { x: 0, y: 0, w: 20, h: 20 } } },
+    panelEnabled: () => true,
+    closeAddPicker() {},
+    choosePanelPlacement: async () => ({ gx: 8, gy: 8, gw: 20, gh: 20 }),
+    findEmptyBox: (box, _exclude, options) => options.strict && box.gw === 2 && box.gh === 2
+      ? { ...box, gx: 0, gy: 0, gw: 2, gh: 2 }
+      : null,
+    window: {
+      edexMonitorLayout: { normalizeBox: (box) => box },
+      edex: { saveSettings: async () => ({}) }
+    },
+    persistLayout: async () => { saved.push(true); },
+    rebuildWorkspace() {},
+    toast() {},
+    escapeHtml: (value) => String(value),
+    panelDisplayTitle: () => "Prozessor",
+    startPanelTour: () => false
+  };
+  vm.runInNewContext(`${source}\nthis.run = addPanel;`, context);
+  return context.run("cpu").then(() => {
+    assert.deepEqual(context.state.layout.cpu, { gx: 0, gy: 0, gw: 2, gh: 2 });
+    assert.equal(saved.length, 1);
+  });
+});
+
 test("The add picker groups animated panels without duplicating or changing panel actions", async () => {
   const { modal, added, panelMeta } = openAddPickerFixture();
   const animated = animatedPanelMarkup(modal.innerHTML);
