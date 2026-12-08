@@ -34,6 +34,15 @@
   for (const [id, meta] of Object.entries(panelMeta)) {
     meta.version = componentVersions.panels?.[id] || "v1.0.0";
   }
+  const previewAssets = {
+    hwinfo: "hwinfo.png", clock: "clock.png", ram: "ram.png", toplist: "toplist.png",
+    calendar: "calendar.png", globe: "globe.png", drives: "drives.png", cpu: "cpu.png",
+    terminal: "terminal.png", calculator: "calculator.png", weather: "weather.png",
+    autostart: "autostart.png", conninfo: "conninfo.png", log: "log.png",
+    filesearch: "filesearch.png", ddj: "ddj.png", coderain: "coderain.png",
+    cockpit: "cockpit.png", cpuRail: "cpuRail.png", cassette: "cassette.png",
+    quicklaunch: "quicklaunch.png", desktop: "desktop.png", taskdock: "taskdock.png"
+  };
   const panelIconChoices = [
     { id: "cpu", label: "Prozessor" },
     { id: "processes", label: "Prozesse" },
@@ -75,6 +84,7 @@
     DEFAULT_DESKTOP_SECONDARY: defaultDesktopSecondary,
     PANEL_META: panelMeta,
     PANEL_ICON_CHOICES: panelIconChoices,
-    PANEL_ICON_IDS: new Set(panelIconChoices.map(({ id }) => id))
+    PANEL_ICON_IDS: new Set(panelIconChoices.map(({ id }) => id)),
+    PANEL_PREVIEW_ASSETS: previewAssets
   };
 });

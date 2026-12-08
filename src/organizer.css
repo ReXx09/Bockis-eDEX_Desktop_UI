@@ -2171,6 +2171,28 @@ body.is-card-dragging .desktop-card:not(.dragging) {
     padding: 0.2rem 0.35rem;
 }
 
+.log-toolbar select {
+    color-scheme: dark;
+    background-color: var(--color_light_black, #05080d);
+    border-color: rgba(var(--color_r), var(--color_g), var(--color_b), 0.65);
+}
+
+.log-toolbar select option {
+    background-color: var(--color_light_black, #05080d);
+    color: rgb(var(--color_text_r, var(--color_r)), var(--color_text_g, var(--color_g)), var(--color_text_b, var(--color_b)));
+}
+
+html[data-theme-surface="light"] .log-toolbar select {
+    color-scheme: light;
+    background-color: #f5f8fa;
+    color: #162d46;
+}
+
+html[data-theme-surface="light"] .log-toolbar select option {
+    background-color: #f5f8fa;
+    color: #162d46;
+}
+
 .log-list {
     flex: 1 1 0;
     min-height: 0;
@@ -3940,6 +3962,33 @@ div.modal_popup input[type="color"],
     padding: 1rem;
     overflow: hidden;
 }
+
+.add-picker-preview-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-height: 18rem;
+    object-fit: contain;
+    image-rendering: auto;
+}
+
+.add-picker-preview-dock-surface {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    width: 100%;
+    min-height: 4.5rem;
+    padding: 0.7rem;
+    border: 2px solid rgba(var(--color_r), var(--color_g), var(--color_b), 0.78);
+    background: rgba(var(--color_r), var(--color_g), var(--color_b), 0.08);
+}
+
+.add-picker-preview-dock-surface.rounded { border-radius: 0.8rem; }
+.add-picker-preview-dock-surface.trapezoid { clip-path: polygon(5% 0, 95% 0, 100% 100%, 0 100%); }
+.add-picker-preview-dock-surface.top { align-self: flex-start; }
+.add-picker-preview-dock-surface.bottom { align-self: flex-end; }
+.add-picker-preview-dock-surface .dock-item-icon { width: 2.2rem; height: 2.2rem; }
 
 .add-picker-preview-panel-body {
     width: 100%;

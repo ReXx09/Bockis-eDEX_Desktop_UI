@@ -148,6 +148,27 @@ const state = {
   dockRaf: null
   ,weatherTimer: null
 };
+const updateDockPreview = () => {
+  if (previewNote) previewNote.hidden = true;
+  previewStage.innerHTML = `
+    <div class="add-picker-preview-card add-picker-dock-preview" data-preview-panel="dock">
+      <div class="add-picker-preview-card-title">
+        <div class="add-picker-preview-card-title-main">
+          <span class="dock-item-icon add-picker-preview-icon dock-item-icon-dock" aria-hidden="true"></span>
+          <strong>Dock</strong>
+        </div>
+        <small>${dockDraft.enabled ? "LIVE-VORSCHAU" : "DEAKTIVIERT"}</small>
+      </div>
+      <div class="add-picker-preview-body">
+        <div class="add-picker-preview-dock-surface ${escapeHtml(dockDraft.frame)} ${dockDraft.position === "top" ? "top" : "bottom"}">
+          <span class="dock-item-icon dock-item-icon-clock" aria-hidden="true"></span>
+          <span class="dock-item-icon dock-item-icon-cpu" aria-hidden="true"></span>
+          <span class="dock-item-icon dock-item-icon-ram" aria-hidden="true"></span>
+          <span class="dock-item-icon dock-item-icon-terminal" aria-hidden="true"></span>
+        </div>
+      </div>
+    </div>`;
+};
 window.edexRendererState = state;
 window.edexDesktopCustomizations.onChange = () => {
   if (document.getElementById("desk-filter-bar")) {
@@ -243,7 +264,7 @@ function activateDesktopItem(item, { ctrl = false } = {}) {
       addPanel("drives").catch((err) => toast(err?.message || "Laufwerke konnten nicht geöffnet werden"));
     } else {
       state.layout.drives = { ...state.layout.drives, minimized: false };
-      rebuildWorkspace();
+      if (rebuild) rebuildWorkspace();
     }
     return;
   }
@@ -5180,6 +5201,10 @@ function closePanel(id) {
 function minimizeContainer(kind, id) {
   if (kind === "panel") {
     if (!state.layout[id] || id === "dock") return;
+    if (!dockEnabled()) {
+      toast("Das Panel-Dock ist deaktiviert.");
+      return;
+    }
     state.layout[id] = { ...state.layout[id], minimized: true };
   } else if (kind === "desktop") {
     if (!state.desktopStage) return;
@@ -5258,11 +5283,22 @@ function syncDockLayout(enabled, addTaskPanel = true, manageRuntime = true) {
   } else if (state.layout.dock) {
     delete state.layout.dock;
     delete state.layout.taskdock;
+    for (const [id, box] of Object.entries(state.layout)) {
+      if (id !== "dock" && id !== "taskdock" && box?.minimized) {
+        state.layout[id] = { ...box, minimized: false };
+      }
+    }
+    if (state.desktopStage?.minimized) {
+      state.desktopStage = { ...state.desktopStage, minimized: false };
+    }
+    for (const card of state.pathCards || []) {
+      if (card.minimized) card.minimized = false;
+    }
     if (manageRuntime) window.dockPanel?.unbind?.(state);
   }
 }
 
-async function setDockEnabled(on) {
+async function setDockEnabled(on, { rebuild = true } = {}) {
   const enabled = Boolean(on);
   state.displayDockEnabled = enabled;
   if (state.primary) state.settings = { ...state.settings, dockEnabled: enabled };
@@ -5682,6 +5718,11 @@ function openAddPicker(focusPage = "regular") {
   window.edexI18n?.translatePage?.(modal);
   const previewStage = modal.querySelector("[data-add-preview]");
   const previewNote = modal.querySelector('[data-i18n="addPicker.previewNote"]');
+  const dockDraft = {
+    enabled: dockOn,
+    position: dockPosition,
+    frame: dockFrame
+  };
   const previewChoices = "[data-add-preview-panel]:not(:disabled), [data-add-preview-kind]:not(:disabled)";
   const previewText = (key, fallback) => window.edexI18n?.t?.(`addPicker.${key}`) || fallback;
   const previewHardwareSnapshot = {
@@ -5697,6 +5738,10 @@ function openAddPicker(focusPage = "regular") {
     hwinfo: { status: "ready", readings: [] }
   };
   const previewMarkup = (id) => {
+    const previewAsset = window.edexPanelCatalog?.PANEL_PREVIEW_ASSETS?.[id];
+    if (previewAsset) {
+      return `<img class="add-picker-preview-image" src="../assets/panel-previews/${escapeHtml(previewAsset)}" alt="" draggable="false">`;
+    }
     if (id === "clock") {
       const matrix = buildLedMatrix(["12:34:56"]);
       const cols = matrix[0]?.length || 1;
@@ -5770,6 +5815,7 @@ function openAddPicker(focusPage = "regular") {
   setupAddPickerNavigation(modal, focusPage, (page) => {
     const choice = page.querySelector(previewChoices);
     if (choice) updatePreview(choice);
+    else if (page.dataset.pickerPage === "dock") updateDockPreview();
     else if (page.dataset.pickerPage === "embed") updateEmbedPreview();
   });
   placeCentered(modal, { width: Math.min(1120, window.innerWidth * 0.9) });
@@ -5785,6 +5831,25 @@ function openAddPicker(focusPage = "regular") {
     const status = modal.querySelector(".settings-save-status");
     if (saveButton) saveButton.disabled = true;
     try {
+      if (dockDraft.enabled !== dockEnabled()) {
+        await setDockEnabled(dockDraft.enabled, { rebuild: false });
+      }
+      if (dockDraft.enabled) {
+        state.displayDockSettings = {
+          ...state.displayDockSettings,
+          frameStyle: dockDraft.frame,
+          position: dockDraft.position
+        };
+        state.settings = {
+          ...state.settings,
+          dockFrameStyle: dockDraft.frame,
+          dockPosition: dockDraft.position
+        };
+        await window.edex?.saveSettings?.({
+          dockFrameStyle: dockDraft.frame,
+          dockPosition: dockDraft.position
+        });
+      }
       await persistLayout();
       if (status) status.textContent = "Änderungen wurden gespeichert.";
       toast("Änderungen gespeichert");
@@ -5797,7 +5862,8 @@ function openAddPicker(focusPage = "regular") {
     }
   });
   modal.querySelector("#toggle-dock")?.addEventListener("change", (event) => {
-    setDockEnabled(event.target.checked).catch(error => toast(error.message));
+    dockDraft.enabled = event.target.checked;
+    updateDockPreview();
     for (const selector of ["#dock-position", "#dock-frame-style", "#dock-width", "#dock-height"]) {
       const control = modal.querySelector(selector);
       if (control) control.disabled = !event.target.checked;
@@ -5805,10 +5871,14 @@ function openAddPicker(focusPage = "regular") {
   });
   modal.querySelector("#dock-position")?.addEventListener("change", (event) => {
     const next = event.target.value === "top" ? "top" : "bottom";
-    window.dockPanel?.setPosition?.(state, next);
-    persistLayout().catch(error => toast(error.message));
+    dockDraft.position = next;
+    updateDockPreview();
     const label = modal.querySelector("[data-dock-label]");
     if (label) label.textContent = next === "top" ? "Oberes Dock (am oberen Bildschirmrand)" : "Unteres Dock (am unteren Bildschirmrand)";
+  });
+  modal.querySelector("#dock-frame-style")?.addEventListener("change", (event) => {
+    dockDraft.frame = ["rounded", "trapezoid", "rect"].includes(event.target.value) ? event.target.value : "rounded";
+    updateDockPreview();
     toast(`Dock-Position: ${next === "top" ? "oben" : "unten"}`);
   });
   modal.querySelector("#dock-frame-style")?.addEventListener("change", (event) => {
@@ -6373,7 +6443,7 @@ function renderQuickLaunchEntries() {
     <section class="quick-launch-group">
       <h4>${escapeHtml(group || quickLaunchText("ungrouped"))}</h4>
       ${entries.map((entry, index) => `<div class="quick-launch-row" data-quick-id="${entry.id}">
-        <button type="button" class="quick-launch-target" data-quick-action="open" title="${escapeHtml(entry.target)}">${escapeHtml(entry.name)}</button>
+        <button type="button" class="quick-launch-target" data-quick-action="open" data-quick-kind="${escapeHtml(entry.kind)}" title="${escapeHtml(entry.target)}"><span class="quick-launch-target-name">${escapeHtml(entry.name)}</span><small class="quick-launch-target-path">${escapeHtml(entry.target)}</small></button>
         <div class="quick-launch-actions">${action("edit", "✎")}${action("up", "↑", index === 0)}${action("down", "↓", index === entries.length - 1)}${action("remove", "×")}</div>
       </div>`).join("")}
     </section>`).join("") : `<p class="settings-view-help">${escapeHtml(quickLaunchText("empty"))}</p>`;

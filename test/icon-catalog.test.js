@@ -10,6 +10,7 @@ const catalog = require(path.join(root, "src", "renderer", "panel-catalog.js"));
 const index = fs.readFileSync(path.join(root, "src", "index.html"), "utf8");
 const dockCss = fs.readFileSync(path.join(root, "assets", "css", "mod_dock.css"), "utf8");
 const assetDir = path.join(root, "assets", "icons", "dock");
+const previewDir = path.join(root, "assets", "panel-previews");
 
 const assets = {
   desktop: "desktop.png", calendar: "kalender.png", calculator: "taschenrechner.png",
@@ -77,4 +78,14 @@ test("each panel has a distinct default and a saved user choice takes precedence
 
 test("the panel catalog loads before the renderer", () => {
   assert.ok(index.indexOf('src="renderer/panel-catalog.js"') < index.indexOf('src="renderer.js"'));
+});
+
+test("supplied static panel previews map to known panels and stay compact", () => {
+  const expected = ["hwinfo", "clock", "ram", "toplist", "calendar", "globe", "drives", "cpu", "terminal", "calculator", "weather", "autostart", "conninfo", "log", "filesearch", "ddj", "coderain", "cockpit", "cpuRail", "cassette", "quicklaunch", "desktop", "taskdock"];
+  assert.deepEqual(Object.keys(catalog.PANEL_PREVIEW_ASSETS).sort(), expected.sort());
+  for (const file of Object.values(catalog.PANEL_PREVIEW_ASSETS)) {
+    const pathName = path.join(previewDir, file);
+    assert.ok(fs.existsSync(pathName), file);
+    assert.ok(fs.statSync(pathName).size < 256 * 1024, file);
+  }
 });

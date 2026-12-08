@@ -251,11 +251,67 @@ test("Disabled panel types are omitted even if absent from the current display",
   const { modal, openedPages } = openAddPickerFixture({
     primary: false, disabledPanels: ["clock", "coderain", "dock"], focusPage: "dock"
   });
+
   assert.ok(panelIds(modal.innerHTML).includes("quicklaunch"));
   assert.ok(!panelIds(modal.innerHTML).includes("clock"));
   assert.ok(!panelIds(animatedPanelMarkup(modal.innerHTML)).includes("coderain"));
   assert.doesNotMatch(modal.innerHTML, /data-picker-nav="dock"/);
   assert.deepEqual(openedPages, ["regular"]);
+});
+
+test("Panels cannot be minimized into a disabled dock", () => {
+  const renderer = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
+  const start = renderer.indexOf("function minimizeContainer(");
+  const end = renderer.indexOf("\nfunction closeDesktopCard(", start);
+  assert.ok(start >= 0 && end > start);
+  const source = renderer.slice(start, end);
+  let persisted = false;
+  const messages = [];
+  const context = {
+    state: { layout: { cpu: { minimized: false } }, settings: { dockEnabled: false }, primary: true },
+    dockEnabled: () => false,
+    toast: (message) => messages.push(message),
+    persistLayout: () => { persisted = true; },
+    rebuildWorkspace: () => { throw new Error("workspace must not rebuild"); },
+    PANEL_META: { cpu: { title: "Prozessor" } },
+    pathTitle: () => "",
+    window: {}
+  };
+  vm.runInNewContext(`${source}\nthis.run = minimizeContainer;`, context);
+  context.run("panel", "cpu");
+  assert.equal(context.state.layout.cpu.minimized, false);
+  assert.equal(persisted, false);
+  assert.deepEqual(messages, ["Das Panel-Dock ist deaktiviert."]);
+});
+
+test("Disabling the dock restores items that were minimized into it", () => {
+  const renderer = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
+  const start = renderer.indexOf("function syncDockLayout(");
+  const end = renderer.indexOf("\nasync function setDockEnabled(", start);
+  assert.ok(start >= 0 && end > start);
+  const state = {
+    layout: {
+      dock: { minimized: false },
+      taskdock: { minimized: false },
+      cpu: { minimized: true },
+      ram: { minimized: true }
+    },
+    desktopStage: { minimized: true },
+    pathCards: [{ id: "p1", minimized: true }]
+  };
+  const context = {
+    state,
+    PANEL_META: { dock: { box: {} }, taskdock: { box: {} } },
+    window: { dockPanel: { unbind() {} } }
+  };
+  vm.runInNewContext(`${renderer.slice(start, end)}\nthis.run = syncDockLayout;`, context);
+  context.run(false, true, true);
+  assert.equal(state.layout.dock, undefined);
+  assert.equal(state.layout.taskdock, undefined);
+  assert.equal(state.layout.cpu.minimized, false);
+  assert.equal(state.layout.ram.minimized, false);
+  assert.equal(state.desktopStage.minimized, false);
+  assert.equal(state.pathCards[0].minimized, false);
 });
 
 test("The add picker groups animated panels without duplicating or changing panel actions", async () => {
