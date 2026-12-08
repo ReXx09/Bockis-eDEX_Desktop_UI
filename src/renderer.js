@@ -55,6 +55,7 @@ const PANEL_META = {
   calculator: { title: "Rechner", icon: "calculator", box: { x: 40, y: 18, w: 18, h: 48 } },
   autostart: { title: "Autostart", icon: "power", box: { x: 20, y: 28, w: 42, h: 36 } },
   log: { title: "Log", icon: "log", box: { x: 52, y: 42, w: 29, h: 38 } },
+  quicklaunch: { title: "Schnellstart", icon: "browser", box: { x: 20, y: 28, w: 30, h: 32 } },
   dock: { title: "Dock", icon: "dock", box: { x: 25, y: 94, w: 50, h: 6 } },
   taskdock: { title: "Task-Panel", icon: "task-panel", box: { x: 25, y: 86, w: 50, h: 7, zone: "edge" } }
 };
@@ -867,7 +868,70 @@ function escapeHtml(text) {
 }
 
 function panelDisplayTitle(id) {
-  return state.layout[id]?.title || PANEL_META[id]?.title || id;
+  const title = PANEL_META[id]?.title || id;
+  const key = `panel.title.${id}`;
+  const translated = window.edexI18n?.t?.(key);
+  return state.layout[id]?.title || (translated && translated !== key ? translated : title);
+}
+
+function panelEnabled(id) {
+  return !state.settings?.disabledPanels?.includes(id);
+}
+
+function createPanelTypeSettings() {
+  const section = document.createElement("section");
+  section.className = "panel-type-settings";
+  section.innerHTML = `
+    <h4 data-i18n="settings.panelTypes.title">Panel-Typen auf allen Monitoren</h4>
+    <p class="settings-view-help" data-i18n="settings.panelTypes.help">Schalter wirken sofort. Beim Deaktivieren bleiben Position und Einstellungen gespeichert. Offene Terminal- und SSH-Sitzungen werden beendet.</p>
+    <div class="panel-type-switches">
+      ${Object.keys(PANEL_META).map(id => `<label class="panel-type-switch">
+        <span class="dock-item-icon panel-title-icon dock-item-icon-${PANEL_META[id].icon}" aria-hidden="true"></span>
+        <span>${escapeHtml(panelDisplayTitle(id))}</span>
+        <input type="checkbox" role="switch" data-panel-type-switch="${id}" ${panelEnabled(id) ? "checked" : ""}>
+      </label>`).join("")}
+    </div>`;
+  section.addEventListener("change", async (event) => {
+    const control = event.target;
+    const id = control.dataset.panelTypeSwitch;
+    if (!id) return;
+    control.disabled = true;
+    try {
+      await window.edex.saveSettings({ panelEnableChange: { id, enabled: control.checked } });
+    } catch (error) {
+      control.checked = panelEnabled(id);
+      toast(error.message || String(error));
+    } finally {
+      control.disabled = false;
+    }
+  });
+  return section;
+}
+
+function applyPanelPreferences(settings) {
+  const previous = state.settings;
+  state.settings = {
+    ...previous,
+    disabledPanels: settings.disabledPanels,
+    quickLaunchEntries: settings.quickLaunchEntries
+  };
+  const changed = Object.keys(PANEL_META)
+    .filter(id => panelEnabled(id) === Boolean(previous.disabledPanels?.includes(id)));
+  if (changed.length) {
+    document.querySelectorAll("[data-panel-type-switch]").forEach(control => {
+      control.checked = panelEnabled(control.dataset.panelTypeSwitch);
+    });
+    if (changed.includes("terminal") && !panelEnabled("terminal")) terminalPaneIds.forEach(forgetTerminalPane);
+    const picker = document.getElementById("addPickerModal");
+    const pickerPage = picker?.querySelector('[data-picker-nav][aria-current="true"]')?.dataset.pickerNav;
+    if (changed.some(id => state.layout[id] && !state.layout[id].minimized)) {
+      rebuildWorkspace();
+    } else {
+      renderDockItems();
+    }
+    if (picker) openAddPicker(pickerPage || "regular");
+  }
+  if (JSON.stringify(previous.quickLaunchEntries) !== JSON.stringify(settings.quickLaunchEntries)) renderQuickLaunchEntries();
 }
 
 const applyTheme = (...args) => window.edexDesktopLayout.applyTheme(...args);
@@ -2782,7 +2846,7 @@ function styleFromBox(box) {
 }
 
 function panelHtml(id) {
-  if (!state.layout[id] || !PANEL_META[id] || id === "status" || state.layout[id].minimized) return "";
+  if (!state.layout[id] || !PANEL_META[id] || id === "status" || state.layout[id].minimized || !panelEnabled(id)) return "";
   const locked = Boolean(state.layout[id].locked);
   const extra = id === "clock" && state.settings.clockPanelFrame !== true
     ? " clock-bare"
@@ -2854,7 +2918,7 @@ function renderDockItems() {
   }
   const items = [];
   Object.keys(PANEL_META).forEach((id) => {
-    if (id !== "dock" && state.layout[id]?.minimized) {
+    if (id !== "dock" && panelEnabled(id) && state.layout[id]?.minimized) {
       items.push({ kind: "panel", id, label: panelDisplayTitle(id) });
     }
   });
@@ -3050,7 +3114,7 @@ function renderTaskDockItems() {
 }
 
 function ensureLiveTaskDockVisible() {
-  if (!state.primary) return false;
+  if (!state.primary || !panelEnabled("taskdock")) return false;
   const previous = state.layout.taskdock;
   if (!previous) {
     state.layout.taskdock = { ...PANEL_META.taskdock.box };
@@ -3156,7 +3220,7 @@ async function openTaskDockItem(item) {
 }
 
 function loadTaskbarDockItems() {
-  if (taskbarDockLoaded || taskbarDockLoadPromise || !window.edex?.listTaskbarPinned) return;
+  if (taskbarDockLoaded || taskbarDockLoadPromise || !window.edex?.listTaskbarPinned || !document.querySelector("[data-task-dock-items]")) return;
   taskbarDockLoadPromise = window.edex.listTaskbarPinned()
     .then((result) => {
       if (result?.error) throw new Error(result.error);
@@ -3175,7 +3239,7 @@ function loadTaskbarDockItems() {
         message: error?.message || String(error)
       });
       renderTaskDockItems();
-      if (taskbarDockLoadAttempts < 3 && !taskbarDockRetryTimer) {
+      if (taskbarDockLoadAttempts < 3 && !taskbarDockRetryTimer && document.querySelector("[data-task-dock-items]")) {
         taskbarDockRetryTimer = setTimeout(() => {
           taskbarDockRetryTimer = null;
           loadTaskbarDockItems();
@@ -3189,7 +3253,8 @@ function loadTaskbarDockItems() {
 }
 
 function startTaskbarWindowSync() {
-  if (state.settings?.taskbarIntegrationEnabled !== true || taskbarWindowTimer || !window.edex?.listTaskbarWindows) return;
+  if (state.settings?.taskbarIntegrationEnabled !== true || taskbarWindowTimer
+    || !window.edex?.listTaskbarWindows || !document.querySelector("[data-task-dock-items]")) return;
   const loadWindowIcon = async (item) => {
     const path = String(item.processPath || "").trim();
     if (!path || !window.edex?.getPathIcon) return "";
@@ -5263,7 +5328,7 @@ async function setDockEnabled(on) {
 }
 
 async function addPanel(id) {
-  if (!PANEL_META[id]) return;
+  if (!PANEL_META[id] || !panelEnabled(id)) return;
   if (id === "dock") {
     await setDockEnabled(true);
     return;
@@ -5278,6 +5343,7 @@ async function addPanel(id) {
     toast(window.edexI18n?.t?.("liveGrid.placeCancelled") || "Panel wurde nicht hinzugefügt.");
     return;
   }
+  if (!panelEnabled(id)) return;
   if (state.layout[id]) {
     toast(window.edexI18n?.t?.("panelSetup.alreadyExists") || "Dieses Panel ist auf diesem Bildschirm bereits vorhanden.");
     return;
@@ -5411,14 +5477,15 @@ function openAddPicker(focusPage = "regular") {
     state.layout[id] || document.getElementById(`card_${id}`)
   );
   const missing = Object.keys(PANEL_META).filter((id) => {
-    if (id === "status" || id === "dock" || panelExistsOnDisplay(id)) return false;
+    if (id === "status" || id === "dock" || !panelEnabled(id) || panelExistsOnDisplay(id)) return false;
     return true;
   });
+  const hasDisabledPanels = state.settings?.disabledPanels?.length > 0;
   const animatedPanelIds = ["coderain", "ddj", "cockpit", "cpuRail", "cassette"];
   const missingAnimated = animatedPanelIds.filter((id) => missing.includes(id));
   const missingRegular = missing.filter((id) => !animatedPanelIds.includes(id));
   const panelButtons = (ids) => ids.map((id) =>
-    `<button type="button" data-add-panel="${id}" data-add-preview-panel="${id}">${escapeHtml(PANEL_META[id].title)}</button>`
+    `<button type="button" data-add-panel="${id}" data-add-preview-panel="${id}">${escapeHtml(panelDisplayTitle(id))}</button>`
   ).join("");
   const deskDisabled = !state.primary || state.desktopEnabled !== false;
   const dockOn = dockEnabled();
@@ -5479,7 +5546,7 @@ function openAddPicker(focusPage = "regular") {
               <span class="settings-category-caret" aria-hidden="true">›</span>
             </button>
             <div class="settings-navigation-children" id="add-picker-nav-dock" hidden>
-              <button type="button" class="settings-submenu" data-picker-nav="dock" data-i18n="addPicker.nav.dock" aria-controls="add-picker-page-dock" aria-current="false">Dock-Einstellungen</button>
+              ${panelEnabled("dock") ? '<button type="button" class="settings-submenu" data-picker-nav="dock" data-i18n="addPicker.nav.dock" aria-controls="add-picker-page-dock" aria-current="false">Dock-Einstellungen</button>' : ""}
               <button type="button" class="settings-submenu" data-picker-nav="embed" data-i18n="addPicker.nav.embed" aria-controls="add-picker-page-embed" aria-current="false">Fenstereinbettung</button>
             </div>
           </section>
@@ -5505,9 +5572,11 @@ function openAddPicker(focusPage = "regular") {
           <section class="settings-view-panel" id="add-picker-page-regular" data-picker-page="regular">
             ${state.primary ? "" : '<p class="settings-view-help" data-i18n="addPicker.secondary">Panels für diesen Bildschirm auswählen.</p>'}
             <div class="action-row">
-              ${missingRegular.length ? panelButtons(missingRegular) : (missing.length
-                ? '<span data-i18n="addPicker.standardEmpty">Alle Standard-Panels wurden bereits hinzugefügt.</span>'
-                : '<span data-i18n="addPicker.allEmpty">Alle Plugin-Panels wurden bereits hinzugefügt</span>')}
+              ${missingRegular.length ? panelButtons(missingRegular) : hasDisabledPanels
+                ? '<span data-i18n="addPicker.activeEmpty">Keine weiteren aktiven Panels in diesem Bereich.</span>'
+                : missing.length
+                  ? '<span data-i18n="addPicker.standardEmpty">Alle Standard-Panels wurden bereits hinzugefügt.</span>'
+                  : '<span data-i18n="addPicker.allEmpty">Alle Plugin-Panels wurden bereits hinzugefügt</span>'}
             </div>
           </section>
           <section class="settings-view-panel" id="add-picker-page-animated" data-picker-page="animated" hidden>
@@ -5515,7 +5584,9 @@ function openAddPicker(focusPage = "regular") {
             <div class="action-row">
               ${missingAnimated.length
                 ? panelButtons(missingAnimated)
-                : '<span data-i18n="addPicker.animatedEmpty">Alle animierten Panels wurden bereits hinzugefügt.</span>'}
+                : hasDisabledPanels
+                  ? '<span data-i18n="addPicker.activeEmpty">Keine weiteren aktiven Panels in diesem Bereich.</span>'
+                  : '<span data-i18n="addPicker.animatedEmpty">Alle animierten Panels wurden bereits hinzugefügt.</span>'}
             </div>
           </section>
           <section class="settings-view-panel" id="add-picker-page-dock" data-picker-page="dock" hidden>
@@ -5614,6 +5685,7 @@ function openAddPicker(focusPage = "regular") {
     </div>
     <div class="settings-actions-footer">
       <span class="settings-save-status" data-i18n="addPicker.footer">Änderungen werden übernommen, sobald du sie hinzufügst. Du kannst sie hier zusätzlich speichern.</span>
+      <button type="button" id="add-panel-types" data-i18n="settings.panelTypes.manage">Panel-Typen verwalten</button>
       <button type="button" id="add-save" class="primary-action" data-i18n="addPicker.save">Speichern und schließen</button>
       <button type="button" id="add-cancel" data-i18n="settings.close">Schließen</button>
     </div>
@@ -5697,7 +5769,7 @@ function openAddPicker(focusPage = "regular") {
     button.addEventListener("mouseenter", update);
     button.addEventListener("focus", update);
   });
-  setupAddPickerNavigation(modal, focusPage, (page) => {
+  setupAddPickerNavigation(modal, focusPage === "dock" && !panelEnabled("dock") ? "regular" : focusPage, (page) => {
     const choice = page.querySelector(previewChoices);
     if (choice) updatePreview(choice);
     else if (page.dataset.pickerPage === "embed") updateEmbedPreview();
@@ -5706,6 +5778,10 @@ function openAddPicker(focusPage = "regular") {
   modal.querySelector("#add-cancel").onclick = () => {
     closeAddPicker();
   };
+  modal.querySelector("#add-panel-types")?.addEventListener("click", () => {
+    closeAddPicker();
+    openSettings("panels");
+  });
   modal.querySelector("#add-save")?.addEventListener("click", async () => {
     const saveButton = modal.querySelector("#add-save");
     const status = modal.querySelector(".settings-save-status");
@@ -5910,6 +5986,8 @@ function stopPluginRuntimes() {
     clearInterval(taskbarWindowTimer);
     taskbarWindowTimer = null;
   }
+  clearTimeout(taskbarDockRetryTimer);
+  taskbarDockRetryTimer = null;
   if (state.cockpitRaf) {
     cancelAnimationFrame(state.cockpitRaf);
     state.cockpitRaf = null;
@@ -6251,7 +6329,7 @@ function buildLayout() {
     cancelAnimationFrame(state.clockTimer);
   }
   // 4Hz is enough for LED tenths; 10Hz was rewriting hundreds of DOM nodes.
-  if (state.layout.clock && !state.layout.clock.minimized) state.clockTimer = setInterval(renderClock, 250);
+  if (document.getElementById("card_clock")) state.clockTimer = setInterval(renderClock, 250);
   window.__edexTheme = state.theme;
   applyRainMetrics();
   window.edexEffects?.start?.();
@@ -6264,16 +6342,97 @@ function buildLayout() {
 
 /** Wire optional plugin modules after their card DOM exists. */
 function bindPluginPanels() {
-  if (state.layout.cockpit) window.cockpitPanel?.bind?.(state);
-  if (state.layout.cassette) window.cassettePanel?.bind?.(state);
-  if (state.layout.ddj) window.ddjPanel?.bind?.(state);
-  if (state.layout.cpuRail) window.cpuRailPanel?.bind?.(state);
-  if (state.layout.calculator) window.calculatorPanel?.bind?.(state);
-  if (state.layout.dock) window.dockPanel?.bind?.(state);
-  else window.dockPanel?.unbind?.(state);
-  if (state.layout.weather) bindWeatherPanel();
+  if (document.getElementById("card_cockpit")) window.cockpitPanel?.bind?.(state);
+  if (document.getElementById("card_cassette")) window.cassettePanel?.bind?.(state);
+  if (document.getElementById("card_ddj")) window.ddjPanel?.bind?.(state);
+  if (document.getElementById("card_cpuRail")) window.cpuRailPanel?.bind?.(state);
+  if (document.getElementById("card_calculator")) window.calculatorPanel?.bind?.(state);
+  if (document.getElementById("card_dock")) window.dockPanel?.bind?.(state);
+  if (document.getElementById("card_weather")) bindWeatherPanel();
+  bindQuickLaunchPanel();
   bindLogPanel();
   bindAutostartPanel();
+}
+
+function quickLaunchText(key) {
+  return window.edexI18n?.t?.(`quickLaunch.${key}`) || "";
+}
+
+function renderQuickLaunchEntries() {
+  const list = document.querySelector("#mod_quicklaunch [data-quick-launch-list]");
+  if (!list) return;
+  const groups = new Map();
+  for (const entry of state.settings.quickLaunchEntries || []) {
+    if (!groups.has(entry.group)) groups.set(entry.group, []);
+    groups.get(entry.group).push(entry);
+  }
+  const action = (name, symbol, disabled = false) => `<button type="button" data-quick-action="${name}"
+    aria-label="${escapeHtml(quickLaunchText(name))}" title="${escapeHtml(quickLaunchText(name))}" ${disabled ? "disabled" : ""}>${symbol}</button>`;
+  list.innerHTML = groups.size ? [...groups].map(([group, entries]) => `
+    <section class="quick-launch-group">
+      <h4>${escapeHtml(group || quickLaunchText("ungrouped"))}</h4>
+      ${entries.map((entry, index) => `<div class="quick-launch-row" data-quick-id="${entry.id}">
+        <button type="button" class="quick-launch-target" data-quick-action="open" title="${escapeHtml(entry.target)}">${escapeHtml(entry.name)}</button>
+        <div class="quick-launch-actions">${action("up", "↑", index === 0)}${action("down", "↓", index === entries.length - 1)}${action("remove", "×")}</div>
+      </div>`).join("")}
+    </section>`).join("") : `<p class="settings-view-help">${escapeHtml(quickLaunchText("empty"))}</p>`;
+}
+
+function bindQuickLaunchPanel() {
+  const root = document.getElementById("mod_quicklaunch");
+  if (!root) return;
+  renderQuickLaunchEntries();
+  const name = root.querySelector("[data-quick-name]");
+  const group = root.querySelector("[data-quick-group]");
+  const url = root.querySelector("[data-quick-url]");
+  const source = root.querySelector("[data-quick-source]");
+  const importRow = root.querySelector("[data-quick-import]");
+  const save = action => window.edex.saveSettings({ quickLaunchAction: action });
+  const add = async (target, fallbackName = "") => {
+    if (!target || !root.isConnected) return;
+    await save({ type: "add", target, name: name.value.trim() || fallbackName, group: group.value });
+    name.value = "";
+    url.value = "";
+  };
+  root.addEventListener("click", async event => {
+    const button = event.target.closest("[data-quick-action]");
+    if (!button || root.dataset.quickBusy === "1") return;
+    const action = button.dataset.quickAction;
+    const id = button.closest("[data-quick-id]")?.dataset.quickId;
+    root.dataset.quickBusy = "1";
+    try {
+      if (action === "open") {
+        const entry = state.settings.quickLaunchEntries?.find(item => item.id === id);
+        if (entry?.kind === "url") await window.edex.openQuickLaunchLink(id);
+        if (entry?.kind === "path") {
+          const result = await window.edex.openPath(entry.target);
+          if (!result?.ok) throw new Error(result?.message || quickLaunchText("failed"));
+        }
+      } else if (action === "remove") {
+        await save({ type: "remove", id });
+      } else if (action === "up" || action === "down") {
+        await save({ type: "move", id, direction: action === "up" ? -1 : 1 });
+      } else if (action === "url") {
+        if (!/^https?:\/\//i.test(url.value.trim()) || !url.reportValidity()) throw new Error(quickLaunchText("invalidUrl"));
+        await add(url.value);
+      } else if (action === "file" || action === "folder") {
+        await add(await window.edex.pickQuickLaunchPath(action === "folder"));
+      } else if (action === "pins" || action === "favorites") {
+        const pins = action === "pins" ? await window.edex.listTaskbarPinned() : null;
+        if (pins?.error) throw new Error(pins.error);
+        const items = pins?.items || state.desktopFavorites.map(path => ({ path, name: folderTabTitle(path) }));
+        source.replaceChildren(...items.map(item => new Option(item.name, item.path)));
+        importRow.hidden = items.length === 0;
+        if (!items.length) toast(quickLaunchText("noItems"));
+      } else if (action === "import") {
+        await add(source.value, source.selectedOptions[0]?.textContent);
+      }
+    } catch (error) {
+      toast(error.message || quickLaunchText("failed"));
+    } finally {
+      delete root.dataset.quickBusy;
+    }
+  });
 }
 
 let logPanelTimer = null;
@@ -9058,7 +9217,8 @@ function openSettings(focusPanel = "") {
     addPanel("grid", translated("settings.nav.grid", "Raster & Hintergrundraster"));
     addPanel("live-grid", translated("settings.nav.liveGrid", "Live Grid & Positionierung"));
     addPanel("background", "Theme & Hintergrund");
-    addPanel("panels", translated("settings.nav.panels", "Panel-Einstellungen"));
+    const panelSettingsBody = addPanel("panels", translated("settings.nav.panels", "Panel-Einstellungen"));
+    panelSettingsBody.append(createPanelTypeSettings());
     addPanel("dock", translated("settings.nav.dock", "Dock"));
     addPanel("extensions", "Rainmeter");
     const connectBody = addPanel("connect", translated("settings.nav.connect", "Touch Portal Connect"));
@@ -10363,6 +10523,7 @@ async function receivePanelSetupTransfer(widget, transferId = "") {
   if (widget?.type !== "panel" || !widget.id || widget.id === "dock" || widget.id === "status" || !PANEL_META[widget.id]) {
     return { ok: false, message: window.edexI18n?.t?.("panelSetup.invalidTransfer") || "Ungültiges Panel für die Übertragung." };
   }
+  if (!panelEnabled(widget.id)) return { ok: false, message: "Dieser Panel-Typ ist deaktiviert." };
   if (state.layout[widget.id]) {
     return { ok: false, message: window.edexI18n?.t?.("panelSetup.alreadyExists") || "Dieses Panel ist auf diesem Bildschirm bereits vorhanden." };
   }
@@ -10438,7 +10599,7 @@ window.edex?.onRecoverWidgetTransfer?.(async (transferId, panelId) => {
 function receiveWidget(widget) {
   if (!widget?.type) return;
 
-  if (widget.type === "panel" && widget.id && widget.id !== "status" && PANEL_META[widget.id]) {
+  if (widget.type === "panel" && widget.id && widget.id !== "status" && PANEL_META[widget.id] && panelEnabled(widget.id)) {
     if (widget.id === "dock") {
       setDockEnabled(true);
       return;
@@ -10896,6 +11057,10 @@ window.addEventListener("keydown", (event) => {
 
   window.edex.onOpenMonitorSettings?.(page => openSettings(typeof page === "string" ? page : ""));
   window.edex.onSettingsUpdated((payload) => {
+    if (payload.panelPreferencesChanged) {
+      applyPanelPreferences(payload.settings);
+      return;
+    }
     document.getElementById?.("settingsEditor")?.closest?.(".settings-modal")?.__layoutPreview?.stopProjection?.();
     if (payload.presetApplied) { location.reload(); return; }
     const previousSettings = state.settings;

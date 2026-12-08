@@ -1,0 +1,88 @@
+.panel-type-settings {
+  margin-block: 0.6rem 1rem;
+}
+
+.panel-type-settings h4,
+.quick-launch-group h4 {
+  margin: 0 0 0.35rem;
+}
+
+.panel-type-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.35rem;
+}
+
+.panel-type-switch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--panel-border, currentColor);
+  cursor: pointer;
+}
+
+.quick-launch {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  padding: 0.55rem;
+}
+
+.quick-launch-editor > summary {
+  cursor: pointer;
+}
+
+.quick-launch-editor[open] {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.quick-launch-editor label,
+.quick-launch-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.quick-launch-editor input,
+.quick-launch-editor select {
+  flex: 1 1 7rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.quick-launch [hidden] {
+  display: none;
+}
+
+.quick-launch-group + .quick-launch-group {
+  margin-top: 0.65rem;
+}
+
+.quick-launch-row {
+  display: flex;
+  gap: 0.3rem;
+  margin-bottom: 0.25rem;
+}
+
+.quick-launch-target {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: start;
+}
+
+.quick-launch-actions {
+  display: none;
+}
+
+.quick-launch:has(.quick-launch-editor[open]) .quick-launch-actions {
+  display: flex;
+  gap: 0.2rem;
+}

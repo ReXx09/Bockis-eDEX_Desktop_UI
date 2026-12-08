@@ -1,5 +1,5 @@
 // Central component versions. Update only the affected entry after a change.
-window.edexComponentVersions = Object.freeze({
+const edexComponentVersions = Object.freeze({
   panels: Object.freeze({
     clock: "v1.0.2",
     coderain: "v1.0.2",
@@ -22,7 +22,8 @@ window.edexComponentVersions = Object.freeze({
     autostart: "v1.0.2",
     log: "v1.0.0",
     dock: "v1.2.2",
-    taskdock: "v1.1.6"
+    taskdock: "v1.1.6",
+    quicklaunch: "v1.0.0"
   }),
   plugins: Object.freeze({
     "hardware-monitor": "v1.1.2beta",
@@ -38,3 +39,5 @@ window.edexComponentVersions = Object.freeze({
     "layout-profiles": "v1.0.0"
   })
 });
+if (typeof window !== "undefined") window.edexComponentVersions = edexComponentVersions;
+if (typeof module !== "undefined") module.exports = edexComponentVersions;

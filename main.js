@@ -73,6 +73,8 @@ const {
 const { listDesktopShortcuts } = require("./lib/desktop-shortcuts");
 const { listDrives } = require("./lib/drives");
 const fileSearch = require("./lib/file-search");
+const { panelTypeExists } = require("./lib/settings-store");
+const quickLaunch = require("./lib/quick-launch");
 const { commitLoginSettings } = require("./lib/login-settings-transaction");
 const { loadNotes, addNote, updateNote, removeNote } = require("./lib/calendar-store");
 const { getNetStatus, getLiveConnections, getTrafficSample, getCpuMetrics, getSampledCpuLoad, getMemMetrics, getSysMetrics, loadGlobeGrid, getHardwareInfo, getTopProcesses, getWeather } = require("./lib/net-info");
@@ -1231,7 +1233,7 @@ if (!gotLock) {
       roots: settings.searchRoots || [],
       includeLocal: settings.searchLocalDrives !== false
     });
-    fileSearch.rebuild().catch((err) => console.error("file-search", err));
+    fileSearch.setEnabled(!settings.disabledPanels.includes("filesearch"));
     syncAllWindows();
     scheduleStartupJob(() => syncAllWindows(), 600);
     [1500, 3500, 7000].forEach((delay) => {
@@ -2078,6 +2080,28 @@ ipcMain.handle("save-settings", (event, patch) => {
     if (settings.releaseOnboarding.tourPending) settings = saveSettings(app.getPath("userData"), {releaseOnboarding:{version:APP_VERSION,tourPending:false}});
     return {settings:monitorLayout.effective(settings,displayId)};
   }
+  if (Object.hasOwn(patch, "panelEnableChange") || Object.hasOwn(patch, "quickLaunchAction")) {
+    if (Object.keys(patch).length !== 1) throw new Error("Ungültige Panel-Einstellungen");
+    if (Object.hasOwn(patch, "panelEnableChange")) {
+      const { id, enabled } = patch.panelEnableChange || {};
+      if (!panelTypeExists(id) || typeof enabled !== "boolean") throw new Error("Ungültiger Panel-Typ");
+      const disabledPanels = new Set(settings.disabledPanels);
+      if (enabled) disabledPanels.delete(id);
+      else disabledPanels.add(id);
+      settings = saveSettings(app.getPath("userData"), { disabledPanels: [...disabledPanels] });
+      if (id === "filesearch") fileSearch.setEnabled(enabled);
+      if (id === "terminal" && !enabled) {
+        for (const [key, session] of terminalSessions) stopTerminalSession(key, session);
+      }
+    } else {
+      if (settings.disabledPanels.includes("quicklaunch")) throw new Error("Schnellstart ist deaktiviert");
+      const quickLaunchEntries = quickLaunch.applyAction(settings.quickLaunchEntries, patch.quickLaunchAction);
+      settings = saveSettings(app.getPath("userData"), { quickLaunchEntries });
+    }
+    const change = Object.hasOwn(patch, "panelEnableChange") ? "panelAvailability" : "quickLaunch";
+    broadcast("settings-updated", { settings, panelPreferencesChanged: change });
+    return { settings: monitorLayout.effective(settings, displayId) };
+  }
   if (Object.hasOwn(patch, "presetAction") && patch.presetAction?.type === "apply-standard") {
     if (Object.keys(patch).length !== 1 || Object.keys(patch.presetAction).length !== 1) throw new Error("Ungültiger Standard-Preset-Auftrag");
     if (pendingWidgetTransfers.size) throw new Error("Panel-Übertragung läuft noch");
@@ -2177,6 +2201,8 @@ ipcMain.handle("save-settings", (event, patch) => {
     if (Object.keys(next).length) globalPatch.displayLayouts = next;
   }
   delete globalPatch.desktopCustomizationDirectory; // only set through native folder picker
+  delete globalPatch.disabledPanels; // writes go through the per-panel command
+  delete globalPatch.quickLaunchEntries; // writes go through the per-entry command
   // Ignore obsolete implicit preset-refresh requests.
   delete globalPatch.refreshStartupPreset;
   delete globalPatch.releaseOnboarding; // release state is main-process owned
@@ -2994,6 +3020,7 @@ function validateSshOptions(options = {}) {
 ipcMain.handle("terminal-create", (event, paneId, cwd, shellType, options = {}) => {
   const win = requireTrustedWindow(event);
   if (quitting) throw new Error("Die Anwendung wird bereits beendet");
+  if (settings.disabledPanels.includes("terminal")) throw new Error("Terminal ist deaktiviert");
   if (!nodePty) throw new Error("ConPTY ist nicht verfügbar. Bitte node-pty für Electron rebuilden.");
   const key = `${win.id}:${String(paneId || "default")}`;
   stopTerminalSession(key, terminalSessions.get(key));
@@ -3225,10 +3252,12 @@ ipcMain.on("terminal-close", (event, paneId) => {
 });
 ipcMain.handle("search-files", async (event, query, limit) => {
   requireTrustedWindow(event);
+  fileSearch.ensureIndex();
   return fileSearch.search(query, limit);
 });
 ipcMain.handle("search-status", (event) => {
   requireTrustedWindow(event);
+  fileSearch.ensureIndex();
   return fileSearch.status();
 });
 ipcMain.handle("search-rebuild", async (event) => {
@@ -3247,6 +3276,7 @@ ipcMain.handle("pick-search-root", async (event) => {
 });
 ipcMain.handle("add-search-root", async (event, target) => {
   requireTrustedWindow(event);
+  if (settings.disabledPanels.includes("filesearch")) return fileSearch.status();
   const normalized = fileSearch.normalizeRoot(target);
   const roots = fileSearch.addRoot(normalized);
   const ok = await fileSearch.pathReachable(normalized);
@@ -3261,6 +3291,7 @@ ipcMain.handle("add-search-root", async (event, target) => {
 });
 ipcMain.handle("remove-search-root", async (event, target) => {
   requireTrustedWindow(event);
+  if (settings.disabledPanels.includes("filesearch")) return fileSearch.status();
   const roots = fileSearch.removeRoot(target);
   settings = saveSettings(app.getPath("userData"), { searchRoots: roots });
   fileSearch.configure({ roots, includeLocal: settings.searchLocalDrives !== false });
@@ -3269,6 +3300,7 @@ ipcMain.handle("remove-search-root", async (event, target) => {
 });
 ipcMain.handle("set-search-local", async (event, enabled) => {
   requireTrustedWindow(event);
+  if (settings.disabledPanels.includes("filesearch")) return fileSearch.status();
   settings = saveSettings(app.getPath("userData"), { searchLocalDrives: Boolean(enabled) });
   fileSearch.configure({
     roots: settings.searchRoots || [],
@@ -3652,6 +3684,23 @@ ipcMain.handle("open-path", async (event, target) => {
       }
     }, 400);
   }
+});
+
+ipcMain.handle("pick-quick-launch-path", async (event, directory) => {
+  const win = requireTrustedWindow(event);
+  if (settings.disabledPanels.includes("quicklaunch")) return null;
+  const result = await dialog.showOpenDialog(win, {
+    title: systemText("Schnellstartziel auswählen", "Choose a quick launch target", "選擇快速啟動目標"),
+    properties: [directory === true ? "openDirectory" : "openFile"]
+  });
+  return result.canceled ? null : result.filePaths[0] || null;
+});
+
+ipcMain.handle("open-quick-launch-link", async (event, id) => {
+  requireTrustedWindow(event);
+  if (settings.disabledPanels.includes("quicklaunch")) return;
+  const entry = settings.quickLaunchEntries.find(item => item.id === id && item.kind === "url");
+  if (entry) await shell.openExternal(entry.target);
 });
 
 ipcMain.handle("pick-program", async (event) => {

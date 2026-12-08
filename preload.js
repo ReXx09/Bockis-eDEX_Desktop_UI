@@ -154,6 +154,8 @@ contextBridge.exposeInMainWorld("edex", {
   trashItem: (target) => ipcRenderer.invoke("trash-item", target),
   setItemTags: (target, tags) => ipcRenderer.invoke("set-item-tags", target, tags),
   openPath: (target) => ipcRenderer.invoke("open-path", target),
+  pickQuickLaunchPath: (directory) => ipcRenderer.invoke("pick-quick-launch-path", directory),
+  openQuickLaunchLink: (id) => ipcRenderer.invoke("open-quick-launch-link", id),
   pickProgram: () => ipcRenderer.invoke("pick-program"),
   getTaskbarMetrics: () => ipcRenderer.invoke("get-taskbar-metrics"),
   pinOverlaysBottom: (opts) => ipcRenderer.invoke("pin-overlays-bottom", opts || {}),

@@ -105,13 +105,17 @@
       fan: gpuFan
     };
     const memorySensors = sensors.filter((sensor) => typeOf(sensor) === "Memory");
-    const used = dataGb(memorySensors, [/^Memory Used$/i]);
-    const available = dataGb(memorySensors, [/^Memory Available$/i]);
-    const total = dataGb(memorySensors, [/^Memory Total$/i]) ?? (used !== null && available !== null ? used + available : null);
+    const physicalMemorySensors = memorySensors.filter((sensor) => /(?:^| )(?:Total|Physical) Memory$/i.test(nameOf(sensor)));
+    const selectedMemorySensors = physicalMemorySensors.length
+      ? physicalMemorySensors
+      : memorySensors.filter((sensor) => !/^Virtual Memory$/i.test(nameOf(sensor)));
+    const used = dataGb(selectedMemorySensors, [/^Memory Used$/i]);
+    const available = dataGb(selectedMemorySensors, [/^Memory Available$/i]);
+    const total = dataGb(selectedMemorySensors, [/^Memory Total$/i]) ?? (used !== null && available !== null ? used + available : null);
     const ram = {
       used, total,
-      load: pick(memorySensors, "Load", [/^Memory$/i]) ?? percent(used, total),
-      clock: pick(memorySensors, "Clock", [/memory|dram/i])
+      load: pick(selectedMemorySensors, "Load", [/^Memory$/i]) ?? percent(used, total),
+      clock: pick(selectedMemorySensors, "Clock", [/memory|dram/i])
         ?? pick(boardSensors, "Clock", [/^(?:Memory|DRAM) Clock$/i])
     };
     const vramUsed = dataGb(gpuSensors, [/^GPU Memory Used$/i, /^D3D Dedicated Memory Used$/i]);

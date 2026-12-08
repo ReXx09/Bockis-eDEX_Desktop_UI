@@ -213,6 +213,23 @@ test("Keeps multiple GPUs and network adapters isolated and does not invent CPU 
   assert.equal(model.networks[1].upload, 0);
 });
 
+test("Prefers physical total memory over virtual memory sensors", () => {
+  const model = dashboard.buildModel({
+    state: "ready",
+    sensors: [
+      sensor("Memory", "Data", "Memory Used", 18.0, { rootHardwareName: "Virtual Memory" }),
+      sensor("Memory", "Data", "Memory Available", 0.8, { rootHardwareName: "Virtual Memory" }),
+      sensor("Memory", "Load", "Memory", 95.6, { rootHardwareName: "Virtual Memory" }),
+      sensor("Memory", "Data", "Memory Used", 12.9, { rootHardwareName: "Total Memory" }),
+      sensor("Memory", "Data", "Memory Available", 2.8, { rootHardwareName: "Total Memory" }),
+      sensor("Memory", "Load", "Memory", 82.1, { rootHardwareName: "Total Memory" })
+    ]
+  });
+  assert.equal(model.ram.used, 12.9);
+  assert.equal(model.ram.total, 15.7);
+  assert.equal(model.ram.load, 82.1);
+});
+
 test("Separates logical drive capacity from physical disk temperatures", () => {
   const model = dashboard.buildModel({
     state: "ready",
