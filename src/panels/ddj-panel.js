@@ -302,7 +302,16 @@
     };
 
     const audio = { ctx: null, master: null };
+    const lifetime = new AbortController();
+    state.ddjDispose = () => {
+      lifetime.abort();
+      audio.ctx?.close().catch(() => {});
+      audio.ctx = null;
+      audio.master = null;
+      state.ddjDispose = null;
+    };
     const ensureAudio = async () => {
+      if (lifetime.signal.aborted) return null;
       if (audio.ctx) {
         if (audio.ctx.state === "suspended") await audio.ctx.resume();
         return audio.ctx;
@@ -404,8 +413,8 @@
           window.removeEventListener("pointerup", up);
           setStatus(`${String(knob.dataset.ddjKnob || "KNOB").toUpperCase()} ${Math.round(Number(knob.dataset.value))}`);
         };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
+        window.addEventListener("pointermove", move, { signal: lifetime.signal });
+        window.addEventListener("pointerup", up, { signal: lifetime.signal });
       });
     });
 
@@ -442,8 +451,8 @@
           window.removeEventListener("pointermove", move);
           window.removeEventListener("pointerup", up);
         };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
+        window.addEventListener("pointermove", move, { signal: lifetime.signal });
+        window.addEventListener("pointerup", up, { signal: lifetime.signal });
       });
     };
 
@@ -480,8 +489,8 @@
           window.removeEventListener("pointermove", move);
           window.removeEventListener("pointerup", up);
         };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
+        window.addEventListener("pointermove", move, { signal: lifetime.signal });
+        window.addEventListener("pointerup", up, { signal: lifetime.signal });
       });
     };
 
@@ -689,8 +698,8 @@
             window.removeEventListener("pointerup", up);
             setStatus(`DECK ${d.deckNum} JOG`);
           };
-          window.addEventListener("pointermove", move);
-          window.addEventListener("pointerup", up);
+          window.addEventListener("pointermove", move, { signal: lifetime.signal });
+          window.addEventListener("pointerup", up, { signal: lifetime.signal });
         });
       }
 
@@ -881,7 +890,7 @@
     };
 
     const ensureDdjRaf = () => {
-      if (!state.ddjRaf && document.getElementById("mod_ddj") && anyPlaying()) {
+      if (!state.ddjRaf && root.isConnected && !lifetime.signal.aborted && anyPlaying()) {
         state.ddjRaf = requestAnimationFrame(tick);
       }
     };

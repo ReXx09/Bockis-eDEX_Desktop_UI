@@ -237,8 +237,10 @@ function openSettingsFixture(saveSettings) {
   const end = renderer.indexOf('\nfunction rebuildWorkspace()', start);
   const helperStart = renderer.indexOf('function createNavigationAccordion(');
   const helperEnd = renderer.indexOf('\nfunction setupAddPickerNavigation(', helperStart);
+  const panelSettingsStart = renderer.indexOf('function createPanelTypeSettings()');
+  const panelSettingsEnd = renderer.indexOf('\nfunction applyPanelPreferences(', panelSettingsStart);
   assert.ok(start !== -1 && end > start && helperStart !== -1 && helperEnd > helperStart);
-  vm.runInNewContext(`${renderer.slice(helperStart, helperEnd)}\n${renderer.slice(start, end)}`, context);
+  vm.runInNewContext(`${renderer.slice(helperStart, helperEnd)}\n${renderer.slice(panelSettingsStart, panelSettingsEnd)}\n${renderer.slice(start, end)}`, context);
   return { context, controls, created, closed, mouseModes, messages, errors, modal, counters };
 }
 

@@ -1592,8 +1592,15 @@
   "quickLaunch.empty": "透過「管理捷徑」新增程式、資料夾或網站。",
   "quickLaunch.up": "上移",
   "quickLaunch.down": "下移",
+  "quickLaunch.edit": "編輯捷徑",
+  "quickLaunch.applyEdit": "套用變更",
+  "quickLaunch.cancelEdit": "取消",
   "quickLaunch.remove": "移除捷徑",
   "quickLaunch.failed": "快速啟動操作失敗。",
   "quickLaunch.invalidUrl": "請輸入以 http:// 或 https:// 開頭的完整網址。",
-  "quickLaunch.noItems": "找不到捷徑。"
+  "quickLaunch.noItems": "找不到捷徑。",
+  "panelGuide.quicklaunch.shortcuts.title": "新增捷徑",
+  "panelGuide.quicklaunch.shortcuts.body": "開啟「管理捷徑」以新增檔案、資料夾與網站，或匯入 Windows 捷徑。",
+  "panelGuide.quicklaunch.groups.title": "將捷徑分組",
+  "panelGuide.quicklaunch.groups.body": "新增捷徑時輸入群組名稱。開啟管理後，使用箭頭按鈕調整群組內的順序。"
 }

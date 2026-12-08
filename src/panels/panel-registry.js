@@ -254,28 +254,34 @@ function panelBody(id) {
     case "quicklaunch":
       return `
         <div id="mod_quicklaunch" class="quick-launch">
-          <div class="quick-launch-list" data-quick-launch-list></div>
           <details class="quick-launch-editor">
             <summary data-i18n="quickLaunch.manage">Einträge verwalten</summary>
             <label><span data-i18n="quickLaunch.name">Name (optional)</span><input data-quick-name maxlength="80"></label>
             <label><span data-i18n="quickLaunch.group">Gruppe (optional)</span><input data-quick-group maxlength="40"></label>
-            <div class="action-row">
-              <button type="button" data-quick-action="file" data-i18n="quickLaunch.file">Datei oder Programm</button>
-              <button type="button" data-quick-action="folder" data-i18n="quickLaunch.folder">Ordner</button>
+            <div class="action-row" data-quick-edit-controls hidden>
+              <button type="button" data-quick-action="save-edit" data-i18n="quickLaunch.applyEdit">Änderung übernehmen</button>
+              <button type="button" data-quick-action="cancel-edit" data-i18n="quickLaunch.cancelEdit">Abbrechen</button>
             </div>
-            <div class="quick-launch-field">
-              <input type="url" data-quick-url maxlength="2048" placeholder="https://" aria-label="Webadresse" data-i18n-aria-label="quickLaunch.url">
-              <button type="button" data-quick-action="url" data-i18n="quickLaunch.addUrl">Weblink hinzufügen</button>
-            </div>
-            <div class="action-row">
-              <button type="button" data-quick-action="pins" data-i18n="quickLaunch.pins">Windows-Taskleiste</button>
-              <button type="button" data-quick-action="favorites" data-i18n="quickLaunch.favorites">Desktop-Favoriten</button>
-            </div>
-            <div class="quick-launch-field" data-quick-import hidden>
-              <select data-quick-source aria-label="Verknüpfung" data-i18n-aria-label="quickLaunch.source"></select>
-              <button type="button" data-quick-action="import" data-i18n="quickLaunch.add">Hinzufügen</button>
+            <div data-quick-add-controls>
+              <div class="action-row">
+                <button type="button" data-quick-action="file" data-i18n="quickLaunch.file">Datei oder Programm</button>
+                <button type="button" data-quick-action="folder" data-i18n="quickLaunch.folder">Ordner</button>
+              </div>
+              <div class="quick-launch-field">
+                <input type="url" data-quick-url maxlength="2048" placeholder="https://" aria-label="Webadresse" data-i18n-aria-label="quickLaunch.url">
+                <button type="button" data-quick-action="url" data-i18n="quickLaunch.addUrl">Weblink hinzufügen</button>
+              </div>
+              <div class="action-row">
+                <button type="button" data-quick-action="pins" data-i18n="quickLaunch.pins">Windows-Taskleiste</button>
+                <button type="button" data-quick-action="favorites" data-i18n="quickLaunch.favorites">Desktop-Favoriten</button>
+              </div>
+              <div class="quick-launch-field" data-quick-import hidden>
+                <select data-quick-source aria-label="Verknüpfung" data-i18n-aria-label="quickLaunch.source"></select>
+                <button type="button" data-quick-action="import" data-i18n="quickLaunch.add">Hinzufügen</button>
+              </div>
             </div>
           </details>
+          <div class="quick-launch-list" data-quick-launch-list></div>
         </div>`;
     case "terminal":
       return `

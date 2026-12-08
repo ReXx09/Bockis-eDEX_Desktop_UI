@@ -346,6 +346,23 @@ window.edexPanelTourProfiles = Object.freeze({
       }
     ]
   },
+  "quicklaunch": {
+    "version": 1,
+    "steps": [
+      {
+        "id": "shortcuts",
+        "titleKey": "panelGuide.quicklaunch.shortcuts.title",
+        "descriptionKey": "panelGuide.quicklaunch.shortcuts.body",
+        "target": "panel"
+      },
+      {
+        "id": "groups",
+        "titleKey": "panelGuide.quicklaunch.groups.title",
+        "descriptionKey": "panelGuide.quicklaunch.groups.body",
+        "target": "panel"
+      }
+    ]
+  },
   "taskdock": {
     "version": 1,
     "steps": [

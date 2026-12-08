@@ -25,8 +25,7 @@
 
 .quick-launch {
   display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
+  flex-direction: column;
   gap: 0.65rem;
   padding: 0.55rem;
 }
@@ -36,6 +35,11 @@
 }
 
 .quick-launch-editor[open] {
+  display: grid;
+  gap: 0.35rem;
+}
+
+[data-quick-add-controls] {
   display: grid;
   gap: 0.35rem;
 }

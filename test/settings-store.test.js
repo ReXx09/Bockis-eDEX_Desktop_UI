@@ -4,6 +4,38 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { loadSettings, saveSettings } = require("../lib/settings-store");
+const { applyAction } = require("../lib/quick-launch");
+
+test("Panel switches preserve saved monitor layouts and normalize retired or invalid IDs", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-panel-types-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.deepEqual(loadSettings(dir).disabledPanels, []);
+  const displayLayouts = { "12": { layout: { terminal: { x: 14, y: 22, w: 30, h: 33, minimized: true } } } };
+  saveSettings(dir, { displayLayouts, disabledPanels: ["terminal", "terminal", "sysinfo", "invalid!"] });
+  assert.deepEqual(loadSettings(dir).disabledPanels, ["terminal"]);
+  saveSettings(dir, { disabledPanels: [] });
+  assert.deepEqual(loadSettings(dir).disabledPanels, []);
+  assert.deepEqual(loadSettings(dir).displayLayouts["12"].layout.terminal, displayLayouts["12"].layout.terminal);
+});
+
+test("Quick Launch stores local paths and HTTP links and reorders entries within their group", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-quick-launch-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let entries = applyAction([], { type: "add", target: "C:\\Games\\Steam.lnk", group: "Games" });
+  entries = applyAction(entries, { type: "add", target: "https://example.com/", group: "Web" });
+  entries = applyAction(entries, { type: "add", target: "\\\\NAS\\Share\\Games", group: "Games" });
+  entries = applyAction(entries, { type: "move", id: entries[2].id, direction: -1 });
+  saveSettings(dir, { quickLaunchEntries: entries });
+  assert.deepEqual(loadSettings(dir).quickLaunchEntries.map(entry => entry.name), ["Games", "example.com", "Steam"]);
+  assert.equal(applyAction(entries, { type: "remove", id: entries[0].id }).length, 2);
+  const edited = applyAction(entries, { type: "edit", id: entries[0].id, name: "Library", group: "Files" });
+  assert.equal(edited[0].name, "Library");
+  assert.equal(edited[0].group, "Files");
+  assert.equal(edited[0].target, entries[0].target);
+  for (const target of ["javascript:alert(1)", "shell:AppsFolder", "C:relative.exe", "https://user:pass@example.com/"]) {
+    assert.throws(() => applyAction(entries, { type: "add", target }), /Schnellstartziel/);
+  }
+});
 
 test("Preserves analog clock mode when saving unrelated settings", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-settings-test-"));

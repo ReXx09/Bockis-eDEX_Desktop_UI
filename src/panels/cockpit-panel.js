@@ -95,6 +95,13 @@
     // DOM is rebuilt often; only skip if this exact node is already wired.
     if (root.dataset.bound === "1") return;
     root.dataset.bound = "1";
+    const lifetime = new AbortController();
+    let resizeObserver;
+    state.cockpitDispose = () => {
+      lifetime.abort();
+      resizeObserver?.disconnect();
+      state.cockpitDispose = null;
+    };
 
     if (state.cockpitRaf) {
       cancelAnimationFrame(state.cockpitRaf);
@@ -209,8 +216,8 @@
           const key = knob.dataset.ckpKnob;
           setStatus(`${String(key || "KNOB").toUpperCase()} SET`);
         };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
+        window.addEventListener("pointermove", move, { signal: lifetime.signal });
+        window.addEventListener("pointerup", up, { signal: lifetime.signal });
       });
     });
 
@@ -661,7 +668,7 @@
       event.stopPropagation();
       setStatus("SCAN LOCK");
       window.setTimeout(() => {
-        if (status()?.textContent === "SCAN LOCK") setStatus("TRACKING");
+        if (root.isConnected && status()?.textContent === "SCAN LOCK") setStatus("TRACKING");
       }, 650);
     });
 
@@ -678,19 +685,19 @@
         ensureLive();
         setStatus("SCAN LIVE");
       }
-    });
+    }, { signal: lifetime.signal });
 
     if (typeof ResizeObserver !== "undefined") {
-      const ro = new ResizeObserver(() => {
+      resizeObserver = new ResizeObserver(() => {
         staticKey = "";
         if (radarCanvas) measureCanvas(radarCanvas);
         sectorCanvases.forEach((c) => measureCanvas(c));
         paintFrame(performance.now(), true);
       });
-      ro.observe(root);
-      if (radarWrap) ro.observe(radarWrap);
+      resizeObserver.observe(root);
+      if (radarWrap) resizeObserver.observe(radarWrap);
       sectorCanvases.forEach((c) => {
-        if (c.parentElement) ro.observe(c.parentElement);
+        if (c.parentElement) resizeObserver.observe(c.parentElement);
       });
     }
 

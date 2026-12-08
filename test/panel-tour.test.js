@@ -15,6 +15,11 @@ test("first successful add triggers optional tour only after saving and renderin
   assert.match(renderer,/!tours\.seen\?\.\[id\] && !tours\.disabled\?\.\[id\]/);
 });
 
+const panelEnabledSource = renderer.slice(
+  renderer.indexOf("function panelEnabled("),
+  renderer.indexOf("\nfunction createPanelTypeSettings(")
+);
+
 test("panel addition reports localized success and duplicate messages", async () => {
   const translations = require("../src/locales/en.json");
   const messages = [];
@@ -31,7 +36,7 @@ test("panel addition reports localized success and duplicate messages", async ()
   };
   const start = renderer.indexOf("async function addPanel(id) {");
   const end = renderer.indexOf("\nfunction createNavigationAccordion(", start);
-  vm.runInNewContext(renderer.slice(start, end), context);
+  vm.runInNewContext(`${panelEnabledSource}\n${renderer.slice(start, end)}`, context);
   await context.addPanel("clock");
   await context.addPanel("clock");
   assert.deepEqual(messages, ["Panel “Clock” added.", "This panel is already on this display."]);
@@ -55,7 +60,7 @@ test("panel addition stores the Live Grid placement and saves nothing when cance
   };
   const start = renderer.indexOf("async function addPanel(id) {");
   const end = renderer.indexOf("\nfunction createNavigationAccordion(", start);
-  vm.runInNewContext(renderer.slice(start, end), context);
+  vm.runInNewContext(`${panelEnabledSource}\n${renderer.slice(start, end)}`, context);
   await context.addPanel("clock");
   assert.equal(context.state.layout.clock, undefined);
   assert.equal(saves, 0);
@@ -403,7 +408,7 @@ function targetPanelFixture(persistLayout, position = { x: 2, y: 3, w: 80, h: 90
   };
   const start = renderer.indexOf("function receivedPanelBox(");
   const end = renderer.indexOf("\nfunction receiveWidget(", start);
-  vm.runInNewContext(renderer.slice(start, end), context);
+  vm.runInNewContext(`${panelEnabledSource}\n${renderer.slice(start, end)}`, context);
   const widget = { type: "panel", id: "clock", data: { box: { title: "New clock", zone: "edge", fontScale: 1.5 } }, x: 1, y: 2, w: 100, h: 100 };
   return { context, state, messages, widget };
 }

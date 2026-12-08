@@ -1592,8 +1592,15 @@
   "quickLaunch.empty": "Use Manage shortcuts to add programs, folders or websites.",
   "quickLaunch.up": "Move up",
   "quickLaunch.down": "Move down",
+  "quickLaunch.edit": "Edit shortcut",
+  "quickLaunch.applyEdit": "Apply changes",
+  "quickLaunch.cancelEdit": "Cancel",
   "quickLaunch.remove": "Remove shortcut",
   "quickLaunch.failed": "The Quick Launch action failed.",
   "quickLaunch.invalidUrl": "Enter a full web address beginning with http:// or https://.",
-  "quickLaunch.noItems": "No shortcuts found."
+  "quickLaunch.noItems": "No shortcuts found.",
+  "panelGuide.quicklaunch.shortcuts.title": "Add shortcuts",
+  "panelGuide.quicklaunch.shortcuts.body": "Open Manage shortcuts to add files, folders and websites or import Windows shortcuts.",
+  "panelGuide.quicklaunch.groups.title": "Group your shortcuts",
+  "panelGuide.quicklaunch.groups.body": "Enter a group name when adding a shortcut. With shortcut management open, use the arrow buttons to reorder entries within each group."
 }

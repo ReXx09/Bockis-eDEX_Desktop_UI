@@ -25,7 +25,7 @@ for (const stream of [process.stdout, process.stderr]) {
 const { scanRoot, listFolder, importFiles, buildPlan, executePlan, undoLast, pendingRecovery } = require("./lib/organizer");
 const { dirIcon } = require("./lib/icons");
 const monitorLayout = require("./src/renderer/monitor-layout-settings");
-const { loadSettings, saveSettings, backupPresetState } = require("./lib/settings-store");
+const { loadSettings, saveSettings, backupPresetState, panelTypeExists } = require("./lib/settings-store");
 const presetModel = require("./src/renderer/preset-model");
 const releaseOnboarding = require("./lib/release-onboarding");
 const desktopCustomStore = require("./lib/desktop-customization-store");
@@ -73,7 +73,6 @@ const {
 const { listDesktopShortcuts } = require("./lib/desktop-shortcuts");
 const { listDrives } = require("./lib/drives");
 const fileSearch = require("./lib/file-search");
-const { panelTypeExists } = require("./lib/settings-store");
 const quickLaunch = require("./lib/quick-launch");
 const { commitLoginSettings } = require("./lib/login-settings-transaction");
 const { loadNotes, addNote, updateNote, removeNote } = require("./lib/calendar-store");
@@ -2098,8 +2097,7 @@ ipcMain.handle("save-settings", (event, patch) => {
       const quickLaunchEntries = quickLaunch.applyAction(settings.quickLaunchEntries, patch.quickLaunchAction);
       settings = saveSettings(app.getPath("userData"), { quickLaunchEntries });
     }
-    const change = Object.hasOwn(patch, "panelEnableChange") ? "panelAvailability" : "quickLaunch";
-    broadcast("settings-updated", { settings, panelPreferencesChanged: change });
+    broadcast("settings-updated", { settings, panelPreferencesChanged: true });
     return { settings: monitorLayout.effective(settings, displayId) };
   }
   if (Object.hasOwn(patch, "presetAction") && patch.presetAction?.type === "apply-standard") {

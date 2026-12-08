@@ -72,6 +72,25 @@ test("Coalesces overlapping sensor requests", async () => {
   await monitor.stop();
 });
 
+test("Releases the hardware helper when idle and starts it again for a new consumer", async () => {
+  const helpers = [];
+  const monitor = createHardwareMonitor({
+    platform: "win32",
+    idleMs: 5,
+    spawnImpl: () => {
+      const helper = fakeSpawn(() => ({ state: "ready", sensors: [] }));
+      helpers.push(helper);
+      return helper.child;
+    }
+  });
+  await monitor.getSnapshot();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(helpers[0].requests.map(request => request.type), ["snapshot", "stop"]);
+  await monitor.getSnapshot();
+  assert.equal(helpers.length, 2);
+  await monitor.stop();
+});
+
 test("Uses the prerequisite scan command when requested", async () => {
   const spawned = fakeSpawn(() => ({ state: "missing-driver", sensors: [] }));
   const monitor = createHardwareMonitor({

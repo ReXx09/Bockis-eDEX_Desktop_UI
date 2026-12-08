@@ -883,7 +883,7 @@ function createPanelTypeSettings() {
   section.className = "panel-type-settings";
   section.innerHTML = `
     <h4 data-i18n="settings.panelTypes.title">Panel-Typen auf allen Monitoren</h4>
-    <p class="settings-view-help" data-i18n="settings.panelTypes.help">Schalter wirken sofort. Beim Deaktivieren bleiben Position und Einstellungen gespeichert. Offene Terminal- und SSH-Sitzungen werden beendet.</p>
+    <p class="settings-view-help" data-i18n="settings.panelTypes.help">Schalter wirken sofort. Position und Einstellungen bleiben gespeichert. Beim Abschalten des Terminals enden die offenen Terminal- und SSH-Sitzungen.</p>
     <div class="panel-type-switches">
       ${Object.keys(PANEL_META).map(id => `<label class="panel-type-switch">
         <span class="dock-item-icon panel-title-icon dock-item-icon-${PANEL_META[id].icon}" aria-hidden="true"></span>
@@ -915,13 +915,21 @@ function applyPanelPreferences(settings) {
     disabledPanels: settings.disabledPanels,
     quickLaunchEntries: settings.quickLaunchEntries
   };
-  const changed = Object.keys(PANEL_META)
-    .filter(id => panelEnabled(id) === Boolean(previous.disabledPanels?.includes(id)));
+  const previousDisabled = previous.disabledPanels || [];
+  const disabled = settings.disabledPanels || [];
+  const changed = Object.keys(PANEL_META).filter(id => previousDisabled.includes(id) !== disabled.includes(id));
   if (changed.length) {
     document.querySelectorAll("[data-panel-type-switch]").forEach(control => {
       control.checked = panelEnabled(control.dataset.panelTypeSwitch);
     });
     if (changed.includes("terminal") && !panelEnabled("terminal")) terminalPaneIds.forEach(forgetTerminalPane);
+    if (changed.includes("taskdock") && !panelEnabled("taskdock")) {
+      taskbarDockLoaded = false;
+      taskbarDockLoadAttempts = 0;
+      taskbarDockItems = [];
+      taskbarWindowItems = [];
+      taskbarWindowIconCache.clear();
+    }
     const picker = document.getElementById("addPickerModal");
     const pickerPage = picker?.querySelector('[data-picker-nav][aria-current="true"]')?.dataset.pickerNav;
     if (changed.some(id => state.layout[id] && !state.layout[id].minimized)) {
@@ -3223,6 +3231,7 @@ function loadTaskbarDockItems() {
   if (taskbarDockLoaded || taskbarDockLoadPromise || !window.edex?.listTaskbarPinned || !document.querySelector("[data-task-dock-items]")) return;
   taskbarDockLoadPromise = window.edex.listTaskbarPinned()
     .then((result) => {
+      if (!panelEnabled("taskdock")) return;
       if (result?.error) throw new Error(result.error);
       taskbarDockItems = Array.isArray(result?.items) ? result.items : [];
       taskbarDockLoaded = true;
@@ -3232,6 +3241,7 @@ function loadTaskbarDockItems() {
       startTaskbarWindowSync();
     })
     .catch((error) => {
+      if (!panelEnabled("taskdock")) return;
       taskbarDockItems = [];
       taskbarDockLoadAttempts += 1;
       logUiAction("taskdock.load_failed", "Task-Dock konnte nicht geladen werden", {
@@ -5171,6 +5181,7 @@ function bindFileDrop(el, getDest, onDone) {
 function closePanel(id) {
   if (edgeFocusSession?.id === id) exitEdgePanelFocus();
   if (id === "cockpit") {
+    state.cockpitDispose?.();
     if (state.cockpitRaf) cancelAnimationFrame(state.cockpitRaf);
     if (state.cockpitMatrixTimer) clearInterval(state.cockpitMatrixTimer);
     state.cockpitRaf = null;
@@ -5181,6 +5192,7 @@ function closePanel(id) {
     state.cassetteRaf = null;
   }
   if (id === "ddj") {
+    state.ddjDispose?.();
     if (state.ddjRaf) cancelAnimationFrame(state.ddjRaf);
     state.ddjRaf = null;
     try { state.ddjResizeObs?.disconnect?.(); } catch { /* ignore */ }
@@ -5472,6 +5484,7 @@ function openAddPicker(focusPage = "regular") {
   document.getElementById("addPickerModal")?.remove();
   document.getElementById("addPicker")?.closest(".modal_popup")?.remove();
   keepAddPicker = true;
+  if ((focusPage === "dock" || focusPage === "embed") && !panelEnabled("dock")) focusPage = "regular";
   // Dock is toggled separately — not listed as a placeable panel.
   const panelExistsOnDisplay = (id) => Boolean(
     state.layout[id] || document.getElementById(`card_${id}`)
@@ -5539,17 +5552,17 @@ function openAddPicker(focusPage = "regular") {
               <button type="button" class="settings-submenu" data-picker-nav="animated" data-i18n="addPicker.animated" aria-controls="add-picker-page-animated" aria-current="false">Animierte Panels</button>
             </div>
           </section>
-          <section class="settings-navigation-group" data-picker-group="dock">
+          ${panelEnabled("dock") ? `<section class="settings-navigation-group" data-picker-group="dock">
             <button type="button" class="settings-category" aria-expanded="false" aria-controls="add-picker-nav-dock">
               <span class="settings-category-icon" aria-hidden="true">▣</span>
               <span class="settings-category-label" data-i18n="addPicker.category.dock">Dock &amp; Fenster</span>
               <span class="settings-category-caret" aria-hidden="true">›</span>
             </button>
             <div class="settings-navigation-children" id="add-picker-nav-dock" hidden>
-              ${panelEnabled("dock") ? '<button type="button" class="settings-submenu" data-picker-nav="dock" data-i18n="addPicker.nav.dock" aria-controls="add-picker-page-dock" aria-current="false">Dock-Einstellungen</button>' : ""}
+              <button type="button" class="settings-submenu" data-picker-nav="dock" data-i18n="addPicker.nav.dock" aria-controls="add-picker-page-dock" aria-current="false">Dock-Einstellungen</button>
               <button type="button" class="settings-submenu" data-picker-nav="embed" data-i18n="addPicker.nav.embed" aria-controls="add-picker-page-embed" aria-current="false">Fenstereinbettung</button>
             </div>
-          </section>
+          </section>` : ""}
           <section class="settings-navigation-group" data-picker-group="other">
             <button type="button" class="settings-category" aria-expanded="false" aria-controls="add-picker-nav-other">
               <span class="settings-category-icon" aria-hidden="true">◉</span>
@@ -5636,13 +5649,13 @@ function openAddPicker(focusPage = "regular") {
                 <input id="dock-label-color" type="color" value="${dockLabelColor === "theme" ? "#00eaff" : escapeHtml(dockLabelColor)}" ${dockLabelColor === "theme" ? "disabled" : ""} title="Dock-Beschriftungsfarbe">
               </label>
             </div>
-            <h3 style="margin-top:1.2rem;">Task-Dock</h3>
+            ${panelEnabled("taskdock") ? `<h3 style="margin-top:1.2rem;">Task-Dock</h3>
             <div class="action-row" style="align-items:center;gap:0.8rem;flex-wrap:wrap;">
               <label style="display:inline-flex;align-items:center;gap:0.35rem;"><input type="checkbox" id="dock-task-auto-grow" ${taskDockAutoGrow ? "checked" : ""}><span>Automatisch wachsen</span></label>
               <label style="display:inline-flex;align-items:center;gap:0.35rem;"><span>Maximale Breite</span><input id="dock-task-max-width" type="number" min="50" max="100" step="5" value="${taskDockMaxWidth}" style="width:4.5rem;"><span>%</span></label>
               <label style="display:inline-flex;align-items:center;gap:0.35rem;"><span>Kachelgröße</span><select id="dock-task-tile-size"><option value="compact" ${taskDockTileSize === "compact" ? "selected" : ""}>Kompakt</option><option value="standard" ${taskDockTileSize === "standard" ? "selected" : ""}>Standard</option><option value="large" ${taskDockTileSize === "large" ? "selected" : ""}>Groß</option></select></label>
               <label style="display:inline-flex;align-items:center;gap:0.35rem;"><input type="checkbox" id="dock-task-labels" ${taskDockShowLabels ? "checked" : ""}><span>Beschriftungen anzeigen</span></label>
-            </div>
+            </div>` : ""}
           </section>
           <section class="settings-view-panel" id="add-picker-page-embed" data-picker-page="embed" hidden>
             <div class="embed-guide">
@@ -5769,7 +5782,7 @@ function openAddPicker(focusPage = "regular") {
     button.addEventListener("mouseenter", update);
     button.addEventListener("focus", update);
   });
-  setupAddPickerNavigation(modal, focusPage === "dock" && !panelEnabled("dock") ? "regular" : focusPage, (page) => {
+  setupAddPickerNavigation(modal, focusPage, (page) => {
     const choice = page.querySelector(previewChoices);
     if (choice) updatePreview(choice);
     else if (page.dataset.pickerPage === "embed") updateEmbedPreview();
@@ -5988,6 +6001,9 @@ function stopPluginRuntimes() {
   }
   clearTimeout(taskbarDockRetryTimer);
   taskbarDockRetryTimer = null;
+  state.cockpitDispose?.();
+  state.ddjDispose?.();
+  state.fileSearchDispose?.();
   if (state.cockpitRaf) {
     cancelAnimationFrame(state.cockpitRaf);
     state.cockpitRaf = null;
@@ -6373,7 +6389,7 @@ function renderQuickLaunchEntries() {
       <h4>${escapeHtml(group || quickLaunchText("ungrouped"))}</h4>
       ${entries.map((entry, index) => `<div class="quick-launch-row" data-quick-id="${entry.id}">
         <button type="button" class="quick-launch-target" data-quick-action="open" title="${escapeHtml(entry.target)}">${escapeHtml(entry.name)}</button>
-        <div class="quick-launch-actions">${action("up", "↑", index === 0)}${action("down", "↓", index === entries.length - 1)}${action("remove", "×")}</div>
+        <div class="quick-launch-actions">${action("edit", "✎")}${action("up", "↑", index === 0)}${action("down", "↓", index === entries.length - 1)}${action("remove", "×")}</div>
       </div>`).join("")}
     </section>`).join("") : `<p class="settings-view-help">${escapeHtml(quickLaunchText("empty"))}</p>`;
 }
@@ -6387,6 +6403,17 @@ function bindQuickLaunchPanel() {
   const url = root.querySelector("[data-quick-url]");
   const source = root.querySelector("[data-quick-source]");
   const importRow = root.querySelector("[data-quick-import]");
+  const addControls = root.querySelector("[data-quick-add-controls]");
+  const editControls = root.querySelector("[data-quick-edit-controls]");
+  let editingId = null;
+  const edit = (entry) => {
+    editingId = entry?.id || null;
+    name.value = entry?.name || "";
+    group.value = entry?.group || "";
+    addControls.hidden = Boolean(entry);
+    editControls.hidden = !entry;
+    if (entry) name.focus();
+  };
   const save = action => window.edex.saveSettings({ quickLaunchAction: action });
   const add = async (target, fallbackName = "") => {
     if (!target || !root.isConnected) return;
@@ -6399,10 +6426,10 @@ function bindQuickLaunchPanel() {
     if (!button || root.dataset.quickBusy === "1") return;
     const action = button.dataset.quickAction;
     const id = button.closest("[data-quick-id]")?.dataset.quickId;
+    const entry = state.settings.quickLaunchEntries?.find(item => item.id === id);
     root.dataset.quickBusy = "1";
     try {
       if (action === "open") {
-        const entry = state.settings.quickLaunchEntries?.find(item => item.id === id);
         if (entry?.kind === "url") await window.edex.openQuickLaunchLink(id);
         if (entry?.kind === "path") {
           const result = await window.edex.openPath(entry.target);
@@ -6410,6 +6437,14 @@ function bindQuickLaunchPanel() {
         }
       } else if (action === "remove") {
         await save({ type: "remove", id });
+        if (editingId === id) edit(null);
+      } else if (action === "edit" && entry) {
+        edit(entry);
+      } else if (action === "save-edit") {
+        await save({ type: "edit", id: editingId, name: name.value, group: group.value });
+        edit(null);
+      } else if (action === "cancel-edit") {
+        edit(null);
       } else if (action === "up" || action === "down") {
         await save({ type: "move", id, direction: action === "up" ? -1 : 1 });
       } else if (action === "url") {
@@ -7776,6 +7811,11 @@ function bindFileSearch() {
   if (!input || !results) return;
   let timer = 0;
   let token = 0;
+  state.fileSearchDispose = () => {
+    clearTimeout(timer);
+    token++;
+    state.fileSearchDispose = null;
+  };
   const run = async () => {
     const query = input.value.trim();
     const stamp = ++token;
@@ -7787,10 +7827,10 @@ function bindFileSearch() {
     setText("fs_status", "Suche läuft …");
     try {
       const payload = await window.edex.searchFiles(query, 80);
-      if (stamp !== token) return;
+      if (stamp !== token || !input.isConnected) return;
       renderSearchResults(payload, query);
     } catch (err) {
-      if (stamp !== token) return;
+      if (stamp !== token || !input.isConnected) return;
       results.innerHTML = `<p class="path-empty">${escapeHtml(err.message || "Suche fehlgeschlagen")}</p>`;
       setText("fs_status", "Suche fehlgeschlagen");
     }

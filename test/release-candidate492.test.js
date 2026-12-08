@@ -52,19 +52,20 @@ test('OLE helper exits before ready and can be restarted, then cancelled during 
  const second=vm.runInContext('ensureDaemon()',ctx);const cancelled=assert.rejects(second,/beendet/);api.stopOleDragDaemon();await cancelled;assert.equal(children[1].killed,true);await assert.rejects(vm.runInContext('ensureDaemon()',ctx),/nicht verfügbar/);
 });
 test('File search stop invalidates an in-progress scan and suppresses future rebuilds',async()=>{
- const hold=deferred();const {api,ctx}=loadInVm('lib/file-search.js',{},name=>name==='./drives'?{listDrives:()=>hold.promise}:require(name));
+ const hold=deferred();const {api,ctx}=loadInVm('lib/file-search.js',{AbortController},name=>name==='./drives'?{listDrives:()=>hold.promise}:require(name));
  const indexing=api.rebuild();assert.equal(api.status().indexing,true);api.stop();hold.resolve({items:[]});await indexing;assert.equal(api.status().indexing,false);assert.equal(api.status().count,0);assert.equal(api.status().indexedAt,0);await api.rebuild();assert.equal(api.status().indexing,false);
+ api.setEnabled(true);await api.rebuild();assert.ok(api.status().indexedAt > 0);
  vm.runInContext('entries=[{name:"a.txt",nameLower:"a.txt",path:"C:\\\\a.txt",pathLower:"c:\\\\a.txt",dir:"C:\\\\",isDir:false},{name:"b.png",nameLower:"b.png",path:"C:\\\\b.png",pathLower:"c:\\\\b.png",dir:"C:\\\\",isDir:false}]',ctx);assert.equal(vm.runInContext('searchIndex("*.txt",10,false)[0].name',ctx),'a.txt');
 });
 test('Taskbar poll skips overlapping IPC and ignores a result after timer replacement',async()=>{
  const hold=deferred();let requests=0,renders=0,refresh;const r=source('src/renderer.js');const fn=r.slice(r.indexOf('function startTaskbarWindowSync()'),r.indexOf('\nfunction setCardLocked'));
- const ctx=vm.createContext({state:{settings:{taskbarIntegrationEnabled:true}},window:{edex:{listTaskbarWindows:()=>{requests++;return hold.promise;}}},taskbarWindowTimer:null,taskbarWindowRefreshBusy:false,taskbarWindowIconCache:new Map(),taskbarWindowItems:[],renderTaskDockItems:()=>renders++,logUiAction(){},setInterval:cb=>{refresh=cb;return 1;}});vm.runInContext(fn+'\nstartTaskbarWindowSync()',ctx);await refresh();assert.equal(requests,1);ctx.taskbarWindowTimer=2;hold.resolve({items:[{hwnd:'1'}]});await tick();assert.equal(renders,0);assert.equal(ctx.taskbarWindowRefreshBusy,false);
+ const ctx=vm.createContext({state:{settings:{taskbarIntegrationEnabled:true}},document:{querySelector:()=>({})},window:{edex:{listTaskbarWindows:()=>{requests++;return hold.promise;}}},taskbarWindowTimer:null,taskbarWindowRefreshBusy:false,taskbarWindowIconCache:new Map(),taskbarWindowItems:[],renderTaskDockItems:()=>renders++,logUiAction(){},setInterval:cb=>{refresh=cb;return 1;}});vm.runInContext(fn+'\nstartTaskbarWindowSync()',ctx);await refresh();assert.equal(requests,1);ctx.taskbarWindowTimer=2;hold.resolve({items:[{hwnd:'1'}]});await tick();assert.equal(renders,0);assert.equal(ctx.taskbarWindowRefreshBusy,false);
 });
 
 test('Terminal replacement and window closure discard stale data and stop only the owning window sessions',()=>{
  const main=source('main.js'), sessions=[],messages=[],handlers={};
  const win={id:7,isDestroyed:()=>false,webContents:{send:(...args)=>messages.push(args)}};
- const ctx=vm.createContext({ipcMain:{handle:(name,fn)=>handlers[name]=fn},requireTrustedWindow:()=>win,quitting:false,
+ const ctx=vm.createContext({ipcMain:{handle:(name,fn)=>handlers[name]=fn},requireTrustedWindow:()=>win,quitting:false,settings:{disabledPanels:[]},
    nodePty:{spawn:()=>{const p={kill(){p.killed=true},onData(fn){p.data=fn},onExit(fn){p.exit=fn}};sessions.push(p);return p}},
    fs:{existsSync:()=>true,statSync:()=>({isDirectory:()=>true})},os:{homedir:()=>'/home'},path,process:{env:{}},clearTimeout,
    appLog:{info(){},warn(){}},terminalSessions:new Map(),terminalSessionShells:new Map(),terminalSessionStopping:new WeakSet(),remoteListingRequests:new Map()});

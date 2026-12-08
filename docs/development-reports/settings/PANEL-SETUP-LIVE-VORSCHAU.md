@@ -12,6 +12,13 @@ Stand: 6. Dezember 2026 · Bereich: Einstellungen / Panel-Setup
 | 07.12.2026 | Panel-Setup, Container-Picker und weitere Vorschauwege auf verständliche Zweckangaben und Laufzeitkosten geprüft. |
 | 07.12.2026 | Der Container-Picker zeigt Beispiele aus dem sichtbaren Bereich und verwendet die vorhandenen Panelsymbole. |
 | 08.12.2026 | Sieben TRON-Symbole ergänzt und jedem Panel eine eigene Standardzuordnung gegeben. |
+| 08.12.2026 | Globale Schalter für Panel-Typen und das Schnellstartpanel ergänzt. |
+
+Die Schalter unter **Einstellungen → Panel-Einstellungen** wirken sofort auf alle Monitore. Beim Abschalten verschwindet der Typ aus dem Container-Menü und aus dem Dock. Die vorhandenen Positionen, Panel-Einstellungen und Schnellstarteinträge bleiben gespeichert. Das Terminal beendet dabei laufende lokale und SSH-Sitzungen.
+
+Der Dateiindex startet beim ersten Zugriff der Schnellsuche. Beim Deaktivieren verwirft er den Index, bricht laufende Everything-Suchen ab und plant keine neuen Verzeichniszugriffe. CPU-Messwerte werden auf Anfrage erfasst. Der Hardware-Hilfsprozess beendet sich nach 30 Sekunden ohne Abfragen. Der Renderer stoppt beim Abbau seiner Panels die zugehörigen Timer und Animationen und gibt den Audio-Kontext des DDJ frei.
+
+Das Schnellstartpanel speichert benannte Einträge in frei wählbaren Gruppen. Es übernimmt Dateien, Ordner, HTTP- und HTTPS-Adressen sowie Verknüpfungen aus Taskleiste und Desktop-Favoriten. Das Panel lädt verfügbare Verknüpfungen erst auf Anforderung und benötigt keinen eigenen Hintergrunddienst.
 
 Die Folgeprüfung unterscheidet echte Panel-Vorschau, Einstellungsübersicht und statische Beispiele. Ergebnisse und Maßnahmen stehen im [Menü- und Vorschau-Audit](../audits-and-releases/BOCKIS-1.2.10.0-Menues-Live-Vorschauen-Performance.md).
 

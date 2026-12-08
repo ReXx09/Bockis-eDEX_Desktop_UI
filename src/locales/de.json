@@ -1592,8 +1592,15 @@
   "quickLaunch.empty": "Füge über „Einträge verwalten“ Programme, Ordner oder Webseiten hinzu.",
   "quickLaunch.up": "Nach oben",
   "quickLaunch.down": "Nach unten",
+  "quickLaunch.edit": "Eintrag bearbeiten",
+  "quickLaunch.applyEdit": "Änderung übernehmen",
+  "quickLaunch.cancelEdit": "Abbrechen",
   "quickLaunch.remove": "Eintrag entfernen",
   "quickLaunch.failed": "Schnellstartaktion fehlgeschlagen.",
   "quickLaunch.invalidUrl": "Gib eine vollständige Webadresse mit http:// oder https:// ein.",
-  "quickLaunch.noItems": "Keine Verknüpfungen gefunden."
+  "quickLaunch.noItems": "Keine Verknüpfungen gefunden.",
+  "panelGuide.quicklaunch.shortcuts.title": "Verknüpfungen hinzufügen",
+  "panelGuide.quicklaunch.shortcuts.body": "Öffne „Einträge verwalten“, um Dateien, Ordner und Webseiten hinzuzufügen oder Windows-Verknüpfungen zu übernehmen.",
+  "panelGuide.quicklaunch.groups.title": "Einträge gruppieren",
+  "panelGuide.quicklaunch.groups.body": "Gib beim Hinzufügen einen Gruppennamen ein. Bei geöffneter Verwaltung verschiebst du Einträge mit den Pfeiltasten innerhalb ihrer Gruppe."
 }

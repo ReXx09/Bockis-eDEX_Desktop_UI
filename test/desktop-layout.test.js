@@ -177,7 +177,7 @@ test("Preserve active interaction locks while applying a theme", () => {
 });
 
 function openAddPickerFixture({
-  layout = {}, cards = [], primary = true, focusPage, addPathCard = async () => {}
+  layout = {}, cards = [], primary = true, focusPage, disabledPanels = [], addPathCard = async () => {}
 } = {}) {
   const renderer = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
   const metaStart = renderer.indexOf("const PANEL_META = {");
@@ -207,7 +207,7 @@ function openAddPickerFixture({
     }
   });
   const context = {
-    state: { layout, primary, desktopEnabled: false, settings: {} },
+    state: { layout, primary, desktopEnabled: false, settings: { disabledPanels } },
     window: { innerWidth: 1400 },
     document: {
       getElementById: (id) => cards.includes(id) ? {} : null,
@@ -224,7 +224,9 @@ function openAddPickerFixture({
     keepAddPicker: false
   };
   const metaSource = renderer.slice(metaStart, metaEnd + "\n};".length);
-  vm.runInNewContext(`${metaSource}\n${renderer.slice(pickerStart, pickerEnd)}\nthis.panelMeta = PANEL_META;`, context);
+  const helperStart = renderer.indexOf("function panelDisplayTitle(");
+  const helperEnd = renderer.indexOf("\nfunction createPanelTypeSettings()", helperStart);
+  vm.runInNewContext(`${metaSource}\n${renderer.slice(helperStart, helperEnd)}\n${renderer.slice(pickerStart, pickerEnd)}\nthis.panelMeta = PANEL_META;`, context);
   context.openAddPicker(focusPage);
   return { modal, added, controls, openedPages, messages, context, panelMeta: context.panelMeta };
 }
@@ -238,6 +240,17 @@ function animatedPanelMarkup(html) {
 function panelIds(html) {
   return [...html.matchAll(/data-add-panel="([^"]+)"/g)].map((match) => match[1]);
 }
+
+test("Disabled panel types are omitted even if absent from the current display", () => {
+  const { modal, openedPages } = openAddPickerFixture({
+    primary: false, disabledPanels: ["clock", "coderain", "dock"], focusPage: "dock"
+  });
+  assert.ok(panelIds(modal.innerHTML).includes("quicklaunch"));
+  assert.ok(!panelIds(modal.innerHTML).includes("clock"));
+  assert.ok(!panelIds(animatedPanelMarkup(modal.innerHTML)).includes("coderain"));
+  assert.doesNotMatch(modal.innerHTML, /data-picker-nav="dock"/);
+  assert.deepEqual(openedPages, ["regular"]);
+});
 
 test("The add picker groups animated panels without duplicating or changing panel actions", async () => {
   const { modal, added, panelMeta } = openAddPickerFixture();
