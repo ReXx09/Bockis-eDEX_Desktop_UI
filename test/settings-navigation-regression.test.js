@@ -20,6 +20,13 @@ test('add picker shows examples for enabled choices from the active page', () =>
   assert.match(renderer, /data-add-preview/);
   assert.match(renderer, /data-add-preview-panel/);
   assert.match(renderer, /data-add-preview-kind/);
+  assert.match(renderer, /add-picker-panel-icon/);
+  assert.match(renderer, /add-picker-preview-card-title-main/);
+  assert.match(renderer, /add-picker-preview-empty/);
+  assert.match(renderer, /dockIcon\("panel", id\)/);
+  assert.match(css, /\[data-picker-page="regular"\] \.action-row/);
+  assert.match(css, /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(css, /add-picker-preview-panel-body/);
   assert.match(css, /\.add-picker-live-preview/);
   assert.match(renderer, /setupAddPickerNavigation\(modal, focusPage, \(page\) => \{/);
   assert.match(renderer, /addPicker\.embedStep1/);

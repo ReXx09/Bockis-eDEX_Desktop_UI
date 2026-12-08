@@ -180,11 +180,14 @@ function openAddPickerFixture({
   layout = {}, cards = [], primary = true, focusPage, disabledPanels = [], addPathCard = async () => {}
 } = {}) {
   const renderer = fs.readFileSync(path.join(__dirname, "..", "src", "renderer.js"), "utf8");
-  const metaStart = renderer.indexOf("const PANEL_META = {");
-  const metaEnd = renderer.indexOf("\n};", metaStart);
+  const { PANEL_META } = require("../src/renderer/panel-catalog");
+  const { PANEL_ICON_IDS } = require("../src/renderer/panel-catalog");
   const pickerStart = renderer.indexOf("function openAddPicker(");
   const pickerEnd = renderer.indexOf("\nfunction stopPluginRuntimes()", pickerStart);
-  assert.ok(metaStart !== -1 && metaEnd > metaStart && pickerStart !== -1 && pickerEnd > pickerStart);
+  const dockStart = renderer.indexOf("function dockIcon(");
+  const dockEnd = renderer.indexOf("\nfunction renderDockItems", dockStart);
+  assert.ok(pickerStart !== -1 && pickerEnd > pickerStart);
+  assert.ok(dockStart !== -1 && dockEnd > dockStart);
 
   const added = [];
   const openedPages = [];
@@ -209,6 +212,8 @@ function openAddPickerFixture({
     }
   });
   const context = {
+    PANEL_META,
+    PANEL_ICON_IDS,
     state: { layout, primary, desktopEnabled: false, settings: { disabledPanels } },
     window: { innerWidth: 1400 },
     document: {
@@ -225,10 +230,9 @@ function openAddPickerFixture({
     setupAddPickerNavigation: (_modal, page) => { openedPages.push(page); },
     keepAddPicker: false
   };
-  const metaSource = renderer.slice(metaStart, metaEnd + "\n};".length);
   const helperStart = renderer.indexOf("function panelDisplayTitle(");
   const helperEnd = renderer.indexOf("\nfunction createPanelTypeSettings()", helperStart);
-  vm.runInNewContext(`${metaSource}\n${renderer.slice(helperStart, helperEnd)}\n${renderer.slice(pickerStart, pickerEnd)}\nthis.panelMeta = PANEL_META;`, context);
+  vm.runInNewContext(`${renderer.slice(helperStart, helperEnd)}\n${renderer.slice(dockStart, dockEnd)}\n${renderer.slice(pickerStart, pickerEnd)}\nthis.panelMeta = PANEL_META;`, context);
   context.openAddPicker(focusPage);
   return { modal, added, controls, openedPages, messages, context, panelMeta: context.panelMeta };
 }

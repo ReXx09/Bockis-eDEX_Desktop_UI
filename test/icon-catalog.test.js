@@ -6,6 +6,8 @@ const vm = require("node:vm");
 
 const root = path.join(__dirname, "..");
 const renderer = fs.readFileSync(path.join(root, "src", "renderer.js"), "utf8");
+const catalog = require(path.join(root, "src", "renderer", "panel-catalog.js"));
+const index = fs.readFileSync(path.join(root, "src", "index.html"), "utf8");
 const dockCss = fs.readFileSync(path.join(root, "assets", "css", "mod_dock.css"), "utf8");
 const assetDir = path.join(root, "assets", "icons", "dock");
 
@@ -25,9 +27,15 @@ const assets = {
 const newIcons = ["code-rain", "cockpit", "cassette", "ddj", "cpu-rail", "dock", "task-panel"];
 
 function iconCatalog(layout = {}) {
-  const metadata = renderer.slice(renderer.indexOf("const PANEL_META = {"), renderer.indexOf("Object.entries(PANEL_META)"));
-  const catalog = renderer.slice(renderer.indexOf("const PANEL_ICON_CHOICES"), renderer.indexOf("function renderDockItems"));
-  return vm.runInNewContext(`${metadata}\n${catalog}\n({ PANEL_META, PANEL_ICON_CHOICES, dockIcon })`, { state: { layout } });
+  const dockStart = renderer.indexOf("function dockIcon(");
+  const dockEnd = renderer.indexOf("\nfunction renderDockItems", dockStart);
+  const context = {
+    state: { layout },
+    PANEL_META: catalog.PANEL_META,
+    PANEL_ICON_IDS: catalog.PANEL_ICON_IDS
+  };
+  vm.runInNewContext(`${renderer.slice(dockStart, dockEnd)}\nthis.dockIcon = dockIcon;`, context);
+  return { PANEL_META: catalog.PANEL_META, PANEL_ICON_CHOICES: catalog.PANEL_ICON_CHOICES, dockIcon: context.dockIcon };
 }
 
 test("the complete Tron catalog is selectable and backed by matching dock assets", () => {
@@ -65,4 +73,8 @@ test("each panel has a distinct default and a saved user choice takes precedence
   assert.equal(dockIcon("panel", "autostart"), "power");
   assert.equal(dockIcon("desktop", "desktop"), "desktop");
   assert.equal(dockIcon("path", "some-folder"), "folder-clipboard");
+});
+
+test("the panel catalog loads before the renderer", () => {
+  assert.ok(index.indexOf('src="renderer/panel-catalog.js"') < index.indexOf('src="renderer.js"'));
 });

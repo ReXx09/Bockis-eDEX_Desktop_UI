@@ -101,8 +101,8 @@ test("all supported locales contain all tour labels", () => {
 
 test("all placeable panels have unique localized guide steps", () => {
   const data = JSON.parse(fs.readFileSync(path.join(root,"src/panel-tour/tours/profiles.json"),"utf8"));
-  const panelSource = renderer.match(/const PANEL_META = \{([\s\S]*?)\n\};/)[1];
-  const expected = [...panelSource.matchAll(/^  (\w+): \{/gm)].map(m=>m[1]).filter(id=>id!=="dock").sort();
+  const expected = Object.keys(require(path.join(root, "src", "renderer", "panel-catalog.js")).PANEL_META)
+    .filter(id=>id!=="dock").sort();
   assert.deepEqual(Object.keys(data.profiles).sort(),expected);
   for (const [id,profile] of Object.entries(data.profiles)) {
     assert.ok(profile.version>=1);

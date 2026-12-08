@@ -25,7 +25,7 @@ test("spotlight uses guarded target lookup and adapts to absent widgets",()=>{
 });
 test("desktop tour only targets panel cards that really exist",()=>{
   const renderer=fs.readFileSync(path.join(root,"renderer.js"),"utf8");
-  const panelIds=[...renderer.match(/const PANEL_META = \{([\s\S]*?)\n\};/)[1].matchAll(/^  (\w+): \{/gm)].map(m=>m[1]);
+  const panelIds=Object.keys(require(path.join(root,"renderer","panel-catalog.js")).PANEL_META);
   for(const [,id] of script.matchAll(/"#card_(\w+)"/g)){
     assert.ok(panelIds.includes(id)||renderer.includes(`id="card_${id}"`),`#card_${id} does not exist`);
   }
