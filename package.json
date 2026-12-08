@@ -60,9 +60,6 @@
       "src/**/*",
       "assets/**/*",
       "package.json",
-      "!lib/settings-preview-window.js",
-      "!src/settings-preview-window.*",
-      "!src/settings-preview-preload.js",
       "!src/theme-studio.html",
       "!src/connect-preview.html"
     ],

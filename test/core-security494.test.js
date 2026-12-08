@@ -72,7 +72,19 @@ test('preview rejects a file that grows after the handle size check',async t=>{
 function fakeRelease(t,deliver){const original=https.get;let destroyed=false;https.get=(_opts,cb)=>{const request=new EventEmitter();request.setTimeout=()=>{};request.destroy=e=>{destroyed=true;request.emit('error',e);};setImmediate(()=>{const response=new EventEmitter();response.statusCode=200;response.complete=true;response.setEncoding=()=>{};response.destroy=()=>{};cb(response);deliver(response);});return request;};t.after(()=>{https.get=original;});return ()=>destroyed;}
 test('update check has absolute timeout even without socket inactivity',async t=>{const destroyed=fakeRelease(t,r=>r.emit('data','{'));await assert.rejects(fetchLatestRelease('owner','repo',30),/Zeitüberschreitung/);assert.equal(destroyed(),true);});
 test('update check derives release link only from trusted repository and validated tag',async t=>{fakeRelease(t,r=>{r.emit('data',JSON.stringify({tag_name:'v1.2.13.0',html_url:'https://example.org/evil'}));r.emit('end');});const release=await fetchLatestRelease('owner','repo',1000);assert.equal(release.url,'https://github.com/owner/repo/releases/tag/v1.2.13.0');});
-test('obsolete preview windows excluded from package, active rasterizer and studio script retained',()=>{const pkg=require('../package.json');for(const item of ['!lib/settings-preview-window.js','!src/settings-preview-window.*','!src/settings-preview-preload.js','!src/theme-studio.html','!src/connect-preview.html'])assert.ok(pkg.build.files.includes(item));assert.ok(!pkg.build.files.includes('!src/connect-rasterizer.html'));assert.ok(!pkg.build.files.includes('!src/theme-studio.js'));assert.equal(pkg.build.win.verifyUpdateCodeSignature,true);const main=fs.readFileSync(path.resolve('main.js'),'utf8');assert.doesNotMatch(main,/\bthemeStudioWindow\b/);});
+test('packaging retains the active settings preview, rasterizer and studio script', () => {
+  const { build } = require('../package.json');
+  assert.ok(build.files.includes('src/**/*'));
+  for (const file of ['theme-studio.html', 'connect-preview.html']) {
+    assert.ok(build.files.includes(`!src/${file}`), file);
+  }
+  for (const file of ['connect-rasterizer.html', 'theme-studio.js', 'renderer/settings-layout-preview.js']) {
+    assert.ok(!build.files.includes(`!src/${file}`), file);
+  }
+  assert.equal(build.win.verifyUpdateCodeSignature, true);
+  const main = fs.readFileSync(path.resolve('main.js'), 'utf8');
+  assert.doesNotMatch(main, /\bthemeStudioWindow\b/);
+});
 test('approved paths cannot hide traversal behind symlink components',t=>{
  const dir=tmp(t),root=path.join(dir,'approved');fs.mkdirSync(root);const policy=new PathPolicy();policy.add(root);
  const raw=root+path.sep+'child'+path.sep+'..'+path.sep+'file.txt';assert.equal(policy.allows(raw),false);

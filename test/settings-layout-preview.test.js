@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {model}=require('../src/renderer/settings-layout-preview');
+const { model, responsiveRule } = require('../src/renderer/settings-layout-preview');
 const source=fs.readFileSync(require.resolve('../src/renderer/desktop-layout.js'),'utf8');
 function fixture(width,height,fit=1,overrides={}) {
   const state={settings:{windowZoneEnabled:true,windowZoneMargins:{left:4,right:4,top:2,bottom:2}}};
@@ -225,12 +225,27 @@ test('all 24 unified settings submenus select exactly one central preview mode',
   for(const [mode,pages] of Object.entries(modes))for(const page of pages)assert.equal(previewMode(page),mode,page);
   assert.equal(previewMode('future-menu'),'status');
 });
-test('settings no longer expose a secondary native preview window',()=>{
+test('settings attach the central preview without exposing a native preview window',()=>{
   const path=require('node:path');
-  for(const file of ['main.js','preload.js','src/renderer/settings-layout-preview.js']){
+  const index = fs.readFileSync(path.join(__dirname, '../src/index.html'), 'utf8');
+  const renderer = fs.readFileSync(path.join(__dirname, '../src/renderer.js'), 'utf8');
+  assert.match(index, /src="renderer\/settings-layout-preview\.js"/);
+  assert.match(renderer, /window\.edexSettingsPreview\?\.attach\?\.\(/);
+  for(const file of ['main.js','preload.js','src/index.html','src/renderer.js','src/renderer/settings-layout-preview.js']){
     const code=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
-    assert.doesNotMatch(code,/settings-preview-(?:open|update|close)|openSettingsPreview|updateSettingsPreview|closeSettingsPreview/,file);
+    assert.doesNotMatch(code,/settings-preview-(?:open|update|close|window|preload)|createPreviewWindows|openSettingsPreview|updateSettingsPreview|closeSettingsPreview/,file);
   }
+});
+
+test('responsive preview uses actual CSS dimensions for supported panels', () => {
+  const rule = responsiveRule({ x: 10, y: 20, w: 240, h: 180 }, '0');
+  assert.match(rule, /width:240px!important/);
+  assert.match(rule, /height:180px!important/);
+  assert.doesNotMatch(rule, /scale:/);
+  assert.equal(responsiveRule({ x: 0, y: 0, w: 0, h: 1 }, '0'), null);
+  const code = fs.readFileSync(require.resolve('../src/renderer/settings-layout-preview'), 'utf8');
+  assert.match(code, /RESPONSIVE_PANELS=new Set\(\['clock','cpu','ram','hwinfo'\]\)/);
+  assert.match(code, /if\(responsive&&!RESPONSIVE_PANELS.has\(rect.id\)\)continue/);
 });
 
 
