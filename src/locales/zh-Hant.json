@@ -440,7 +440,7 @@
   "panel.cpu.loadValue": "{percent}% 負載",
   "panel.cpu.pause": "暫停",
   "panel.cpu.play": "播放",
-  "panel.cpu.temperature": "ACPI 區域溫度估計值；無法證明發生降頻",
+  "panel.cpu.temperature": "CPU 溫度由感測器輔助程式提供。缺少讀數時會使用 ACPI 區域溫度。",
   "panel.cpu.thread": "執行緒 {number}",
   "panel.cpu.top": "高負載處理程序",
   "panel.cpu.wave": "即時 CPU 波形",

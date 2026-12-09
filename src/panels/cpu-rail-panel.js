@@ -535,7 +535,7 @@
               <path d="M0 7 H5 V2 H10 V7 H15 V2 H20 V7 H25 V2 H30 V7 H35 V2 H40 V7 H42"/>
             </svg>
           </span>
-          <span title="ACPI-Zonentemperatur als Proxy; kein Throttling-Nachweis" data-i18n-title="panel.cpu.temperature">TEMP <b data-cpu-rail-temp>—</b></span>
+          <span title="CPU-Temperatur vom Sensor-Helfer. Als Ersatz dient die ACPI-Zonentemperatur." data-i18n-title="panel.cpu.temperature">TEMP <b data-cpu-rail-temp>—</b></span>
           <span>CACHE <b data-cpu-rail-cache>—</b></span>
           <span>SPEED <b data-cpu-rail-speed>1.00x</b></span>
           <button type="button" class="cpu-rail-action" data-cpu-rail-action="pause">PAUSE</button>

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Runtime.Versioning;
 using System.Runtime.InteropServices;
@@ -28,27 +29,42 @@ internal static class Program
             IsPowerMonitorEnabled = true
         };
         var opened = false;
+        var lastSensorReading = Stopwatch.GetTimestamp();
+        using var performance = new WindowsPerformance();
 
         while (Console.ReadLine() is { } line)
         {
             string? requestId = null;
+            string? type = null;
             try
             {
                 using var request = JsonDocument.Parse(line);
                 var root = request.RootElement;
                 requestId = root.TryGetProperty("id", out var id) ? id.GetString() : null;
-                if (root.TryGetProperty("type", out var type) && type.GetString() == "stop")
+                type = root.TryGetProperty("type", out var requestedType) ? requestedType.GetString() : null;
+                if (type == "stop")
                 {
                     break;
                 }
 
-                if (!root.TryGetProperty("type", out type)
-                    || type.GetString() is not ("snapshot" or "scan"))
+                if (type?.StartsWith("perf-", StringComparison.Ordinal) == true)
+                {
+                    if (opened && Stopwatch.GetElapsedTime(lastSensorReading) >= TimeSpan.FromSeconds(30))
+                    {
+                        computer.Close();
+                        opened = false;
+                    }
+                    WriteResponse(new { id = requestId, performance = performance.Read(type) });
+                    continue;
+                }
+
+                if (type is not ("snapshot" or "scan"))
                 {
                     throw new InvalidOperationException("Unbekannter Hardware-Monitor-Befehl");
                 }
 
-                if (opened && type.GetString() == "scan")
+                lastSensorReading = Stopwatch.GetTimestamp();
+                if (opened && type == "scan")
                 {
                     computer.Close();
                     opened = false;
@@ -86,6 +102,12 @@ internal static class Program
             }
             catch (Exception error)
             {
+                if (type?.StartsWith("perf-", StringComparison.Ordinal) == true)
+                {
+                    WriteResponse(new { id = requestId, performance = (object?)null, error = error.Message });
+                    continue;
+                }
+
                 var pawnIo = ReadPawnIoInstallation();
                 var hwinfo = HwinfoGadgetTemperatures.Read();
                 WriteResponse(new HardwareSnapshot(
@@ -280,7 +302,7 @@ internal static class Program
         return combined.Length > 600 ? combined[..600] : string.IsNullOrEmpty(combined) ? null : combined;
     }
 
-    private static void WriteResponse(HardwareSnapshot snapshot)
+    private static void WriteResponse<T>(T snapshot)
     {
         Console.Out.WriteLine(JsonSerializer.Serialize(snapshot, JsonOptions));
         Console.Out.Flush();

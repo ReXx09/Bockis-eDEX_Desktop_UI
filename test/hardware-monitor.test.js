@@ -72,6 +72,38 @@ test("Coalesces overlapping sensor requests", async () => {
   await monitor.stop();
 });
 
+test("Shares a helper across sensors and performance readers with separate cached results", async () => {
+  let time = 0;
+  const memory = { availableBytes: 8192, cacheBytes: 1024 };
+  const spawned = fakeSpawn(request => {
+    if (request.type === "perf-memory") return { performance: memory };
+    if (request.type === "perf-network") return { performance: [] };
+    return { state: "ready", sensors: [] };
+  });
+  let launches = 0;
+  const monitor = createHardwareMonitor({
+    platform: "win32",
+    now: () => time,
+    spawnImpl: () => { launches++; return spawned.child; }
+  });
+
+  const [hardware, first, mirror, network] = await Promise.all([
+    monitor.getSnapshot(), monitor.getPerformance("memory"), monitor.getPerformance("memory"), monitor.getPerformance("network")
+  ]);
+  assert.equal(launches, 1);
+  assert.deepEqual(spawned.requests.map(request => request.type), ["snapshot", "perf-memory", "perf-network"]);
+  assert.deepEqual(first, memory);
+  assert.strictEqual(first, mirror);
+  assert.deepEqual(network, []);
+  assert.strictEqual(monitor.peekSnapshot(), hardware);
+  assert.strictEqual(await monitor.getPerformance("memory"), first);
+
+  time += 2100;
+  assert.deepEqual(await monitor.getPerformance("memory"), memory);
+  assert.equal(spawned.requests.length, 4);
+  await monitor.stop();
+});
+
 test("Releases the hardware helper when idle and starts it again for a new consumer", async () => {
   const helpers = [];
   const monitor = createHardwareMonitor({

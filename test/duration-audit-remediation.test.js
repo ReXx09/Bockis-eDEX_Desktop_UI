@@ -10,9 +10,9 @@ const embed = fs.readFileSync(path.join(root, "lib", "win32-embed.js"), "utf8");
 const search = fs.readFileSync(path.join(root, "lib", "file-search.js"), "utf8");
 const renderer = fs.readFileSync(path.join(root, "src", "renderer.js"), "utf8");
 
-test("duration-audit remediation coalesces taskbar state into one native query", () => {
+test("duration-audit remediation reuses a native worker for taskbar state", () => {
   assert.match(embed, /TaskbarState\(\)/);
-  assert.match(embed, /command: "taskbar-state"/);
+  assert.match(embed, /await taskbarSampler\.read\(\)/);
   assert.match(renderer, /setInterval\(refresh, 2000\)/);
 });
 

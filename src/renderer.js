@@ -148,27 +148,6 @@ const state = {
   dockRaf: null
   ,weatherTimer: null
 };
-const updateDockPreview = () => {
-  if (previewNote) previewNote.hidden = true;
-  previewStage.innerHTML = `
-    <div class="add-picker-preview-card add-picker-dock-preview" data-preview-panel="dock">
-      <div class="add-picker-preview-card-title">
-        <div class="add-picker-preview-card-title-main">
-          <span class="dock-item-icon add-picker-preview-icon dock-item-icon-dock" aria-hidden="true"></span>
-          <strong>Dock</strong>
-        </div>
-        <small>${dockDraft.enabled ? "LIVE-VORSCHAU" : "DEAKTIVIERT"}</small>
-      </div>
-      <div class="add-picker-preview-body">
-        <div class="add-picker-preview-dock-surface ${escapeHtml(dockDraft.frame)} ${dockDraft.position === "top" ? "top" : "bottom"}">
-          <span class="dock-item-icon dock-item-icon-clock" aria-hidden="true"></span>
-          <span class="dock-item-icon dock-item-icon-cpu" aria-hidden="true"></span>
-          <span class="dock-item-icon dock-item-icon-ram" aria-hidden="true"></span>
-          <span class="dock-item-icon dock-item-icon-terminal" aria-hidden="true"></span>
-        </div>
-      </div>
-    </div>`;
-};
 window.edexRendererState = state;
 window.edexDesktopCustomizations.onChange = () => {
   if (document.getElementById("desk-filter-bar")) {
@@ -264,7 +243,7 @@ function activateDesktopItem(item, { ctrl = false } = {}) {
       addPanel("drives").catch((err) => toast(err?.message || "Laufwerke konnten nicht geöffnet werden"));
     } else {
       state.layout.drives = { ...state.layout.drives, minimized: false };
-      if (rebuild) rebuildWorkspace();
+      rebuildWorkspace();
     }
     return;
   }
@@ -3257,6 +3236,7 @@ function startTaskbarWindowSync() {
   };
   const refresh = async () => {
     if (taskbarWindowRefreshBusy || !taskbarWindowTimer) return;
+    if (document.visibilityState === "hidden" || state.settings?.taskbarIntegrationEnabled !== true) return;
     const owner = taskbarWindowTimer;
     taskbarWindowRefreshBusy = true;
     try {
@@ -5309,7 +5289,7 @@ async function setDockEnabled(on, { rebuild = true } = {}) {
     // keep local
   }
   await persistLayout();
-  rebuildWorkspace();
+  if (rebuild) rebuildWorkspace();
   const key = enabled ? (state.displayDockSettings?.position === "top" ? "dockTopEnabled" : "dockBottomEnabled") : "dockDisabled";
   const fallback = enabled ? `${state.displayDockSettings?.position === "top" ? "Oberes" : "Unteres"} Dock aktiviert` : "Dock deaktiviert";
   toast(window.edexI18n?.t?.(`panelSetup.${key}`) || fallback);
@@ -5815,6 +5795,27 @@ function openAddPicker(focusPage = "regular") {
         </div>
       </div>`;
   };
+  const updateDockPreview = () => {
+    if (previewNote) previewNote.hidden = true;
+    previewStage.innerHTML = `
+      <div class="add-picker-preview-card add-picker-dock-preview" data-preview-panel="dock">
+        <div class="add-picker-preview-card-title">
+          <div class="add-picker-preview-card-title-main">
+            <span class="dock-item-icon add-picker-preview-icon dock-item-icon-dock" aria-hidden="true"></span>
+            <strong>Dock</strong>
+          </div>
+          <small>${dockDraft.enabled ? "LIVE-VORSCHAU" : "DEAKTIVIERT"}</small>
+        </div>
+        <div class="add-picker-preview-body">
+          <div class="add-picker-preview-dock-surface ${escapeHtml(dockDraft.frame)} ${dockDraft.position === "top" ? "top" : "bottom"}">
+            <span class="dock-item-icon dock-item-icon-clock" aria-hidden="true"></span>
+            <span class="dock-item-icon dock-item-icon-cpu" aria-hidden="true"></span>
+            <span class="dock-item-icon dock-item-icon-ram" aria-hidden="true"></span>
+            <span class="dock-item-icon dock-item-icon-terminal" aria-hidden="true"></span>
+          </div>
+        </div>
+      </div>`;
+  };
   modal.querySelectorAll(previewChoices).forEach((button) => {
     const update = () => {
       if (!button.closest("[data-picker-page]")?.hidden) updatePreview(button);
@@ -5827,6 +5828,7 @@ function openAddPicker(focusPage = "regular") {
     if (choice) updatePreview(choice);
     else if (page.dataset.pickerPage === "dock") updateDockPreview();
     else if (page.dataset.pickerPage === "embed") updateEmbedPreview();
+    else updatePreview();
   });
   placeCentered(modal, { width: Math.min(1120, window.innerWidth * 0.9) });
   modal.querySelector("#add-cancel").onclick = () => {
@@ -5841,10 +5843,12 @@ function openAddPicker(focusPage = "regular") {
     const status = modal.querySelector(".settings-save-status");
     if (saveButton) saveButton.disabled = true;
     try {
-      if (dockDraft.enabled !== dockEnabled()) {
+      const dockEnabledChanged = dockDraft.enabled !== dockEnabled();
+      const dockAppearanceChanged = dockDraft.enabled && (dockDraft.frame !== dockFrame || dockDraft.position !== dockPosition);
+      if (dockEnabledChanged) {
         await setDockEnabled(dockDraft.enabled, { rebuild: false });
       }
-      if (dockDraft.enabled) {
+      if (dockAppearanceChanged) {
         state.displayDockSettings = {
           ...state.displayDockSettings,
           frameStyle: dockDraft.frame,
@@ -5864,6 +5868,7 @@ function openAddPicker(focusPage = "regular") {
       if (status) status.textContent = "Änderungen wurden gespeichert.";
       toast("Änderungen gespeichert");
       closeAddPicker();
+      if (dockEnabledChanged || dockAppearanceChanged) rebuildWorkspace();
     } catch (error) {
       if (saveButton) saveButton.disabled = false;
       if (status) status.textContent = "Speichern fehlgeschlagen. Bitte erneut versuchen.";
@@ -5889,12 +5894,6 @@ function openAddPicker(focusPage = "regular") {
   modal.querySelector("#dock-frame-style")?.addEventListener("change", (event) => {
     dockDraft.frame = ["rounded", "trapezoid", "rect"].includes(event.target.value) ? event.target.value : "rounded";
     updateDockPreview();
-    toast(`Dock-Position: ${next === "top" ? "oben" : "unten"}`);
-  });
-  modal.querySelector("#dock-frame-style")?.addEventListener("change", (event) => {
-    window.dockPanel?.setFrameStyle?.(state, event.target.value);
-    persistLayout().catch(error => toast(error.message));
-    toast(`Dock 外框：${event.target.selectedOptions?.[0]?.text || event.target.value}`);
   });
   const applyDockSizeFromInputs = () => {
     const wEl = modal.querySelector("#dock-width");

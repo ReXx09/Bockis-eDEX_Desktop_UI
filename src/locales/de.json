@@ -440,7 +440,7 @@
   "panel.cpu.loadValue": "{percent}% Auslastung",
   "panel.cpu.pause": "PAUSE",
   "panel.cpu.play": "START",
-  "panel.cpu.temperature": "ACPI-Zonentemperatur als Proxy; kein Throttling-Nachweis",
+  "panel.cpu.temperature": "CPU-Temperatur vom Sensor-Helfer. Als Ersatz dient die ACPI-Zonentemperatur.",
   "panel.cpu.thread": "Thread {number}",
   "panel.cpu.top": "Top-Prozesse",
   "panel.cpu.wave": "Live CPU-Wellenformen",

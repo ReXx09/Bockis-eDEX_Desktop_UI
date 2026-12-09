@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
+const { createRequire } = require('node:module');
 const { createBoundedCache } = require('../lib/bounded-cache');
 const source = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 function piece(file, start, end) { const s = source(file); const a = s.indexOf(start); const b = s.indexOf(end, a); assert.ok(a >= 0 && b > a); return s.slice(a,b); }
@@ -27,7 +28,8 @@ test('An icon response larger than the cache retains every requested icon',async
  await module.exports.extractIcons([paths[0]],{}, {preferElectron:true});assert.equal(extracts,601);
 });
 function geoHarness(){
- let time=0;const requests=[],timers=new Map();let seq=0;const module={exports:{}};const ctx=vm.createContext({module,exports:module.exports,Buffer,setInterval:()=>({unref(){}}),require:n=>n==='./bounded-cache'?{createBoundedCache}:n==='./cpu-live-metrics'?require('../lib/cpu-live-metrics'):n==='https'?{get:(options,cb)=>{const req=new EventEmitter();req.destroy=()=>{req.destroyed=true};requests.push({req,cb});return req;}}:require(n),setTimeout:cb=>{timers.set(++seq,cb);return seq;},clearTimeout:id=>timers.delete(id)});
+ const requireNetInfo = createRequire(path.join(__dirname, '..', 'lib', 'net-info.js'));
+ let time=0;const requests=[],timers=new Map();let seq=0;const module={exports:{}};const ctx=vm.createContext({module,exports:module.exports,Buffer,setInterval:()=>({unref(){}}),require:n=>n==='https'?{get:(options,cb)=>{const req=new EventEmitter();req.destroy=()=>{req.destroyed=true};requests.push({req,cb});return req;}}:requireNetInfo(n),setTimeout:cb=>{timers.set(++seq,cb);return seq;},clearTimeout:id=>timers.delete(id)});
  vm.runInContext(source('lib/net-info.js'),ctx);
  const lookup=address=>vm.runInContext(`lookupGeoIp(${JSON.stringify(address)})`,ctx);
  const respond=(i,payload,statusCode=200)=>{const res=new EventEmitter();res.statusCode=statusCode;res.setEncoding=()=>{};requests[i].cb(res);res.emit('data',payload);res.emit('end');};

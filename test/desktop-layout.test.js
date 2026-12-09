@@ -192,7 +192,15 @@ function openAddPickerFixture({
   const added = [];
   const openedPages = [];
   const messages = [];
-  const controls = new Map([["#add-cancel", {}], ["#add-path", {}]]);
+  const saved = [];
+  let rebuilds = 0;
+  const button = () => ({
+    addEventListener(type, handler) { this[type] = handler; }
+  });
+  const controls = new Map([
+    ["#add-cancel", {}], ["#add-path", {}], ["[data-add-preview]", {}],
+    ["#dock-frame-style", button()], ["#add-save", button()]
+  ]);
   const modalStyle = {
     setProperty(name, value) { this[name] = value; }
   };
@@ -215,7 +223,7 @@ function openAddPickerFixture({
     PANEL_META,
     PANEL_ICON_IDS,
     state: { layout, primary, desktopEnabled: false, settings: { disabledPanels } },
-    window: { innerWidth: 1400 },
+    window: { innerWidth: 1400, edex: { saveSettings: async patch => { saved.push(patch); } } },
     document: {
       getElementById: (id) => cards.includes(id) ? {} : null,
       createElement: () => modal,
@@ -227,14 +235,20 @@ function openAddPickerFixture({
     addPanel: async (id) => { added.push(id); },
     addPathCard,
     toast: (message) => { messages.push(message); },
-    setupAddPickerNavigation: (_modal, page) => { openedPages.push(page); },
+    closeAddPicker() {},
+    persistLayout: async () => {},
+    rebuildWorkspace: () => { rebuilds++; },
+    setupAddPickerNavigation: (_modal, page, showPage) => {
+      openedPages.push(page);
+      if (page === "dock") showPage({ dataset: { pickerPage: page }, querySelector: () => null });
+    },
     keepAddPicker: false
   };
   const helperStart = renderer.indexOf("function panelDisplayTitle(");
   const helperEnd = renderer.indexOf("\nfunction createPanelTypeSettings()", helperStart);
   vm.runInNewContext(`${renderer.slice(helperStart, helperEnd)}\n${renderer.slice(dockStart, dockEnd)}\n${renderer.slice(pickerStart, pickerEnd)}\nthis.panelMeta = PANEL_META;`, context);
   context.openAddPicker(focusPage);
-  return { modal, added, controls, openedPages, messages, context, panelMeta: context.panelMeta };
+  return { modal, added, controls, openedPages, messages, context, saved, get rebuilds() { return rebuilds; }, panelMeta: context.panelMeta };
 }
 
 function animatedPanelMarkup(html) {
@@ -559,6 +573,20 @@ test("The add picker can reopen directly on the container page", () => {
   assertExpanded(["other"]);
   assert.equal(title.textContent, "containers");
   assert.deepEqual(openAddPickerFixture({ focusPage: "containers" }).openedPages, ["containers"]);
+});
+
+test("The add picker shows the Dock draft and applies its appearance once on save", async () => {
+  const picker = openAddPickerFixture({ focusPage: "dock" });
+  const stage = picker.controls.get("[data-add-preview]");
+  assert.match(stage.innerHTML, /add-picker-preview-dock-surface rounded bottom/);
+  picker.controls.get("#dock-frame-style").change({ target: { value: "rect" } });
+  assert.match(stage.innerHTML, /add-picker-preview-dock-surface rect bottom/);
+  assert.equal(picker.saved.length, 0);
+  assert.equal(picker.rebuilds, 0);
+  await picker.controls.get("#add-save").click();
+  assert.equal(picker.saved.length, 1);
+  assert.equal(picker.saved[0].dockFrameStyle, "rect");
+  assert.equal(picker.rebuilds, 1);
 });
 
 test("The folder chooser reopens the container page and reports failures", async () => {

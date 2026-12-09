@@ -76,7 +76,7 @@ const fileSearch = require("./lib/file-search");
 const quickLaunch = require("./lib/quick-launch");
 const { commitLoginSettings } = require("./lib/login-settings-transaction");
 const { loadNotes, addNote, updateNote, removeNote } = require("./lib/calendar-store");
-const { getNetStatus, getLiveConnections, getTrafficSample, getCpuMetrics, getSampledCpuLoad, getMemMetrics, getSysMetrics, loadGlobeGrid, getHardwareInfo, getTopProcesses, getWeather } = require("./lib/net-info");
+const { useWindowsPerformance, getNetStatus, getLiveConnections, getTrafficSample, getCpuMetrics, getSampledCpuLoad, getMemMetrics, getSysMetrics, loadGlobeGrid, getHardwareInfo, getTopProcesses, getWeather } = require("./lib/net-info");
 const { snapshot: resourceSnapshot } = require("./lib/resource-status");
 const { createHardwareMonitor } = require("./lib/hardware-monitor");
 const hardwareMonitor = createHardwareMonitor({
@@ -85,6 +85,7 @@ const hardwareMonitor = createHardwareMonitor({
   appPath: app.getAppPath(),
   resourcesPath: process.resourcesPath
 });
+useWindowsPerformance(hardwareMonitor.getPerformance);
 const { createConnect } = require("./lib/touch-portal-connect");
 const { loadConnectPreferences, saveConnectPreferences } = require("./lib/connect-preferences");
 let connectPrefs = null;
@@ -4219,7 +4220,7 @@ ipcMain.handle("get-net-traffic", async (event) => {
 });
 ipcMain.handle("get-cpu-metrics", (event) => {
   requireTrustedWindow(event);
-  return getCpuMetrics();
+  return getCpuMetrics(hardwareMonitor.peekSnapshot(5000)?.sensors);
 });
 ipcMain.handle("get-mem-metrics", (event) => {
   requireTrustedWindow(event);

@@ -8,6 +8,8 @@
 | 07.12.2026 | Installierten Build auf zwei Monitoren gestartet und Last gemessen. Verknüpfungsstart, Absturzbehandlung und Task-Dock-Kontextmenü im Projekt repariert. |
 | 08.12.2026 | Gleichzeitige Renderer-Ausfälle abgeglichen, Startdiagnose ergänzt und parallele PowerShell-Abfragen zusammengeführt. |
 | 08.12.2026 | Übergabe des Update-Installers abgesichert, VS-Code-Start repariert und Hinweise für Quellarchive aktualisiert. |
+| 09.12.2026 | Task-Dock-Helfer und Windows-Messwerte für mehrere Monitore zusammengeführt. |
+| 09.12.2026 | CPU-Takt, Datenträger, RAM und Schnittstellenzähler in den nativen Windows-Helfer verlagert. |
 
 ## Live-Messung
 
@@ -64,3 +66,19 @@ Gleichzeitige identische PowerShell-Leseabfragen beider Monitore teilen sich ein
 Jeder Download landet in einem eigenen Ordner im BOCKIS-Profil mit eigenen Windows-Zugriffsrechten für Benutzer, SYSTEM und Administratoren. Bei der Übergabe prüft der Launcher Größe, Prüfsumme, Herausgeber, Produkt und Version. Die Datei bleibt bis zum Start gegen Schreiben und Ersetzen gesperrt. Die Authenticode-Signaturen der installierten App und des Installers müssen gültig sein und dasselbe Zertifikat verwenden. Für unsignierte Installationen bleibt GitHub Releases als manueller Download verfügbar. Die [Windows-Build-Anleitung](../../../BUILD-WINDOWS-ANLEITUNG.md) beschreibt die Signierung des fertigen Bootstrapper vor der Erzeugung der Release-Prüfsummen.
 
 „In VS Code öffnen“ löst die native `Code.exe` aus den Windows-Installationspfaden oder dem PATH auf und übergibt den gewählten Pfad als eigenes Argument. Der direkte Preflight bleibt eine Prüfung lokaler Quelldateien. `npm run dist` lädt die geprüften Schriften und Lizenzen zuerst.
+
+## Gemeinsame Messwerte für den Dauerbetrieb am 09.12.2026
+
+- Die Live-Taskleiste fragt weiterhin alle zwei Sekunden ab. Alle sichtbaren Task-Docks teilen sich einen PowerShell-Helfer und dessen Fensterstatus. Die C#-Klasse wird einmal pro Helferstart kompiliert. Versteckte Fenster setzen ihre Abfragen aus. Nach 30 Sekunden ohne Anfrage endet der Helfer.
+- CPU-Panel und Netzwerkverkehr teilen sich eine Abfrage der Windows-Schnittstellenzähler. Die Transferanzeige zählt die seit dem ersten Messwert erfassten Bytes der jeweils ausgewählten Schnittstelle. Parallele Leser zählen dieselbe Probe einmal. Bei einem Adapterwechsel beginnt die Differenzberechnung mit einem neuen Basiswert.
+- BOCKIS speichert L2/L3-Cachegrößen sowie Hersteller, Modell und Gehäusetyp nach erfolgreicher Abfrage für die Laufzeit. Liegt eine aktuelle CPU-Temperatur vom Sensor-Helfer vor, übernimmt das CPU-Panel diesen Wert. ACPI dient als Ersatz mit mindestens 60 Sekunden Abstand zwischen Abfragen. Arbeitsspeicher, Prozessliste und TCP-Verbindungen verwenden kurzzeitig gemeinsame Ergebnisse.
+
+Im Windows-11-Einzeltest teilten sich zwei gleichzeitige Task-Dock-Abfragen einen Prozess. Die erste Antwort kam nach rund 1,7 Sekunden, die nächste frische Antwort des laufenden Helfers nach 33 Millisekunden. Mit Windows-WMI lasen die CPU-Abfrage und zwei Netzwerkleser die Schnittstellen einmal gemeinsam. Zwei spätere Netzwerkleser teilten sich eine weitere Abfrage. Die Gehäusedaten wurden einmal abgefragt und der Test mit vorhandenem CPU-Sensorwert löste keine ACPI-Abfrage aus. Eine Vorher-nachher-Messung der Gesamtlast im laufenden Desktop steht aus.
+
+## Native Windows-Leistungsdaten am 09.12.2026
+
+Der vorhandene Hardware-Helfer liest CPU-Frequenz, Datenträger-Durchsatz und die beiden RAM-Zähler über PDH. Die explizit englischen Namen der Leistungszähler funktionieren über die sprachunabhängige Windows-API auch auf deutschen Systemen. Der Helfer erfasst nur die angeforderte Messgruppe und öffnet die Hardware-Sensoren erst bei einer Sensorabfrage. Wenn Leistungsdaten weiter abgefragt werden, schließt er die Sensoren nach 30 Sekunden ohne Sensorabfrage. [Microsoft-Dokumentation zu PDH](https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhaddenglishcounterw)
+
+Die Netzwerkprobe verwendet Bytezähler der aktiven Windows-Schnittstellen. BOCKIS ordnet die Probe über den Windows-Adapternamen zu. Beim Wechsel zwischen dem nativen Helfer und der CIM-Ausweichroute setzt BOCKIS für den betroffenen Adapter einen neuen Basiswert. Ist der Helfer oder die Messgruppe nicht verfügbar, verwendet BOCKIS die bisherigen CIM-Abfragen und versucht den nativen Pfad frühestens nach 60 Sekunden erneut.
+
+Im letzten Windows-11-Einzeltest dauerte die erste gemeinsame Abfrage der vier Werte rund 2,36 Sekunden. Drei frische Abfragen im laufenden Helfer dauerten jeweils 8,3 bis 10,6 Millisekunden. Die CIM-Referenzprobe dauerte rund 1,11 Sekunden. Im nativen Pfad startete für diese vier Werte kein PowerShell-Prozess. Die einmalige L2/L3-Abfrage lief weiter über CIM. Ein separater Test las 114 Sensoren und anschließend RAM- und Netzwerkdaten über dieselbe Prozess-ID. Die Projekttestsuite meldete 724 bestandene und einen übersprungenen Test.

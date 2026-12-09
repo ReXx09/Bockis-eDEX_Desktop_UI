@@ -441,7 +441,7 @@ window.edexI18n.register("en", {
   "panel.cpu.loadValue": "{percent}% load",
   "panel.cpu.pause": "PAUSE",
   "panel.cpu.play": "PLAY",
-  "panel.cpu.temperature": "ACPI zone temperature estimate; not proof of throttling",
+  "panel.cpu.temperature": "CPU temperature from the sensor helper. The ACPI zone temperature is the fallback.",
   "panel.cpu.thread": "Thread {number}",
   "panel.cpu.top": "Top processes",
   "panel.cpu.wave": "Live CPU waveforms",
