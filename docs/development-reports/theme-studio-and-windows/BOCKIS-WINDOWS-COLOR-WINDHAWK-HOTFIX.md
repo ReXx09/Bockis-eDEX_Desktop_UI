@@ -87,6 +87,12 @@ Der neue Testjournal-Mechanismus ersetzt nicht das bestehende Transaktionsjourna
 - Tests migrieren sowohl Backups mit fünf als auch mit elf Startmenü-Regeln auf die jetzt 19 Regeln. Die simulierte Abnahme wendet zwei unterschiedliche Projektthemes auf alle drei Elemente einzeln an und stellt anschließend die ursprünglichen Einstellungen wieder her. Ein isolierter Electron-Test überprüfte die Statuszeile auf Deutsch, Englisch und traditionellem Chinesisch. Die Projekttestsuite meldete 734 bestandene und einen übersprungenen Test.
 - Der installierte Taskleisten-Styler bestätigte die Regelimporte für TRON und Interstellar jeweils im Trockenlauf. Die Sichtprüfung steht aus. Für Startmenü und Explorer fehlen die jeweiligen Styler auf dem Testrechner.
 
+## Fehler beim automatischen Theme-Wechsel am 09.12.2026
+
+Ein automatischer Theme-Wechsel aktualisiert jeden verwalteten Styler einzeln. Fällt ein Styler aus, bearbeiten die übrigen Styler das neue Theme weiter. Eine teilweise geschriebene Änderung wird nur beim betroffenen Styler auf dessen vorherige Farben zurückgesetzt. Schlägt die Rücknahme fehl oder erkennt BOCKIS einen Konflikt, bleibt der betroffene Sicherungseintrag für die Wiederherstellung erhalten. Die Synchronisierung bleibt aktiv, und die Meldung nennt die fehlgeschlagenen Mods.
+
+Die Regressionstests simulieren einen fehlenden Taskleisten-Styler, einen Fehler nach dem Schreiben und eine vorübergehend fehlgeschlagene Rücknahme. Das Startmenü übernimmt jeweils den Theme-Wechsel. Beim erneuten Wechsel auf dasselbe Theme lädt BOCKIS den wieder verfügbaren Taskleisten-Styler nach, wenn dessen vorheriger Stand bestätigt ist.
+
 ## Sicherheit
 
 Es werden keine Windows-Aktivierungssperren umgangen. Es werden ausschließlich die explizit gewählten, derzeit unterstützten Einstellungen des Benutzerprofils geändert, soweit dies über die Betriebssystem- bzw. Windhawk-Schnittstellen möglich ist.

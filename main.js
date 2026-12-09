@@ -294,7 +294,7 @@ async function syncWindhawkStyle(currentSettings = settings) {
 
 function reportWindhawkSyncError(error) {
   const detail = error?.message || String(error);
-  appLog.error("windows-style.sync", "Windhawk-Farben konnten nicht synchronisiert werden", { error: detail });
+  appLog.error("windows-style.sync", "Fehler beim Synchronisieren der Windhawk-Farben", { error: detail });
   if (detail === lastWindhawkSyncError || quitting) return;
   lastWindhawkSyncError = detail;
   dialog.showErrorBox("Windows-Farbsynchronisierung", detail);

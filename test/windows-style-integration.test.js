@@ -142,7 +142,7 @@ test("Optional color sync preserves unrelated user settings, updates the active 
   assert.equal(fs.existsSync(stateFile), false);
 });
 
-test("User edits to managed or subsequently appended styles stop synchronization and are never restored over", async (t) => {
+test("User edits block only the affected Styler during automatic synchronization", async (t) => {
   for (const edit of [
     (settings) => { settings["controlStyles[1].styles[0]"] = "Fill=Purple"; },
     (settings) => { settings["controlStyles[99].target"] = "UserAdded"; }
@@ -151,19 +151,101 @@ test("User edits to managed or subsequently appended styles stop synchronization
     const adapter = fakeWindhawk();
     const sync = createWindhawkColorSync({ stateFile, getAdapter: async () => adapter });
     await sync.enable(blade);
-    const taskbar = adapter.mods["windows-11-taskbar-styler"];
+    const taskbarId = "windows-11-taskbar-styler";
+    const taskbar = adapter.mods[taskbarId];
     const expected = { ...taskbar };
     edit(taskbar);
     const userEdited = { ...taskbar };
+    adapter.writes.length = 0;
     await assert.rejects(sync.sync(blue), /außerhalb von eDEX geändert/);
     assert.deepEqual(taskbar, userEdited);
-    assert.equal(sync.status().enabled, false);
-    assert.deepEqual(sync.status().pendingMods, ["windows-11-taskbar-styler"]);
+    assert.equal(sync.status().enabled, true);
+    assert.deepEqual(sync.status().pendingMods, Object.keys(MODS));
+    assert.deepEqual(adapter.writes, Object.keys(MODS).filter(id => id !== taskbarId).map(id => ({ id, type: "set" })));
 
-    adapter.mods["windows-11-taskbar-styler"] = expected;
+    adapter.mods[taskbarId] = expected;
     await sync.restore(true);
     assert.equal(fs.existsSync(stateFile), false);
   }
+});
+
+test("A missing Taskbar Styler leaves the Start menu update active and can be retried", async (t) => {
+  const stateFile = path.join(temporaryDirectory(t), "state.json");
+  const adapter = fakeWindhawk();
+  const taskbar = "windows-11-taskbar-styler";
+  const start = "windows-11-start-menu-styler";
+  const originals = structuredClone(adapter.mods);
+  const sync = createWindhawkColorSync({ stateFile, getAdapter: async () => adapter });
+  await sync.configureSelected({}, blade, [taskbar]);
+  await sync.configureSelected({}, blade, [start]);
+  const oldTaskbar = { ...adapter.mods[taskbar] };
+  const oldStart = { ...adapter.mods[start] };
+  let taskbarAvailable = false;
+  adapter.show = async id => {
+    if (id === taskbar && !taskbarAvailable) throw new Error("Taskleisten-Styler nicht verfügbar");
+  };
+
+  adapter.writes.length = 0;
+  await assert.rejects(sync.sync(blue), /windows-11-taskbar-styler: Taskleisten-Styler nicht verfügbar/);
+  assert.equal(sync.status().enabled, true);
+  assert.deepEqual(sync.status().pendingMods, [taskbar, start]);
+  assert.deepEqual(adapter.mods[taskbar], oldTaskbar);
+  assert.notDeepEqual(adapter.mods[start], oldStart);
+  assert.deepEqual(adapter.writes, [{ id: start, type: "set" }]);
+
+  taskbarAvailable = true;
+  adapter.writes.length = 0;
+  await sync.sync(blue);
+  assert.deepEqual(adapter.writes, [{ id: taskbar, type: "set" }]);
+  await sync.restore(true);
+  assert.deepEqual(adapter.mods, originals);
+});
+
+test("Automatic sync rolls back a partially written Styler to its previous colors only", async (t) => {
+  const stateFile = path.join(temporaryDirectory(t), "state.json");
+  const adapter = fakeWindhawk();
+  const taskbar = "windows-11-taskbar-styler";
+  const start = "windows-11-start-menu-styler";
+  const originals = structuredClone(adapter.mods);
+  const sync = createWindhawkColorSync({ stateFile, getAdapter: async () => adapter });
+  await sync.configureSelected({}, blade, [start]);
+  await sync.configureSelected({}, blade, [taskbar]);
+  const before = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  const oldTaskbar = { ...adapter.mods[taskbar] };
+  const oldStart = { ...adapter.mods[start] };
+  const set = adapter.set;
+  adapter.set = async function (id, values) {
+    const result = await set.call(this, id, values);
+    if (id === taskbar) throw new Error("CLI antwortet nach dem Schreiben nicht");
+    return result;
+  };
+
+  adapter.writes.length = 0;
+  await assert.rejects(sync.sync(blue), /windows-11-taskbar-styler: CLI antwortet nach dem Schreiben nicht/);
+  const after = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  assert.equal(after.enabled, true);
+  assert.deepEqual(after.mods[taskbar], before.mods[taskbar]);
+  assert.deepEqual(adapter.mods[taskbar], oldTaskbar);
+  assert.notDeepEqual(adapter.mods[start], oldStart);
+  assert.deepEqual(adapter.writes, [{ id: start, type: "set" }, { id: taskbar, type: "set" }, { id: taskbar, type: "write" }]);
+
+  const write = adapter.write;
+  adapter.write = async function (id, values, dryRun) {
+    if (id === taskbar && !dryRun) throw new Error("Taskleisten-Rücknahme derzeit nicht verfügbar");
+    return write.call(this, id, values, dryRun);
+  };
+  await assert.rejects(sync.sync(blue), /Taskleisten-Rücknahme derzeit nicht verfügbar/);
+  const open = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  assert.equal(open.enabled, true);
+  assert.notEqual(open.mods[taskbar].pending, null);
+  adapter.writes.length = 0;
+  await assert.rejects(sync.sync(blade), /offener Windhawk-Konflikt/);
+  assert.deepEqual(adapter.writes, [{ id: start, type: "set" }]);
+  assert.deepEqual(adapter.mods[start], oldStart);
+
+  adapter.write = write;
+  await sync.restore(true);
+  assert.deepEqual(adapter.mods, originals);
 });
 
 test("An interrupted write is journaled and can be restored after the CLI becomes available", async (t) => {
