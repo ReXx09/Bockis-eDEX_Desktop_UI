@@ -6,9 +6,11 @@ const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
 const { Readable } = require("node:stream");
+const vm = require("node:vm");
 const flow = require("../src/windows-style-flow");
 const { RUNTIME, safeUrl, prepareVerifiedRuntime, verified } = require("../lib/windhawk-runtime-on-demand");
 const { createWindhawkColorSync, MODS } = require("../lib/windhawk-color-sync");
+const { assessWindhawk } = require("../lib/windows-style-integration");
 const root = path.join(__dirname, "..");
 const taskbar = "windows-11-taskbar-styler", start = "windows-11-start-menu-styler", explorer = "windows-11-file-explorer-styler";
 
@@ -30,6 +32,18 @@ test("gating asks only for the chosen element and never mutates while checking",
   const incompatible = setupInfo(); incompatible.beta.modChecks[0] = {id:taskbar,installed:true,compatible:false,ready:false};
   assert.equal(flow.plan(incompatible,taskbar).stage,"incompatible");
   assert.throws(() => flow.plan(incompatible,"untrusted-mod"),/Unbekanntes/);
+  const unavailable = setupInfo();
+  Object.assign(unavailable.beta, { available: false, cliState: "cli-unavailable", requiredVersion: RUNTIME.version });
+  assert.equal(flow.plan(unavailable, start).stage, "diagnostic");
+  unavailable.beta.pendingMods = [taskbar];
+  assert.equal(flow.plan(unavailable, start).stage, "recovery");
+  unavailable.beta.pendingMods = [];
+  unavailable.beta.cliState = "cli-missing";
+  assert.equal(flow.plan(unavailable, start).stage, "diagnostic");
+  unavailable.version = "1.7.3";
+  unavailable.beta.available = false;
+  unavailable.beta.version = "";
+  assert.equal(flow.plan(unavailable, start).stage, "runtime");
 });
 
 test("pinned installer refuses unapproved download, unapproved upgrade and untrusted redirects", async (t) => {
@@ -54,7 +68,7 @@ test("pinned installer refuses unapproved download, unapproved upgrade and untru
   assert.equal(fs.existsSync(`${file}.download`),false);
 });
 
-test("single-element configure owns only the explicitly chosen Styler, and restores it", async (t) => {
+test("Single-element apply ignores other Stylers and rolls back only the selected changes", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-style3-mod-"));
   t.after(() => fs.rmSync(dir,{recursive:true,force:true}));
   const file = path.join(dir,"state.json");
@@ -63,14 +77,24 @@ test("single-element configure owns only the explicitly chosen Styler, and resto
   }]));
   const before = JSON.parse(JSON.stringify(maps));
   const touched = [];
+  const unavailable = new Set();
+  let failAfterWrite;
+  function check(id) {
+    touched.push(id);
+    if (unavailable.has(id)) throw new Error(`${id} is unavailable`);
+  }
   const adapter = {
-    identity:"test-cli", scope:async()=>"sid-1", show:async(id)=>{touched.push(id);},
-    read:async(id)=>({...maps[id]}),
+    identity:"test-cli", scope:async(id)=>{check(id);return "sid-1";}, show:async(id)=>{check(id);},
+    read:async(id)=>{check(id);return {...maps[id]};},
     set:async(id,values)=>{
+      check(id);
       const changed = Object.entries(values).map(([key,value])=>({key,previousValue:Object.hasOwn(maps[id],key)?maps[id][key]:null,value}));
-      Object.assign(maps[id],values);return changed;
+      Object.assign(maps[id],values);
+      if (id === failAfterWrite) throw new Error("CLI failed after writing");
+      return changed;
     },
     write:async(id,next,dryRun)=>{
+      check(id);
       if(dryRun) return [];
       const changes = [...new Set([...Object.keys(maps[id]),...Object.keys(next)])].flatMap(key=>{
         const previousValue = Object.hasOwn(maps[id],key)?maps[id][key]:null;
@@ -90,11 +114,106 @@ test("single-element configure owns only the explicitly chosen Styler, and resto
   assert.deepEqual(maps[explorer],before[explorer]);
   assert.equal(maps[taskbar]["controlStyles[0].styles[0]"],"Fill=#ff0000");
   assert.match(maps[taskbar]["controlStyles[1].styles[0]"],/Fill=#131313/);
-  await sync.configureSelected({[start]:{mode:"custom",accent:"#123456",background:"#121212",text:"#eeeeee"}},theme,[start]);
+  const startPrefs = { mode:"custom",accent:"#123456",background:"#121212",text:"#eeeeee" };
+  const otherDraft = { ...startPrefs, background: "#151515" };
+  const savedTaskbar = { ...maps[taskbar] };
+  unavailable.add(taskbar);
+  touched.length = 0;
+  await sync.configureSelected({ [start]: startPrefs, [taskbar]: { mode: "invalid draft" } }, theme, [start]);
   assert.deepEqual(sync.status().pendingMods,[taskbar,start]);
+  assert.ok(touched.length && touched.every(id => id === start));
+  assert.deepEqual(maps[taskbar], savedTaskbar);
+  assert.deepEqual(sync.status().preferences[taskbar], pref[taskbar]);
   assert.deepEqual(maps[explorer],before[explorer]);
+
+  const saved = sync.status();
+  const savedStart = { ...maps[start] };
+  for (const id of [start, explorer]) {
+    touched.length = 0;
+    failAfterWrite = id;
+    await assert.rejects(sync.configureSelected({ [id]: otherDraft },theme,[id]), /CLI failed after writing/);
+    assert.ok(touched.length && touched.every(item => item === id));
+    assert.deepEqual(sync.status(), saved);
+    assert.deepEqual(maps[taskbar], savedTaskbar);
+    assert.deepEqual(maps[start], savedStart);
+    assert.deepEqual(maps[explorer], before[explorer]);
+  }
+  unavailable.clear();
   await sync.restore(true);
   assert.deepEqual(maps,before);
+});
+
+test("The runtime installer holds its IPC lock through detection and opening setup", async () => {
+  const source = fs.readFileSync(path.join(root, "main.js"), "utf8");
+  const startIndex = source.indexOf('ipcMain.handle("theme-studio-windhawk-runtime-install"');
+  const endIndex = source.indexOf('// Apply one chosen Windows element', startIndex);
+  const events = [];
+  let finishDetection;
+  let finishOpening;
+  let notifyOpening;
+  let handle;
+  const opening = new Promise(resolve => { notifyOpening = resolve; });
+  const context = {
+    ipcMain: { handle: (_channel, callback) => { handle = callback; } },
+    requireTrustedWindow() {},
+    process: { platform: "win32" },
+    desktopOverlayReady: true, quitting: false, desktopRestoring: false, windhawkRuntimeBusy: false,
+    findWindhawkInstallation() {
+      events.push("detect");
+      return new Promise(resolve => { finishDetection = resolve; });
+    },
+    inspectWindhawkCli: async () => ({ state: "not-installed" }),
+    prepareVerifiedRuntime: async () => { events.push("prepare"); return "verified.exe"; },
+    shell: { openPath: () => { events.push("open"); notifyOpening(); return new Promise(resolve => { finishOpening = resolve; }); } },
+    app: { getPath: () => "userData" }, appLog: { info() {} }, path, RUNTIME
+  };
+  vm.runInNewContext(source.slice(startIndex, endIndex), context);
+  const request = () => handle({}, { confirmed: true });
+  const first = request();
+  await assert.rejects(request(), /läuft bereits/);
+  assert.deepEqual(events, ["detect"]);
+  finishDetection(null);
+  await opening;
+  await assert.rejects(request(), /läuft bereits/);
+  assert.deepEqual(events, ["detect", "prepare", "open"]);
+  finishOpening("Simulierter Startfehler");
+  await assert.rejects(first, /Simulierter Startfehler/);
+  assert.equal(context.windhawkRuntimeBusy, false);
+});
+
+test("A broken Windhawk CLI status still reports the backup and offers recovery", async () => {
+  const source = fs.readFileSync(path.join(root, "main.js"), "utf8");
+  const startIndex = source.indexOf('ipcMain.handle("theme-studio-windows-style-status"');
+  const endIndex = source.indexOf('ipcMain.handle("theme-studio-windows-style-set"', startIndex);
+  const state = { enabled: false, pendingMods: [taskbar], backupFile: "test-backup.json", preferences: {} };
+  let handler;
+  const context = {
+    ipcMain: { handle: (_channel, callback) => { handler = callback; } },
+    requireTrustedWindow() {},
+    process: { platform: "win32" },
+    WINDHAWK_BETA_VERSION: RUNTIME.version, assessWindhawk,
+    findWindhawkInstallation: async () => ({ executableExists: true, version: RUNTIME.version }),
+    createWindhawkBetaCli: async () => {
+      const error = new Error("Windhawk CLI timed out");
+      error.windhawkStatus = { state: "cli-unavailable", version: "", detail: error.message };
+      throw error;
+    },
+    getWindhawkStyleSync: () => ({ status: () => state })
+  };
+  vm.runInNewContext(source.slice(startIndex, endIndex), context);
+  const result = await handler({});
+  assert.equal(result.installed, true);
+  assert.equal(result.beta.available, false);
+  assert.equal(result.beta.cliState, "cli-unavailable");
+  assert.equal(result.beta.cliDetail, "Windhawk CLI timed out");
+  assert.equal(result.beta.backupFile, state.backupFile);
+  assert.deepEqual(result.beta.pendingMods, state.pendingMods);
+  assert.equal(flow.plan(result, start).stage, "recovery");
+
+  context.findWindhawkInstallation = async () => { throw new Error("Installation detection timed out"); };
+  const failedDiscovery = await handler({});
+  assert.equal(failedDiscovery.beta.cliState, "discovery-failed");
+  assert.deepEqual(failedDiscovery.beta.pendingMods, state.pendingMods);
 });
 
 test("guided UI keeps an editable draft and uses consented targeted IPC only on apply", () => {

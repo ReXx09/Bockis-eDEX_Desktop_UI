@@ -42,7 +42,7 @@ const { parseWindowsThemeFile } = require("./lib/windows-theme-importer");
 const { createWindowsThemeNotifier } = require("./lib/windows-theme-notify");
 const notifyWindowsThemeChange = createWindowsThemeNotifier();
 const { WINDHAWK_BETA_VERSION, assessWindhawk, windhawkLink } = require("./lib/windows-style-integration");
-const { betaVersion, createWindhawkBetaCli, createWindhawkColorSync } = require("./lib/windhawk-color-sync");
+const { betaVersion, inspectWindhawkCli, createWindhawkBetaCli, createWindhawkColorSync } = require("./lib/windhawk-color-sync");
 const { provisionSelected } = require("./lib/windhawk-mod-manager");
 const { RUNTIME, prepareVerifiedRuntime } = require("./lib/windhawk-runtime-on-demand");
 const { WALLPAPERS, listThemes, loadTheme, resolveThemeName, resolveDisplayedThemeName, themesDir, configureThemeStore } = require("./lib/themes");
@@ -1452,9 +1452,10 @@ function findWindhawkInstallation() {
       try {
         const parsed = JSON.parse(String(stdout || "").trim());
         const installations = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
-        const installation = installations.find((entry) => entry?.version === WINDHAWK_BETA_VERSION)
+        const installation = installations.find((entry) => entry?.version === WINDHAWK_BETA_VERSION && entry.cliExists === true)
+          || installations.find((entry) => entry?.version === WINDHAWK_BETA_VERSION)
           || installations.find((entry) => entry?.cliExists === true)
-          || installations.find((entry) => entry && typeof entry.version === "string" && entry.version);
+          || installations.find((entry) => entry?.executableExists === true);
         resolve(installation || null);
       } catch (parseError) {
         reject(new Error(`Windhawk-Installationsstatus konnte nicht ausgewertet werden: ${parseError.message}`));
@@ -1465,30 +1466,39 @@ function findWindhawkInstallation() {
 
 ipcMain.handle("theme-studio-windows-style-status", async (event) => {
   requireTrustedWindow(event);
-  const installation = await findWindhawkInstallation();
-  const version = await betaVersion(installation);
-  const available = version === WINDHAWK_BETA_VERSION;
+  let installation = null;
+  let cli = { state: "unsupported-platform", version: "" };
   let modChecks = [];
-  if (available) {
+  if (process.platform === "win32") {
     try {
-      const adapter = await createWindhawkBetaCli(installation);
-      const ids = ["windows-11-taskbar-styler", "windows-11-start-menu-styler", "windows-11-file-explorer-styler"];
-      modChecks = await Promise.all(ids.map(async (id) => {
-        try {
-          return await adapter.inspect(id);
-        } catch (error) {
-          return { id, ready: false, reason: error.message || String(error) };
-        }
-      }));
+      installation = await findWindhawkInstallation();
+      cli = null;
     } catch (error) {
-      modChecks = [{ id: "windhawk-cli", ready: false, reason: error.message || String(error) }];
+      cli = { state: "discovery-failed", version: "", detail: String(error.message || error).slice(0, 500) };
+    }
+    if (!cli) {
+      try {
+        const adapter = await createWindhawkBetaCli(installation);
+        cli = { state: "ready", version: WINDHAWK_BETA_VERSION };
+        const ids = ["windows-11-taskbar-styler", "windows-11-start-menu-styler", "windows-11-file-explorer-styler"];
+        modChecks = await Promise.all(ids.map(async (id) => {
+          try {
+            return await adapter.inspect(id);
+          } catch (error) {
+            return { id, ready: false, reason: error.message || String(error) };
+          }
+        }));
+      } catch (error) {
+        cli = error.windhawkStatus || { state: "cli-unavailable", version: "", detail: String(error.message || error).slice(0, 500) };
+      }
     }
   }
   return {
     ...assessWindhawk(process.platform, installation),
     beta: {
       ...getWindhawkStyleSync().status(),
-      version, available, modChecks
+      version: cli.version, available: cli.state === "ready", cliState: cli.state,
+      cliDetail: cli.detail || "", requiredVersion: WINDHAWK_BETA_VERSION, modChecks
     }
   };
 });
@@ -1548,14 +1558,15 @@ ipcMain.handle("theme-studio-windhawk-runtime-install", async (event, payload) =
   if (payload?.confirmed !== true) throw new Error("Bitte die Installation ausdrücklich bestätigen.");
   if (windhawkRuntimeBusy) throw new Error("Ein Windhawk-Download läuft bereits.");
   if (!desktopOverlayReady || quitting || desktopRestoring) throw new Error("Der BOCKIS-Desktop ist noch nicht bereit.");
-  const installation = await findWindhawkInstallation();
-  const current = installation ? await betaVersion(installation) || String(installation.version || "unbekannt") : "";
-  if (current === WINDHAWK_BETA_VERSION) return { alreadyInstalled: true, version: current };
-  if (current && payload?.allowUpgrade !== true) {
-    throw new Error("Vorhandenes Windhawk wird nur nach separater Upgrade-Bestätigung verändert.");
-  }
   windhawkRuntimeBusy = true;
   try {
+    const installation = await findWindhawkInstallation();
+    const cli = await inspectWindhawkCli(installation);
+    if (cli.state === "ready") return { alreadyInstalled: true, version: cli.version };
+    const current = installation ? cli.version || String(installation.version || "unbekannt") : "";
+    if (current && payload?.allowUpgrade !== true) {
+      throw new Error("Vorhandenes Windhawk wird nur nach separater Upgrade-Bestätigung verändert.");
+    }
     const file = await prepareVerifiedRuntime({
       directory: path.join(app.getPath("userData"), "verified-installers"),
       confirmed: true,
@@ -1591,11 +1602,9 @@ ipcMain.handle("theme-studio-windhawk-apply-selected", async (event, payload) =>
     const style = getWindhawkStyleSync();
     // Other cards may contain unsaved drafts. Persist only the element the user
     // explicitly approved; never silently save or change the other two.
-    const saved = style.status().preferences;
     const selected = payload.preferences[payload.modId];
     if (!selected || typeof selected !== "object") throw new Error("Für das gewählte Windows-Element fehlen gültige Farbwerte.");
-    const preferences = { ...saved, [payload.modId]: selected };
-    return await style.configureSelected(preferences, currentTheme, [payload.modId]);
+    return await style.configureSelected({ [payload.modId]: selected }, currentTheme, [payload.modId]);
   } finally { windhawkApplyBusy = false; }
 });
 
@@ -1605,9 +1614,8 @@ ipcMain.handle("theme-studio-windhawk-open-mod", async (event, modId) => {
   requireTrustedWindow(event);
   const allowed = ["windows-11-taskbar-styler", "windows-11-start-menu-styler", "windows-11-file-explorer-styler"];
   if (!allowed.includes(modId)) throw new Error("Unbekanntes Windhawk-Mod.");
-  const installation = await findWindhawkInstallation();
-  const version = await betaVersion(installation);
-  if (version === WINDHAWK_BETA_VERSION) {
+  const installation = await findWindhawkInstallation().catch(() => null);
+  if (await betaVersion(installation) === WINDHAWK_BETA_VERSION) {
     // Registered by Windhawk 2.0 for non-portable installations.
     // Portable installs might not register the protocol, so fall back safely.
     try {

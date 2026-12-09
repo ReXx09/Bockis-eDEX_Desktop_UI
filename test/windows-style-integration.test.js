@@ -119,7 +119,9 @@ test("Optional color sync preserves unrelated user settings, updates the active 
 
   assert.deepEqual(await sync.sync(blade), { enabled: false, contrastFallback: false });
   assert.equal(connections, 0);
-  assert.deepEqual(await sync.enable(blade), { enabled: true, contrastFallback: false });
+  assert.deepEqual(await sync.enable(blade), {
+    enabled: true, contrastFallback: false, settingsVerified: true, visibleEffect: "unverified"
+  });
   assert.equal(sync.status().enabled, true);
   for (const id of Object.keys(MODS)) {
     assert.equal(adapter.mods[id].theme, "Custom");
@@ -143,7 +145,7 @@ test("Optional color sync preserves unrelated user settings, updates the active 
 test("User edits to managed or subsequently appended styles stop synchronization and are never restored over", async (t) => {
   for (const edit of [
     (settings) => { settings["controlStyles[1].styles[0]"] = "Fill=Purple"; },
-    (settings) => { settings["controlStyles[9].target"] = "UserAdded"; }
+    (settings) => { settings["controlStyles[99].target"] = "UserAdded"; }
   ]) {
     const stateFile = path.join(temporaryDirectory(t), "state.json");
     const adapter = fakeWindhawk();
@@ -245,7 +247,7 @@ test("Recovery uses the recorded owned keys even when a later version changes th
   await sync.enable(blade);
   const id = "windows-11-taskbar-styler";
   const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
-  const key = "controlStyles[5].target";
+  const key = "controlStyles[99].target";
   state.mods[id].owned.push(key);
   state.mods[id].applied[key] = "OldEDexStyle";
   adapter.mods[id][key] = "OldEDexStyle";
@@ -272,6 +274,62 @@ test("Recovery restores legacy journals created before owned keys were recorded"
   assert.deepEqual(adapter.mods, original);
   assert.equal(sync.status().enabled, true);
   assert.deepEqual(sync.status().pendingMods, []);
+});
+
+test("A legacy Start menu journal grows in place and preserves its pre-BOCKIS backup", async (t) => {
+  const stateFile = path.join(temporaryDirectory(t), "state.json");
+  const adapter = fakeWindhawk();
+  const id = "windows-11-start-menu-styler";
+  const before = structuredClone(adapter.mods);
+  const newSlot = "controlStyles[6].target";
+  const original = {
+    "controlStyles[1].target": "",
+    "controlStyles[1].styles[0]": "",
+    [newSlot]: ""
+  };
+  before[id][newSlot] = "";
+  const legacyRows = stylesForTheme(blade).styles[id].slice(0, 5);
+  legacyRows[0] = { ...legacyRows[0], target: "Border#AcrylicBorder" };
+  const legacyValues = {};
+  for (const [index, row] of legacyRows.entries()) {
+    const key = `controlStyles[${index + 1}]`;
+    legacyValues[`${key}.target`] = row.target;
+    row.styles.forEach((value, styleIndex) => { legacyValues[`${key}.styles[${styleIndex}]`] = value; });
+  }
+  const record = {
+    start: 1, scope: "private-account", owned: Object.keys(legacyValues),
+    original, applied: { ...original, ...legacyValues }, pending: null, conflict: false
+  };
+  const previous = { version: 1, enabled: true, identity: adapter.identity, mods: { [id]: record } };
+  fs.writeFileSync(stateFile, JSON.stringify(previous));
+  Object.assign(adapter.mods[id], record.applied);
+  const create = () => createWindhawkColorSync({ stateFile, getAdapter: async () => adapter });
+  const sync = create();
+
+  adapter.mods[id][newSlot] = "UserAdded";
+  await assert.rejects(sync.configureSelected({}, blade, [id]), /außerhalb von eDEX geändert/);
+  assert.equal(adapter.mods[id][newSlot], "UserAdded");
+  assert.deepEqual(adapter.writes, []);
+  assert.deepEqual(JSON.parse(fs.readFileSync(stateFile, "utf8")), previous);
+
+  adapter.mods[id][newSlot] = "";
+  const set = adapter.set;
+  adapter.set = function (modId, values) {
+    const pending = JSON.parse(fs.readFileSync(stateFile, "utf8")).mods[id];
+    assert.ok(pending.owned.includes(newSlot));
+    assert.equal(pending.pending[newSlot], "Grid#CompanionRoot > Border#AcrylicBorder");
+    assert.deepEqual(pending.original, original);
+    return set.call(this, modId, values);
+  };
+  const applied = await sync.sync(blade);
+  assert.equal(applied.enabled, true);
+  assert.equal(applied.settingsVerified, true);
+  assert.equal(applied.visibleEffect, "unverified");
+  assert.deepEqual(adapter.writes, [{ id, type: "set" }]);
+  assert.equal(adapter.mods[id][newSlot], "Grid#CompanionRoot > Border#AcrylicBorder");
+  await create().restore(true);
+  assert.deepEqual(adapter.mods, before);
+  assert.equal(fs.existsSync(stateFile), false);
 });
 
 test("Requires a private Windhawk configuration and refuses to restore into another account", async (t) => {
@@ -320,6 +378,28 @@ test("Accent and explicitly configured main text colors remain independent acros
   assert.ok(result.styles["windows-11-file-explorer-styler"].some((row) =>
     row.target === "ContentPresenter > StackPanel > TextBlock" && row.styles.includes("Foreground=#ebedee")
   ));
+});
+
+test("Windhawk covers search, focused controls and the supported Explorer surfaces", () => {
+  const { styles } = stylesForTheme(blade);
+  const taskbar = styles["windows-11-taskbar-styler"];
+  const start = styles["windows-11-start-menu-styler"];
+  const explorer = styles["windows-11-file-explorer-styler"];
+  const search = taskbar.find(row => row.target.includes("SearchBoxButtonRootPanel"));
+  const taskButton = taskbar.find(row => row.target.includes("Grid#IconPanel@CommonStates"));
+  assert.ok(search.styles.some(value => value.startsWith("Background=")));
+  assert.ok(taskButton.styles.some(value => value.startsWith("Background@ActiveNormal=")));
+  assert.ok(taskButton.styles.some(value => value.startsWith("Background@InactivePointerOver=")));
+  const menu = start.find(row => row.target.includes("Grid#MainMenu > Border#AcrylicBorder"));
+  const phone = start.find(row => row.target === "Grid#CompanionRoot > Border#AcrylicBorder");
+  assert.ok(!menu.target.includes("CompanionRoot"));
+  assert.notEqual(menu.styles[0], phone.styles[0]);
+  assert.ok(start.some(row => row.target.includes("StartMenu.CategoryControl")));
+  assert.ok(start.some(row => row.target.includes("Border#ContentBorder@CommonStates")));
+  assert.ok(start.some(row => row.target.includes("StartMenu.SearchBoxToggleButton")));
+  for (const selector of ["AddressBarControl", "FileExplorerSearchBox", "HomeViewRootGrid", "GalleryRootGrid", "DetailsViewControlRootGrid"]) {
+    assert.ok(explorer.some(row => row.target.includes(selector) && row.styles.some(value => value.startsWith("Background="))), selector);
+  }
 });
 
 test("Beta CLI uses the published JSON protocol and only accepts active per-user configurations", async (t) => {

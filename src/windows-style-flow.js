@@ -18,7 +18,15 @@
     if (!beta.enabled && Array.isArray(beta.pendingMods) && beta.pendingMods.length) {
       return { stage: "recovery", modId };
     }
-    if (!beta.available) return { stage: "runtime", modId, existingVersion: integration.version || beta.version || "" };
+    if (!beta.available) {
+      const cause = beta.cliState;
+      const existingVersion = beta.version || integration.version || (integration.installed ? "unbekannt" : "");
+      if (cause === "cli-unavailable" || cause === "discovery-failed" ||
+          (cause === "cli-missing" && existingVersion === beta.requiredVersion)) {
+        return { stage: "diagnostic", modId, cause, existingVersion };
+      }
+      return { stage: "runtime", modId, cause, existingVersion };
+    }
     const check = (beta.modChecks || []).find((item) => item.id === modId);
     if (!check) return { stage: "mod", modId, cause: "status", reason: "Mod-Status nicht verfügbar." };
     if (check.installed && check.compatible === false) return { stage: "incompatible", modId, cause: "incompatible", reason: check.reason || "" };

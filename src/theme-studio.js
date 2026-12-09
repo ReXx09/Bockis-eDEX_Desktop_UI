@@ -994,6 +994,23 @@
       }
       button.disabled = !recovery.pendingRecovery && recovery.backupEntries === 0;
     }
+    function windhawkRuntimeMessage(integration) {
+      const beta = integration?.beta || {};
+      const messages = {
+        "not-installed": ["runtimeMissing", "Windhawk ist nicht installiert. Der geprüfte Installer ist im Einrichtungsassistenten verfügbar."],
+        "cli-missing": ["cliMissing", "Windhawk wurde gefunden. Die CLI fehlt. Prüfe die Installation oder richte die unterstützte Beta ein."],
+        "cli-unavailable": ["cliUnavailable", "Die Windhawk-CLI konnte nicht abgefragt werden. Prüfe Windhawk und aktualisiere den Status."],
+        "incompatible": ["cliIncompatible", "Windhawk-CLI {version} erkannt. Die automatische Integration unterstützt {requiredVersion}."],
+        "discovery-failed": ["discoveryFailed", "Die Windhawk-Installation konnte nicht geprüft werden. Aktualisiere den Status."]
+      };
+      const [key, fallback] = messages[beta.cliState] || (beta.available
+        ? ["runtime", "Windhawk 2.0.0-beta.1 mit CLI erkannt. Die Farbsynchronisierung ist optional."]
+        : ["unavailable", "Für die Farbsynchronisierung wird Windhawk 2.0.0-beta.1 mit CLI benötigt."]);
+      const vars = { version: beta.version || "", requiredVersion: beta.requiredVersion || "2.0.0-beta.1" };
+      const message = (window.edexI18n?.t?.(`studio.windhawk.beta.${key}`, vars) || fallback)
+        .replace("{version}", vars.version).replace("{requiredVersion}", vars.requiredVersion);
+      return beta.cliDetail ? `${message} (${beta.cliDetail})` : message;
+    }
     function renderWindowsStyleStatus(integration) {
       windowsStyleIntegration = integration;
       const statusElement = get('[data-id="windows-style-status"]');
@@ -1013,14 +1030,8 @@
       managerList.replaceChildren();
       if (!integration.supportedPlatform) {
         statusElement.textContent = "BOCKIS Windows Style Integration ist nur unter Windows verfügbar.";
-      } else if (integration.runtime === "missing") {
-        statusElement.textContent = "Windhawk wurde nicht gefunden. Es wird nichts automatisch installiert.";
-      } else if (beta.available) {
-        statusElement.textContent = local("runtime");
-      } else if (integration.compatible) {
-        statusElement.textContent = `Windhawk ${integration.version} erkannt. Die stabile Runtime ist kompatibel; Mod-Status bitte manuell in Windhawk prüfen.`;
       } else {
-        statusElement.textContent = `Windhawk ${integration.version || "unbekannte Version"} erkannt, aber nicht mit dieser Integration geprüft. Benötigt wird eine stabile Version ab ${integration.minimumVersion} aus der 1.x-Reihe.`;
+        statusElement.textContent = windhawkRuntimeMessage(integration);
       }
       for (const mod of integration.mods || []) {
         const row = document.createElement("div");
@@ -1255,15 +1266,17 @@
       const steps = {
         unsupported: ["Windows erforderlich", "Die Vorschau ist verfügbar, anwenden lässt sich das Styling nur auf Windows.", ""],
         runtime: ["Zusätzliche Komponente erforderlich", "Für die direkte Anpassung wird Windhawk 2.0 Beta benötigt.", "Windhawk-Installer öffnen"],
+        diagnostic: ["Windhawk-Prüffehler", windhawkRuntimeMessage(windowsStyleIntegration), "Erweiterte Einstellungen öffnen"],
         mod: ["Erweiterung erforderlich", `Der Styler für ${styleElementName(modId)} muss eingerichtet werden.`, "Erweiterung einrichten"],
         incompatible: ["Windhawk-Mod aktualisieren", `Der Styler für ${styleElementName(modId)} ist veraltet.`, "In Windhawk öffnen"],
         recovery: ["Wiederherstellung erforderlich", "Bitte zuerst die offene Windhawk-Wiederherstellung abschließen.", "Erweiterte Einstellungen öffnen"],
         apply: ["Windows-Stil übernehmen", `Die Erweiterung für ${styleElementName(modId)} ist einsatzbereit.`, "Jetzt anwenden"]
       };
       const [fallbackHeading, fallbackBody, fallbackAction] = steps[stage];
-      heading.textContent = styleFallback(`${stage}Heading`, fallbackHeading);
-      description.textContent = styleFallback(`${stage}Description`, fallbackBody).replaceAll("{element}", styleElementName(modId));
-      action.textContent = styleFallback(`${stage}Action`, fallbackAction);
+      heading.textContent = styleFallback(stage === "diagnostic" ? "statusError" : `${stage}Heading`, fallbackHeading);
+      description.textContent = stage === "diagnostic" ? fallbackBody
+        : styleFallback(`${stage}Description`, fallbackBody).replaceAll("{element}", styleElementName(modId));
+      action.textContent = styleFallback(stage === "diagnostic" ? "recoveryAction" : `${stage}Action`, fallbackAction);
       const stageKey = `${stage}:${modId}:${existingVersion || ""}:${cause || ""}`;
       if (stageKey !== styleGateStageKey) {
         gateElement("consent").checked = false;
@@ -1291,7 +1304,7 @@
         : !check.enabled ? styleFallback("statusDisabled", "Mod deaktiviert")
         : styleFallback("ready", "bereit");
       for (const [label, ready, detail] of [
-        ["Windhawk 2.0 Beta", Boolean(beta.available), beta.available ? styleFallback("ready", "bereit") : styleFallback("missing", "Einrichtung nötig")],
+        ["Windhawk 2.0 Beta", Boolean(beta.available), beta.available ? styleFallback("ready", "bereit") : windhawkRuntimeMessage(windowsStyleIntegration)],
         [styleElementName(modId) + " / Styler", Boolean(check?.ready), modStatus]
       ]) {
         const row = document.createElement("li");
@@ -1352,7 +1365,7 @@
         setGateFeedback(styleFallback("openedMod", "Mod in Windhawk geöffnet. Nach der Aktualisierung erneut prüfen."));
         return;
       }
-      if (stage === "recovery") {
+      if (stage === "recovery" || stage === "diagnostic") {
         closeStyleGate(true);
         get('[data-id="style3-advanced"]').open = true;
         get('[data-id="windhawk-beta-status"]').scrollIntoView?.({ behavior: "smooth", block: "center" });
@@ -1364,7 +1377,7 @@
         storeStyleDraft();
         await refreshWindowsStyleStatus();
         closeStyleGate(true);
-        status(styleFallback("applied", "Windows-Styling angewendet."));
+        status(styleFallback("applied", "Windhawk-Regeln gespeichert und geprüft. Die sichtbare Wirkung prüfst du direkt im Windows-Element."));
         return result;
       }
     }

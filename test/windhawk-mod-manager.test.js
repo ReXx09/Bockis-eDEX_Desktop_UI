@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { ALLOWED_IDS, validateSelection, provisionSelected } = require("../lib/windhawk-mod-manager");
-const { createWindhawkBetaCli } = require("../lib/windhawk-color-sync");
+const { createWindhawkBetaCli, inspectWindhawkCli } = require("../lib/windhawk-color-sync");
 
 const known = ALLOWED_IDS[0];
 const other = ALLOWED_IDS[1];
@@ -56,6 +56,39 @@ test("unsupported installed mod is not overwritten or upgraded", async () => {
   assert.equal(result.ok, false);
   assert.match(result.failures[0].error, /nicht unterstützt/);
   assert.deepEqual(called.filter(([action]) => action !== "inspect"), []);
+});
+
+test("A newly installed mod stays disabled when private user scope is not confirmed", async () => {
+  const { adapter, called, states } = adapterFactory();
+  adapter.enableUserScope = async id => { called.push(["scope", id]); };
+  const result = await provisionSelected({ ids: [known], confirmed: true, adapter });
+  assert.equal(result.ok, false);
+  assert.match(result.failures[0].error, /private Benutzerkonfiguration nicht bestätigt/);
+  assert.deepEqual(result.actions, [{ id: known, action: "installed" }]);
+  assert.deepEqual(called.map(([action]) => action), ["inspect", "install", "inspect", "scope", "inspect"]);
+  assert.equal(states.get(known).enabled, false);
+});
+
+test("Distinguishes a missing runtime, missing CLI, broken CLI and incompatible version", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-windhawk-diagnostic-"));
+  t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
+  const installation = { executableExists: true, installLocation: dir };
+  const unexpected = () => assert.fail("Windhawk CLI was called unexpectedly");
+  assert.equal((await inspectWindhawkCli(null, unexpected)).state, "not-installed");
+  assert.equal((await inspectWindhawkCli(installation, unexpected)).state, "cli-missing");
+  fs.writeFileSync(path.join(dir, "windhawk-cli.exe"), "mock");
+  assert.equal((await inspectWindhawkCli(installation, unexpected)).state, "cli-unavailable");
+  fs.writeFileSync(path.join(dir, "windhawk.ini"), "[Windhawk]");
+  const broken = async () => { throw new Error("Zeitüberschreitung"); };
+  const diagnostic = await inspectWindhawkCli(installation, broken);
+  assert.deepEqual(diagnostic, { state: "cli-unavailable", version: "", detail: "Zeitüberschreitung" });
+  await assert.rejects(createWindhawkBetaCli(installation, { run: broken }), error => {
+    assert.deepEqual(error.windhawkStatus, diagnostic);
+    return true;
+  });
+  assert.equal((await inspectWindhawkCli(installation, async () => "unexpected")).state, "cli-unavailable");
+  assert.deepEqual(await inspectWindhawkCli(installation, async () => "windhawk-cli 2.0.0-beta.2"),
+    { state: "incompatible", version: "2.0.0-beta.2" });
 });
 
 test("official beta adapter inspects absent mods without throwing on CLI exit code 4", async (t) => {

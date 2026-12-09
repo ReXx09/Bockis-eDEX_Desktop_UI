@@ -71,6 +71,14 @@ Der neue Testjournal-Mechanismus ersetzt nicht das bestehende Transaktionsjourna
 - Windhawk 2 Mod Settings und Benutzerkonfiguration: https://github.com/ramensoftware/windhawk/wiki/Creating-a-new-mod
 - Windows AccentPalette (Einträge in RGBA-Reihenfolge): https://stackoverflow.com/questions/62335152/what-is-the-registry-key-for-the-taskbars-color
 
+## Erweiterte Farbregeln am 09.12.2026
+
+- Die Taskleiste erhält Farben für das Suchfeld, die kompakte Suchschaltfläche, aktive Programme und die Schaltflächen bei Mauszeigerkontakt oder Auswahl. Der Regelsatz umfasst neun Einträge. [Windhawk-Leitfaden zur Taskleiste](https://github.com/ramensoftware/windows-11-taskbar-styling-guide)
+- Im Startmenü erhalten Hauptfläche und Smartphone-Bereich getrennte Ziele. Elf Regeln decken außerdem App-Kacheln, Kategorien, Ordner und die Suchleiste ab. Die klassische Hauptfläche hat ein eigenes Selektorziel innerhalb derselben Regel. [Windhawk-Leitfaden zum Startmenü](https://github.com/ramensoftware/windows-11-start-menu-styling-guide)
+- Elf Explorer-Regeln decken die Kopfzeile mit Adress- und Suchfeld, Befehlsleiste, Startseite, Galerie und Detailbereich ab. Dateiliste, Seitenleiste und Statusleiste benötigen eine separate Integration. Der Fensterrahmen gehört zur Windows-Akzentintegration. [Windhawk-Leitfaden zum Datei-Explorer](https://github.com/ramensoftware/windows-11-file-explorer-styling-guide)
+- Die Migration prüft Benutzerprofil und bisherigen Regelbestand. Sie vermerkt zusätzliche BOCKIS-Schlüssel vor dem Windhawk-Schreibvorgang im Backup. Das ursprüngliche Backup bleibt die Grundlage der Wiederherstellung. Ein belegter neuer Platz mit einer zwischenzeitlich hinzugefügten Benutzerregel stoppt die Migration.
+- Die Oberfläche meldet die bestätigte Speicherung der Regeln und verweist zur Sichtprüfung auf das gewählte Windows-Element. Der Windows-11-Trockenlauf mit Windhawk `2.0.0-beta.1` meldete für die Taskleiste 58 geplante Einstellungsänderungen. Ein erneuter Abruf bestätigte den vorherigen Stand. Startmenü- und Explorer-Styler waren lokal nicht installiert. Die sichtbare Wirkung wurde in diesem Durchlauf noch nicht geprüft. Die Projekttestsuite meldete 731 bestandene und einen übersprungenen Test.
+
 ## Sicherheit
 
 Es werden keine Windows-Aktivierungssperren umgangen. Es werden ausschließlich die explizit gewählten, derzeit unterstützten Einstellungen des Benutzerprofils geändert, soweit dies über die Betriebssystem- bzw. Windhawk-Schnittstellen möglich ist.

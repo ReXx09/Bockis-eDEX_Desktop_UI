@@ -42,6 +42,13 @@ Der frühere Ablauf rief zusätzlich `window.confirm()` auf. Fehler bei der nach
 - `npm test`
 - `npm run release:preflight`
 
+## Nachprüfung am 09.12.2026
+
+- BOCKIS aktiviert ein Mod erst, wenn Windhawk dessen private Benutzerkonfiguration nach dem Einrichten als aktiv bestätigt hat. Ein neu installiertes Mod bleibt bei fehlender Bestätigung deaktiviert.
+- „Dieses Windows-Element anwenden“ liest und ändert nur den gewählten Styler. Bei einem Fehler stellt BOCKIS dessen vorherigen Zustand wieder her, sofern der aktuelle Zustand mit dem Backup übereinstimmt. Die vorherige Synchronisierung und die Einstellungen der übrigen Styler bleiben erhalten.
+- Während der Installationserkennung, der Vorbereitung und des Öffnens des Setups ist der Installationsaufruf pro BOCKIS-Instanz gesperrt. Die Statusansicht unterscheidet fehlende Installation, fehlende CLI, fehlgeschlagene Abfrage und inkompatible CLI-Version. Offene Backups bleiben dabei sichtbar.
+- Die Regressionstests simulieren die Mod-Aktivierung, einen Fehler nach dem Schreiben von Farben, zwei gleichzeitige Installer-Anfragen und eine fehlerhafte CLI-Antwort bei offenem Backup. Auf Windows 11 meldete die installierte CLI `2.0.0-beta.1`. Für den vorhandenen Taskleisten-Styler waren Benutzerkonfiguration, Einstellungsabfrage und Import mit `--dry-run` erfolgreich. Startmenü- und Explorer-Styler waren auf diesem Rechner nicht installiert. Ein realer Farbwechsel mit anschließender Wiederherstellung steht aus.
+
 Quellen der offiziellen CLI:
 - https://github.com/ramensoftware/windhawk/releases/tag/2.0.0-beta.1
 - https://github.com/ramensoftware/windhawk/tree/2.0.0-beta.1/src/windhawk-core/cli
