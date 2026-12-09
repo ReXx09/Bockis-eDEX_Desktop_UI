@@ -5390,7 +5390,7 @@ dialog.edex-themed-dialog.settings-preset-compare-dialog {width:min(1120px,94vw)
 .settings-ux44 [data-settings-panel="overview"] .settings-overview-metrics {grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));}
 
 /* 4.7: independent visual zoom, one geometry viewport. */
-.settings-preview-viewport{max-width:100%;min-width:0;overflow:auto;max-height:46vh;overscroll-behavior:contain;}
+.settings-preview-viewport{max-width:100%;min-width:0;overflow:auto;max-height:46vh;overscroll-behavior-x:contain;}
 .settings-preview-viewport[data-zoom]:not([data-zoom="100"]) > svg{width:var(--preview-zoom,100%)!important;max-width:none!important;max-height:none!important;margin:0!important;}
 .settings-preview-expanded .settings-preview-viewport{max-height:62vh;}
 /* width:100% plus the 1px border overflowed the viewport by 2px; in the fitted view the preview never needs to scroll sideways. */

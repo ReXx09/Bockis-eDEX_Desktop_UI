@@ -47,6 +47,53 @@ test('settings tile can be dragged without persisting its position', () => {
   assert.match(renderer, /modal\.dispatchEvent\(new CustomEvent\("settings-modal-moved"\)\)/);
   assert.match(css, /\.settings-modal \.settings-drag-handle[\s\S]*?cursor:\s*move/);
 });
+test('settings wheel input scrolls from the header and preview with local scrolling taking priority', () => {
+  const start = renderer.indexOf('function attachSettingsWheelScroll(');
+  const end = renderer.indexOf('\nfunction setupAddPickerNavigation(', start);
+  const attach = vm.runInNewContext(`${renderer.slice(start, end)}\nattachSettingsWheelScroll`, {
+    getComputedStyle: (element) => ({ overflowY: element.overflowY, lineHeight: '20px' })
+  });
+  const makeElement = (className, clientHeight, scrollHeight, overflowY = 'visible') => ({
+    classList: { contains: (name) => name === className },
+    clientHeight, scrollHeight, scrollTop: 0, overflowY,
+    addEventListener(type, handler) { this[type] = handler; },
+    scrollBy({ top }) { this.scrollTop += top; }
+  });
+  const header = makeElement('settings-view-header', 40, 40);
+  const body = makeElement('settings-view-body', 250, 900, 'auto');
+  const preview = makeElement('settings-layout-preview', 250, 250, 'auto');
+  const viewport = makeElement('settings-preview-viewport', 150, 150, 'auto');
+  viewport.parentElement = preview;
+  attach({ children: [header, body, preview] });
+
+  const wheel = (surface, target, settings = {}) => {
+    const event = {
+      target, currentTarget: surface, cancelable: true, deltaX: 0, deltaY: 40, deltaMode: 0,
+      preventDefault() { this.defaultPrevented = true; },
+      ...settings
+    };
+    surface.wheel(event);
+    return Boolean(event.defaultPrevented);
+  };
+  assert.equal(wheel(header, header), true);
+  assert.equal(wheel(preview, viewport, { deltaMode: 1, deltaY: 3 }), true);
+  assert.equal(body.scrollTop, 100);
+
+  viewport.scrollHeight = 350;
+  assert.equal(wheel(preview, viewport), false);
+  assert.equal(body.scrollTop, 100);
+  viewport.scrollTop = 200;
+  assert.equal(wheel(preview, viewport), true);
+  assert.equal(body.scrollTop, 140);
+  assert.equal(wheel(preview, viewport, { ctrlKey: true }), false);
+  assert.equal(wheel(preview, viewport, { deltaX: 65 }), false);
+
+  body.clientHeight = 0;
+  preview.scrollHeight = 500;
+  assert.equal(wheel(header, header), true);
+  assert.equal(preview.scrollTop, 40);
+  assert.equal(body.scrollTop, 140);
+});
 test('bootstrap consent controls silent Windhawk setup and background launch', () => {
   assert.match(bootstrap, /selection\.WindhawkSilent = selection\.Windhawk && windhawkSilent\.Checked/);
   assert.match(bootstrap, /selection\.WindhawkTray = windhawk\.Checked && windhawkTray\.Checked/);

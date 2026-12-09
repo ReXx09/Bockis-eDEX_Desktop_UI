@@ -7,6 +7,7 @@
 | 07.12.2026 | Menü- und Vorschau-Wege inventarisiert, Fehler mit dem Originalcode in Electron nachgestellt, laufende Installation gemessen und Maßnahmen priorisiert. |
 | 07.12.2026 | Menüschließung, Fokus und Größenfelder repariert. Der Container-Picker zeigt ein Beispiel für den sichtbaren Bereich. |
 | 09.12.2026 | Navigation in Einstellungen und Container-Menü vereinheitlicht und die Dock-Vorschau beim Seitenwechsel korrigiert. |
+| 09.12.2026 | Mausrad über der Vorschau und dem Inhaltskopf in Einstellungen, Container-Menü und Panel-Konfiguration angebunden. |
 
 ## Reparaturstand
 
@@ -14,6 +15,7 @@
 - Breite und Höhe verwenden übersetzbare Beschriftungen als eigene Elemente. Die Zahlenfelder bleiben beim Sprachwechsel erhalten und laufen über den bestehenden Speichern-Ablauf.
 - Der Container-Picker zeigt eine **Beispielansicht** mit dem passenden Symbol oder der Beispieluhr. Seitenwechsel setzen sie auf die erste verfügbare Auswahl der sichtbaren Seite. Auf Seiten ohne Auswahlmöglichkeiten erscheint ein kurzer Hinweis.
 - Einstellungen und Container-Menü teilen die Suchlogik und die Gestaltung der Seitenleiste. Beide zeigen Trefferzahlen, setzen mit Enter den Fokus auf das passende Untermenü und leeren die Suche mit Escape. Die Dialoge haben einen zugänglichen Namen, und jedes Untermenü verweist auf seinen Inhaltsbereich.
+- Das Mausrad über der Vorschau scrollt zuerst deren eigenen Inhalt. Wenn die Vorschau in der gewünschten Richtung keinen Spielraum hat, scrollt der Einstellungsinhalt. Auch der Inhaltskopf reagiert auf das Mausrad. Im isolierten Electron-Test wurden die eingepasste, gezoomte und vergrößerte Vorschau sowie Container-Menü und Panel-Konfiguration mit Mausradereignissen geprüft.
 - In Electron wurden 100 Panel-, 100 Snap- und 50 Task-Dock-Aktionen nach wiederholtem Öffnen erfolgreich ausgelöst. Danach waren keine globalen Zeiger- oder Tastatur-Listener aus den Menüs registriert. Zusätzlich geprüft wurden Pfeiltasten, Escape, ein kompakter Viewport, Größenfelder in drei Sprachen und Seitenwechsel im Picker. `npm test` meldete **681 bestandene Tests, einen übersprungenen Test und keinen fehlgeschlagenen Test**.
 
 Die nachfolgenden Befunde dokumentieren den geprüften Ausgangsstand. In der zweiten Etappe stehen weitere Vorschau-Bezeichnungen und die automatische Rücksetzung der temporären Theme-Vorschau an. Gemeinsame Fenster- und Sensorabfragen sowie die Zeichenleistung folgen im Performance-Plan.

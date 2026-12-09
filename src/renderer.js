@@ -4181,6 +4181,7 @@ async function savePanelTourState(panelTours) {
 
 function attachPanelSetupWorkspace(modal, id, title = "") {
   const field = (selector) => modal.querySelector(selector);
+  attachSettingsWheelScroll(field(".settings-main"));
   const tr = (key, fallback) => {
     const value = window.edexI18n?.t?.(key);
     return value && value !== key ? value : fallback;
@@ -5428,7 +5429,41 @@ function bindNavigationSearch({ search, feedback, entries, accordion, activate, 
   return filter;
 }
 
+function attachSettingsWheelScroll(main) {
+  if (!main) return;
+  const children = [...main.children];
+  const header = children.find(element => element.classList.contains("settings-view-header"));
+  const content = children.find(element => element.classList.contains("settings-view-body"));
+  const preview = children.find(element => element.classList.contains("settings-layout-preview"));
+  if (!content) return;
+
+  const canScroll = (element, delta) => element?.clientHeight > 0 && (
+    delta < 0 ? element.scrollTop > 0.5 : element.scrollHeight - element.clientHeight - element.scrollTop > 0.5
+  );
+  const onWheel = (event) => {
+    const { deltaMode, deltaX, deltaY } = event;
+    if (!event.cancelable || event.defaultPrevented || event.ctrlKey || event.shiftKey ||
+        !deltaY || Math.abs(deltaX) > Math.abs(deltaY)) return;
+
+    // Let a zoomed preview or a scrollable preview card consume its own wheel input first.
+    for (let element = event.target; element; element = element.parentElement) {
+      if (canScroll(element, deltaY) && /^(auto|scroll)$/.test(getComputedStyle(element).overflowY)) return;
+      if (element === event.currentTarget) break;
+    }
+
+    const destination = content.clientHeight ? content : preview;
+    if (!canScroll(destination, deltaY)) return;
+    const lineHeight = deltaMode === 1 ? (parseFloat(getComputedStyle(destination).lineHeight) || 16) : 1;
+    const unit = deltaMode === 2 ? destination.clientHeight : lineHeight;
+    event.preventDefault();
+    destination.scrollBy({ top: deltaY * unit, behavior: "instant" });
+  };
+  header?.addEventListener("wheel", onWheel, { passive: false });
+  preview?.addEventListener("wheel", onWheel, { passive: false });
+}
+
 function setupAddPickerNavigation(modal, initialPage, onPageChange) {
+  attachSettingsWheelScroll(modal.querySelector(".settings-main"));
   const navigation = modal.querySelector("[data-picker-navigation]");
   const search = modal.querySelector("#add-picker-search");
   const feedback = modal.querySelector(".settings-search-feedback");
@@ -9561,6 +9596,7 @@ function openSettings(focusPanel = "") {
       navigate: id => activateSettingsSubmenu?.(id),
       zonePadHosts: Object.fromEntries(["scale-zone", "edge-zone"].map(id => [id, panels.get(id)?.querySelector(".settings-view-panel-body")])) });
     modal.__layoutPreview = livePreview;
+    attachSettingsWheelScroll(main);
     const performanceManager = window.edexPerformanceManager?.attach?.({ host: performanceBody, previewHost: livePreview?.slots?.performance, state, translate: translated,
       onDirty: dirty => {
         const footer = modal.querySelector("#settings-save-status");
