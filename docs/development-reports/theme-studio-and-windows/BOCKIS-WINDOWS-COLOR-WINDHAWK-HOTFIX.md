@@ -79,6 +79,14 @@ Der neue Testjournal-Mechanismus ersetzt nicht das bestehende Transaktionsjourna
 - Die Migration prüft Benutzerprofil und bisherigen Regelbestand. Sie vermerkt zusätzliche BOCKIS-Schlüssel vor dem Windhawk-Schreibvorgang im Backup. Das ursprüngliche Backup bleibt die Grundlage der Wiederherstellung. Ein belegter neuer Platz mit einer zwischenzeitlich hinzugefügten Benutzerregel stoppt die Migration.
 - Die Oberfläche meldet die bestätigte Speicherung der Regeln und verweist zur Sichtprüfung auf das gewählte Windows-Element. Der Windows-11-Trockenlauf mit Windhawk `2.0.0-beta.1` meldete für die Taskleiste 58 geplante Einstellungsänderungen. Ein erneuter Abruf bestätigte den vorherigen Stand. Startmenü- und Explorer-Styler waren lokal nicht installiert. Die sichtbare Wirkung wurde in diesem Durchlauf noch nicht geprüft. Die Projekttestsuite meldete 731 bestandene und einen übersprungenen Test.
 
+## Startmenü-Glyphen, Tastaturfokus und Mod-Status am 09.12.2026
+
+- Die erweiterten Startmenü-Regeln färben die Hintergründe und Beschriftungen angehefteter und empfohlener Apps sowie die Zustände für Mauszeigerkontakt, Auswahl und Tastaturfokus. Die Kacheln verwenden die Original-Logos der Apps. Klassische App-Listen haben eigene Ziele. [Windhawk-Leitfaden zum Startmenü](https://github.com/ramensoftware/windows-11-start-menu-styling-guide)
+- Für das Suchfeld verwendet BOCKIS die vorgesehene Schrift-Glyphe. Die Lupe und das Ein/Aus-Symbol erhalten eine kontrastgeprüfte Farbe. Der Tastaturfokus nutzt das Windows-Fokusvisual mit einem kontrastierenden Rand. [Microsoft-Dokumentation zu Fokusvisuals](https://learn.microsoft.com/en-us/windows/apps/design/style/reveal-focus)
+- Das Theme Studio zeigt für installierte Mods Version, Aktivierung und Zustand der privaten Benutzerkonfiguration. Ein Prüffehler der Benutzerkonfiguration lässt Version und Aktivierung sichtbar und sperrt die Einrichtung bis zur erneuten Prüfung.
+- Tests migrieren sowohl Backups mit fünf als auch mit elf Startmenü-Regeln auf die jetzt 19 Regeln. Die simulierte Abnahme wendet zwei unterschiedliche Projektthemes auf alle drei Elemente einzeln an und stellt anschließend die ursprünglichen Einstellungen wieder her. Ein isolierter Electron-Test überprüfte die Statuszeile auf Deutsch, Englisch und traditionellem Chinesisch. Die Projekttestsuite meldete 734 bestandene und einen übersprungenen Test.
+- Der installierte Taskleisten-Styler bestätigte die Regelimporte für TRON und Interstellar jeweils im Trockenlauf. Die Sichtprüfung steht aus. Für Startmenü und Explorer fehlen die jeweiligen Styler auf dem Testrechner.
+
 ## Sicherheit
 
 Es werden keine Windows-Aktivierungssperren umgangen. Es werden ausschließlich die explizit gewählten, derzeit unterstützten Einstellungen des Benutzerprofils geändert, soweit dies über die Betriebssystem- bzw. Windhawk-Schnittstellen möglich ist.

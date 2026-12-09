@@ -1021,9 +1021,10 @@
       const managerList = get('[data-id="windhawk-manager-list"]');
       const managerApply = get('[data-act="windhawk-manager-setup"]');
       const beta = integration.beta || {};
-      const managerText = (key, fallback) => {
-        const value = window.edexI18n?.t?.(`studio.windhawk.manager.${key}`);
-        return value && value !== `studio.windhawk.manager.${key}` ? value : fallback;
+      const managerText = (key, fallback, args) => {
+        const id = `studio.windhawk.manager.${key}`;
+        const value = window.edexI18n?.t?.(id, args);
+        return value && value !== id && value !== `[missing:${id}]` ? value : fallback;
       };
       const local = (key) => window.edexI18n?.t?.(`studio.windhawk.beta.${key}`);
       container.replaceChildren();
@@ -1044,7 +1045,8 @@
         note.textContent = beta.available
           ? check?.ready ? (window.edexI18n?.t?.("studio.windhawk.simple.ready") || "Installiert und bereit")
             : check?.reason ? check.reason
-              : !check?.installed ? managerText("missing", "Nicht installiert")
+              : typeof check?.installed !== "boolean" ? styleFallback("statusUnavailable", "Status nicht verfügbar")
+              : !check.installed ? managerText("missing", "Nicht installiert")
                 : !check.compatible ? managerText("outdated", "Mod-Version nicht kompatibel")
                   : !check.scopeActive ? managerText("scope", "Benutzerkonfiguration fehlt")
                     : !check.enabled ? managerText("disabled", "Deaktiviert") : local("modRequired")
@@ -1056,6 +1058,20 @@
               ? "Runtime-Version nicht kompatibel oder nicht geprüft."
               : "Nur unter Windows verfügbar.";
         details.append(title, note);
+        if (check?.installed === true) {
+          const unknown = managerText("unknown", "unbekannt");
+          const fields = {
+            version: check.version || unknown,
+            activation: check.nuked ? managerText("blocked", "Von Windhawk gesperrt")
+              : check.enabled ? managerText("enabled", "Aktiviert") : managerText("disabled", "Deaktiviert"),
+            scope: check.scopeActive === true ? managerText("scopeActive", "aktiv")
+              : check.scopeActive === false ? managerText("scopeInactive", "inaktiv") : unknown
+          };
+          const facts = document.createElement("small");
+          facts.textContent = managerText("modFacts",
+            `Version ${fields.version} · ${fields.activation} · Benutzerkonfiguration ${fields.scope}`, fields);
+          details.append(facts);
+        }
         const open = document.createElement("button");
         open.type = "button";
         open.textContent = beta.available
@@ -1074,14 +1090,16 @@
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
         checkbox.dataset.windhawkProvisionId = mod.id;
-        checkbox.disabled = !beta.available || Boolean(check?.ready) ||
-          Boolean(check?.installed && !check?.compatible) || Boolean(beta.enabled) || Boolean(beta.pendingMods?.length);
+        checkbox.disabled = !beta.available || typeof check?.installed !== "boolean" || check.ready ||
+          Boolean(check.installed && (!check.compatible || check.nuked || check.scopeActive === null)) ||
+          Boolean(beta.enabled) || Boolean(beta.pendingMods?.length);
         const text = document.createElement("span");
         const titleText = document.createElement("strong");
         titleText.textContent = mod.name;
         const explanation = document.createElement("small");
         explanation.textContent = check?.ready ? managerText("ready", "Bereits eingerichtet")
           : !beta.available ? managerText("needsCli", "Windhawk 2.0 Beta benötigt")
+            : check?.reason ? check.reason
             : check?.installed && !check?.compatible ? managerText("outdated", "Mod-Version nicht kompatibel")
               : !check?.installed ? managerText("willInstall", "Aus offiziellem Katalog installieren")
                 : managerText("willConfigure", "Für diesen Windows-Benutzer einrichten");
@@ -1266,7 +1284,7 @@
       const steps = {
         unsupported: ["Windows erforderlich", "Die Vorschau ist verfügbar, anwenden lässt sich das Styling nur auf Windows.", ""],
         runtime: ["Zusätzliche Komponente erforderlich", "Für die direkte Anpassung wird Windhawk 2.0 Beta benötigt.", "Windhawk-Installer öffnen"],
-        diagnostic: ["Windhawk-Prüffehler", windhawkRuntimeMessage(windowsStyleIntegration), "Erweiterte Einstellungen öffnen"],
+        diagnostic: ["Windhawk-Prüffehler", windhawkGatePlan.reason || windhawkRuntimeMessage(windowsStyleIntegration), "Erweiterte Einstellungen öffnen"],
         mod: ["Erweiterung erforderlich", `Der Styler für ${styleElementName(modId)} muss eingerichtet werden.`, "Erweiterung einrichten"],
         incompatible: ["Windhawk-Mod aktualisieren", `Der Styler für ${styleElementName(modId)} ist veraltet.`, "In Windhawk öffnen"],
         recovery: ["Wiederherstellung erforderlich", "Bitte zuerst die offene Windhawk-Wiederherstellung abschließen.", "Erweiterte Einstellungen öffnen"],

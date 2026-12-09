@@ -276,20 +276,22 @@ test("Recovery restores legacy journals created before owned keys were recorded"
   assert.deepEqual(sync.status().pendingMods, []);
 });
 
-test("A legacy Start menu journal grows in place and preserves its pre-BOCKIS backup", async (t) => {
+for (const legacyCount of [5, 11]) test(`A ${legacyCount}-rule Start menu journal grows in place and keeps its original backup`, async (t) => {
   const stateFile = path.join(temporaryDirectory(t), "state.json");
   const adapter = fakeWindhawk();
   const id = "windows-11-start-menu-styler";
   const before = structuredClone(adapter.mods);
-  const newSlot = "controlStyles[6].target";
+  const newSlot = `controlStyles[${legacyCount + 1}].target`;
   const original = {
     "controlStyles[1].target": "",
     "controlStyles[1].styles[0]": "",
     [newSlot]: ""
   };
   before[id][newSlot] = "";
-  const legacyRows = stylesForTheme(blade).styles[id].slice(0, 5);
-  legacyRows[0] = { ...legacyRows[0], target: "Border#AcrylicBorder" };
+  const rules = stylesForTheme(blade).styles[id];
+  const newTarget = rules[legacyCount].target;
+  const legacyRows = rules.slice(0, legacyCount);
+  if (legacyCount === 5) legacyRows[0] = { ...legacyRows[0], target: "Border#AcrylicBorder" };
   const legacyValues = {};
   for (const [index, row] of legacyRows.entries()) {
     const key = `controlStyles[${index + 1}]`;
@@ -317,7 +319,7 @@ test("A legacy Start menu journal grows in place and preserves its pre-BOCKIS ba
   adapter.set = function (modId, values) {
     const pending = JSON.parse(fs.readFileSync(stateFile, "utf8")).mods[id];
     assert.ok(pending.owned.includes(newSlot));
-    assert.equal(pending.pending[newSlot], "Grid#CompanionRoot > Border#AcrylicBorder");
+    assert.equal(pending.pending[newSlot], newTarget);
     assert.deepEqual(pending.original, original);
     return set.call(this, modId, values);
   };
@@ -326,10 +328,35 @@ test("A legacy Start menu journal grows in place and preserves its pre-BOCKIS ba
   assert.equal(applied.settingsVerified, true);
   assert.equal(applied.visibleEffect, "unverified");
   assert.deepEqual(adapter.writes, [{ id, type: "set" }]);
-  assert.equal(adapter.mods[id][newSlot], "Grid#CompanionRoot > Border#AcrylicBorder");
+  assert.equal(adapter.mods[id][newSlot], newTarget);
   await create().restore(true);
   assert.deepEqual(adapter.mods, before);
   assert.equal(fs.existsSync(stateFile), false);
+});
+
+test("Two contrasting themes can be applied to each Styler on its own and then restored", async (t) => {
+  const stateFile = path.join(temporaryDirectory(t), "state.json");
+  const adapter = fakeWindhawk();
+  const originals = structuredClone(adapter.mods);
+  const sync = createWindhawkColorSync({ stateFile, getAdapter: async () => adapter });
+  const dark = require("../assets/themes/tron.json");
+  const light = require("../assets/themes/interstellar.json");
+
+  for (const id of Object.keys(MODS)) {
+    let firstBackground;
+    for (const theme of [dark, light]) {
+      adapter.writes.length = 0;
+      const result = await sync.configureSelected({}, theme, [id]);
+      assert.equal(result.settingsVerified, true);
+      assert.equal(result.visibleEffect, "unverified");
+      assert.deepEqual(adapter.writes, [{ id, type: "set" }]);
+      const background = adapter.mods[id]["controlStyles[1].styles[0]"];
+      if (firstBackground) assert.notEqual(background, firstBackground);
+      firstBackground = background;
+    }
+  }
+  await sync.restore(true);
+  assert.deepEqual(adapter.mods, originals);
 });
 
 test("Requires a private Windhawk configuration and refuses to restore into another account", async (t) => {
@@ -397,6 +424,19 @@ test("Windhawk covers search, focused controls and the supported Explorer surfac
   assert.ok(start.some(row => row.target.includes("StartMenu.CategoryControl")));
   assert.ok(start.some(row => row.target.includes("Border#ContentBorder@CommonStates")));
   assert.ok(start.some(row => row.target.includes("StartMenu.SearchBoxToggleButton")));
+  const tiles = start.find(row => row.target.includes("Grid#DroppedFlickerWorkaroundWrapper > Border#BackgroundBorder"));
+  assert.ok(tiles.styles.some(value => value.startsWith("Background@Selected=")));
+  assert.ok(tiles.styles.some(value => value.startsWith("Background@PointerOver=")));
+  const focus = start.find(row => row.styles.includes("UseSystemFocusVisuals=True"));
+  for (const target of ["GridView#PinnedList", "ListView#RecommendedList", "StartDocked.AllAppsGridListViewItem", "ShowHideCompanion"]) {
+    assert.ok(focus.target.includes(target), target);
+  }
+  const brush = focus.styles.find(value => value.startsWith("FocusVisualPrimaryBrush=")).split("=")[1];
+  assert.ok(contrastRatio(brush, menu.styles[0].split("=")[1]) >= 3);
+  assert.ok(start.some(row => row.target.includes("FontIcon#SearchGlyph") && row.styles.includes("Visibility=Visible")));
+  assert.ok(start.some(row => row.target.includes("NavigationPaneButton#PowerButton") && row.target.includes("FontIcon")));
+  const imageRules = start.flatMap(row => row.target.split(", ")).filter(target => target.includes(" > Image"));
+  assert.ok(imageRules.length > 0 && imageRules.every(target => /Image#SearchIcon(?:On|Off)$/.test(target)));
   for (const selector of ["AddressBarControl", "FileExplorerSearchBox", "HomeViewRootGrid", "GalleryRootGrid", "DetailsViewControlRootGrid"]) {
     assert.ok(explorer.some(row => row.target.includes(selector) && row.styles.some(value => value.startsWith("Background="))), selector);
   }
@@ -408,6 +448,7 @@ test("Beta CLI uses the published JSON protocol and only accepts active per-user
   fs.writeFileSync(path.join(dir, "windhawk.ini"), "");
   const calls = [];
   let userScope = "active";
+  let scopeFails = false;
   const run = async (_executable, args, input) => {
     calls.push({ args, input });
     if (args[0] === "--version") return "windhawk-cli 2.0.0-beta.1";
@@ -415,7 +456,10 @@ test("Beta CLI uses the published JSON protocol and only accepts active per-user
     const id = "windows-11-taskbar-styler";
     let data;
     if (command[1] === "show") data = { id, config: { disabled: false, nuked: "" }, metadata: { version: "1.11.2" } };
-    else if (command[1] === "user-config") data = { id, userScope, account: { sid: "S-1-test" } };
+    else if (command[1] === "user-config") {
+      if (scopeFails) throw new Error("Scope unavailable");
+      data = { id, userScope, account: { sid: "S-1-test" } };
+    }
     else if (command[2] === "get") data = { id, settings: { theme: "" } };
     else if (command[2] === "set") data = { id, changes: [{ key: "controlStyles[0].target", value: "TextBlock", previousValue: null }] };
     else data = { id, changes: [], written: false };
@@ -432,6 +476,13 @@ test("Beta CLI uses the published JSON protocol and only accepts active per-user
   assert.ok(calls.some(({ args, input }) => args.includes("--dry-run") && input.theme === ""));
   userScope = "none";
   await assert.rejects(cli.scope(id), /globale Einstellungen bleiben unangetastet/);
+  scopeFails = true;
+  const partial = await cli.inspect(id);
+  assert.equal(partial.version, "1.11.2");
+  assert.equal(partial.enabled, true);
+  assert.equal(partial.scopeActive, null);
+  assert.equal(partial.ready, false);
+  assert.match(partial.reason, /Scope unavailable/);
   await assert.rejects(
     createWindhawkBetaCli({ executableExists: true, installLocation: dir }, { run: async () => "windhawk-cli 1.7.3" }),
     /2\.0\.0-beta\.1/

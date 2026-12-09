@@ -16,6 +16,7 @@ test("wizard names the real cause: missing, disabled, per-user inactive, or inco
   assert.equal(plan(integration({id,installed:true,compatible:true,scopeActive:false,enabled:true,ready:false}), id).cause, "userScope");
   assert.equal(plan(integration({id,installed:true,compatible:false,ready:false}), id).stage, "incompatible");
   assert.equal(plan(integration({id,reason:"Windhawk CLI failed",ready:false}), id).reason, "Windhawk CLI failed");
+  assert.equal(plan(integration({id,installed:true,compatible:true,scopeActive:null,reason:"Windhawk CLI failed",ready:false}), id).stage, "diagnostic");
   assert.equal(plan(integration({id,installed:true,compatible:true,scopeActive:true,enabled:true,ready:true}), id).stage,"apply");
 });
 

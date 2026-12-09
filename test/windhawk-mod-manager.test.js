@@ -69,6 +69,16 @@ test("A newly installed mod stays disabled when private user scope is not confir
   assert.equal(states.get(known).enabled, false);
 });
 
+test("An unavailable scope status never triggers a Windhawk mutation", async () => {
+  const { adapter, called } = adapterFactory({
+    [known]: { installed: true, compatible: true, enabled: false, scopeActive: null, reason: "Scope unavailable" }
+  });
+  const result = await provisionSelected({ ids: [known], confirmed: true, adapter });
+  assert.equal(result.ok, false);
+  assert.match(result.failures[0].error, /Scope unavailable/);
+  assert.deepEqual(called, [["inspect", known]]);
+});
+
 test("Distinguishes a missing runtime, missing CLI, broken CLI and incompatible version", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bockis-windhawk-diagnostic-"));
   t.after(() => fs.rmSync(dir, { force: true, recursive: true }));

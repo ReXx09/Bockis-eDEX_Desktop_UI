@@ -28,8 +28,10 @@
       return { stage: "runtime", modId, cause, existingVersion };
     }
     const check = (beta.modChecks || []).find((item) => item.id === modId);
-    if (!check) return { stage: "mod", modId, cause: "status", reason: "Mod-Status nicht verfügbar." };
-    if (check.installed && check.compatible === false) return { stage: "incompatible", modId, cause: "incompatible", reason: check.reason || "" };
+    if (check?.installed && check.compatible === false) return { stage: "incompatible", modId, cause: "incompatible", reason: check.reason || "" };
+    if (typeof check?.installed !== "boolean" || check.scopeActive === null || check.nuked) {
+      return { stage: "diagnostic", modId, cause: "mod-status", reason: check?.reason || "Mod-Status nicht verfügbar." };
+    }
     if (!check.ready) {
       const cause = check.reason ? "status" : !check.installed ? "missing" :
         !check.scopeActive ? "userScope" : !check.enabled ? "disabled" : "status";
