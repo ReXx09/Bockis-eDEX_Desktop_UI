@@ -395,6 +395,9 @@
     host.append(toolbar,focusHint,geometry,...Object.values(slots),empty);main.append(host);
     let mode='status';
     function updateMode(){
+      const inPlace = activePage === "windows-style" && Boolean(window.BockisWindowsStyleWorkspace);
+      host.hidden = inPlace;
+      if (inPlace) setExpanded(false);
       mode=previewMode(activePage);if(mode==='status')setExpanded(false);expand.hidden=mode==='status';const modes={geometry:t('modeGeometry','Layout · Geometrie'),theme:t('modeTheme','Theme · Simulation'),windows:t('modeWindows','Windows · Simulation'),presets:t('modePresets','Preset · Vergleich'),connect:t('modeConnect','Connect · Export'),performance:t('modePerformance','Leistung · Status'),status:t('modeStatus','Information')};modeLabel.textContent=modes[mode];activeName.textContent=activeLabel;host.dataset.previewMode=mode;host.dataset.previewPage=activePage;host.scrollTop=0;geometry.hidden=mode!=='geometry';empty.hidden=mode!=='status';
       for(const [key,slot] of Object.entries(slots))slot.hidden=key!==mode;
       contextHelp.textContent=translate('settings.smart.help.'+activePage,translate('settings.smart.help.default','Änderungen und Aktionen findest du im Einstellungsbereich.'));

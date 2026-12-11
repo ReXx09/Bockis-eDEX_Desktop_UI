@@ -93,6 +93,14 @@ Ein automatischer Theme-Wechsel aktualisiert jeden verwalteten Styler einzeln. F
 
 Die Regressionstests simulieren einen fehlenden Taskleisten-Styler, einen Fehler nach dem Schreiben und eine vorübergehend fehlgeschlagene Rücknahme. Das Startmenü übernimmt jeweils den Theme-Wechsel. Beim erneuten Wechsel auf dasselbe Theme lädt BOCKIS den wieder verfügbaren Taskleisten-Styler nach, wenn dessen vorheriger Stand bestätigt ist.
 
+## Windows-Styling-Arbeitsbereich am 09.12.2026
+
+- Die Einstellungen öffnen den Arbeitsbereich mit dem Startmenü. Die Reiter Taskleiste, Startmenü, Explorer und Weitere Mods wechseln die Vorschau und die zugehörigen Bedienelemente gemeinsam. Farbentwürfe bleiben pro Bereich auch beim erneuten Öffnen erhalten. Gespeichert und Entwurf lassen sich per Tastatur vergleichen.
+- Die Simulation und der Windhawk-Regelgenerator verwenden dieselbe Palettenberechnung. Das Startmenü zeigt Suche, Kategorien, Kacheln, Auswahl, Tastaturfokus und den Smartphone-Bereich. Die Taskleiste zeigt die Suche und aktive Apps. Der Explorer zeigt Tabs, Adressfeld, Suche und Befehlsleiste.
+- Neben der Simulation stehen der zuständige Styler, sein Status und ein aufklappbares Theme-Beispiel. Die Vorschau bleibt beim Öffnen sichtbar. Beispielbilder werden erst beim Aufklappen geladen. [Fluent2Inspired](https://github.com/ramensoftware/windows-11-start-menu-styling-guide/tree/main/Themes/Fluent2Inspired), [CleanSlate](https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/CleanSlate), [MicaBar](https://github.com/ramensoftware/windows-11-file-explorer-styling-guide/tree/main/Themes/MicaBar)
+- Die Aktion des gewählten Bereichs führt bei Bedarf zur Einrichtung. Nach der Einrichtung kehrt der Nutzer zu seinem Entwurf zurück. Das anschließende Anwenden speichert nur den gewählten Bereich und verweist zur Sichtprüfung auf das Windows-Element. Benachrichtigungscenter und Schnelleinstellungen sind mit Beispielen und dem zuständigen Windhawk-Styler im Katalog verlinkt. [WindowGlass](https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/WindowGlass)
+- Der Electron-Test mit simulierter Windhawk-Schnittstelle prüfte den Ablauf vom Farbentwurf über den Vergleich und das Laden des Startmenü-Beispiels bis zur Einrichtung und gezielten Speicherung. Die eingebettete Ansicht, die Darstellung bei geringer Breite und der Zugriff auf die Windows-Grundfunktionen wurden ebenfalls geprüft. Die Projekttestsuite meldete 736 bestandene und einen übersprungenen Test. Die sichtbare Wirkung an den nativen Windows-Elementen steht für diesen Arbeitsablauf noch zur Abnahme aus.
+
 ## Sicherheit
 
 Es werden keine Windows-Aktivierungssperren umgangen. Es werden ausschließlich die explizit gewählten, derzeit unterstützten Einstellungen des Benutzerprofils geändert, soweit dies über die Betriebssystem- bzw. Windhawk-Schnittstellen möglich ist.

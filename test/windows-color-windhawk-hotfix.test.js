@@ -177,7 +177,7 @@ test("Windhawk editor changes only owned appended color rules and restores user 
 test("Native mod launch and simple settings IPC are fixed allowlists and require consent", () => {
   const main = fs.readFileSync(path.join(project, "main.js"), "utf8");
   const preload = fs.readFileSync(path.join(project, "preload.js"), "utf8");
-  const ui = fs.readFileSync(path.join(project, "src/theme-studio.js"), "utf8");
+  const ui = fs.readFileSync(path.join(project, "src/windows-style-workspace.js"), "utf8");
   assert.match(main, /theme-studio-windhawk-simple-colors/);
   assert.match(main, /payload\?\.confirmed !== true/);
   assert.match(main, /!allowed\.includes\(modId\)/);

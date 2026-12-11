@@ -53,9 +53,12 @@ test("Requires a stable Windhawk 1.x runtime and leaves pilot mods for manual ma
   assert.equal(assessWindhawk("linux", null).runtime, "unsupported-platform");
 });
 
-test("Only opens the known official Windhawk and pilot-mod pages", () => {
+test("Only opens the known official Windhawk, pilot-mod and workspace references", () => {
   assert.equal(windhawkLink("install"), "https://windhawk.net/");
   for (const mod of PILOT_MODS) assert.equal(windhawkLink(mod.id), mod.url);
+  assert.equal(windhawkLink("notification-center"), "https://windhawk.net/mods/windows-11-notification-center-styler");
+  assert.equal(windhawkLink("example-start"), "https://github.com/ramensoftware/windows-11-start-menu-styling-guide/tree/main/Themes/Fluent2Inspired");
+  assert.ok(PILOT_MODS.every(mod => mod.id !== "windows-11-notification-center-styler"));
   assert.throws(() => windhawkLink("https://example.invalid"), /Unbekannter Windhawk-Link/);
 });
 

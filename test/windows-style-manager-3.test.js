@@ -218,13 +218,16 @@ test("A broken Windhawk CLI status still reports the backup and offers recovery"
 
 test("guided UI keeps an editable draft and uses consented targeted IPC only on apply", () => {
   const ui=fs.readFileSync(path.join(root,"src/theme-studio.js"),"utf8");
+  const workspace=fs.readFileSync(path.join(root,"src/windows-style-workspace.js"),"utf8");
   const css=fs.readFileSync(path.join(root,"src/theme-studio.css"),"utf8");
   const main=fs.readFileSync(path.join(root,"main.js"),"utf8");
   const preload=fs.readFileSync(path.join(root,"preload.js"),"utf8");
-  for (const token of ["style3-main","style3-gate","style3-tabs","persistedStyleDraft","openStyleGate","style3-gate-cancel"]) assert.ok(ui.includes(token));
+  for (const token of ["style3-main","style3-gate","persistedStyleDraft","openStyleGate","style3-gate-cancel"]) assert.ok(ui.includes(token));
+  assert.match(workspace, /data-id="style3-tabs"/);
+  assert.match(workspace, /data-style3-view="saved"[\s\S]*?data-style3-view="draft"/);
   assert.match(ui,/themeStudioWindhawkProvision\(\[modId\], true\)/);
   assert.match(ui,/themeStudioWindhawkRuntimeInstall\(true, allowUpgrade\)/);
-  assert.match(ui,/themeStudioWindhawkApplySelected\(modId, windhawkDraft, true\)/);
+  assert.match(ui,/const preferences = \{ \[modId\]: windhawkDraft\[modId\] \|\| windhawkSaved\[modId\] \};\s*const result = await api\(\).themeStudioWindhawkApplySelected\(modId, preferences, true\)/);
   assert.match(main,/theme-studio-windhawk-runtime-install/);
   assert.match(main,/theme-studio-windhawk-apply-selected/);
   assert.match(preload,/themeStudioWindhawkApplySelected/);

@@ -86,13 +86,6 @@
         <p class="studio-help">Farben, Terminal-Schrift und Rahmenstil werden in deinem Theme-Paket gespeichert.</p></section></div>
       </section>
       <section class="studio-section" data-section-panel="windows" hidden>
-        <div class="studio-windows-role-intro">
-          <div>
-            <h3 data-i18n="studio.windows.roleHeading">Windows Style Editor</h3>
-            <p data-i18n="studio.windows.roleHelp">Bearbeite Akzent, Hintergrund und Text getrennt für Taskleiste, Startmenü und Explorer. Die Vorschau ist sicher; Änderungen werden erst nach deiner Bestätigung angewendet.</p>
-          </div>
-          <span class="studio-capability-badge" data-i18n="studio.windows.roleBadge">Windhawk optional</span>
-        </div>
         <details class="studio-windows-native">
           <summary data-i18n="studio.windows.nativeSummary">Windows-Grundfunktionen (Registry)</summary>
           <p class="studio-help" data-i18n="studio.windows.help">Diese Optionen ändern echte Windows-Registrywerte. Originalwerte werden gesichert und können wiederhergestellt werden.</p>
@@ -108,16 +101,7 @@
         <div class="studio-windows-import" data-id="windows-import-preview" hidden></div>
         <p class="studio-help" data-i18n="studio.windows.limits">Ein erfolgreicher Registry-Abgleich bestätigt nicht die sichtbare Wirkung. Start/Taskleiste benötigen den dunklen Windows-Modus; Windows-Version und weitere Bedingungen können die Wirkung beeinflussen.</p>
         </details>
-        <h3 data-studio-anchor="windhawk" data-i18n="studio.style3.heading">BOCKIS // WINDOWS STYLE MANAGER 3.0</h3>
-        <section class="studio-style3" data-id="style3-main">
-          <p class="studio-help" data-i18n="studio.style3.intro">Wähle ein Windows-Element und bearbeite seine Farbrollen wie im eDEX-Theme-Editor. Erst beim Anwenden prüfen wir die benötigten Erweiterungen.</p>
-          <div class="studio-style3-tabs" data-id="style3-tabs" role="tablist" aria-label="Windows-Element auswählen"></div>
-          <div class="studio-style3-demo" data-id="style3-demo" aria-label="Simulierte Windows-Style-Vorschau"></div>
-          <div class="studio-windhawk-simple" data-id="windhawk-simple-editor"></div>
-          <p class="studio-help" data-i18n="studio.style3.simulation">Illustrative Vorschau: Das echte Windows und die eDEX-Oberfläche bleiben unverändert.</p>
-          <div class="studio-actions"><button data-act="windhawk-simple-save" class="studio-primary" data-i18n="studio.style3.apply">Dieses Windows-Element anwenden</button><button data-act="style3-discard" data-i18n="studio.style3.discard">Entwurf verwerfen</button></div>
-          <p class="studio-style3-draft" data-id="style3-draft" role="status"></p>
-        </section>
+        <section class="studio-style3" data-id="style3-main" data-studio-anchor="windows-style-overview"></section>
         <div class="studio-style3-gate" data-id="style3-gate" hidden role="dialog" aria-modal="true" aria-labelledby="style3-gate-heading">
           <div class="studio-style3-gate-card" role="document">
             <h3 id="style3-gate-heading" data-id="style3-gate-heading"></h3>
@@ -234,43 +218,30 @@
     designHoverNote.setAttribute("role", "status");
     designHoverNote.hidden = true;
     previewPage.prepend(designHoverNote);
-    const windowsPage = createPage("windows", "Windows Style", "Vorschau, echte Windows-Anpassungen und optionale Windhawk-Erweiterungen an einem Ort.");
+    const windowsPage = createPage("windows", "Windows Styling");
     const windowsPreviewPage = createPage("windowsPreview", "Windows-11-Vorschau", "Explorer, Einstellungen, Start und Taskleiste ohne Registry-Änderung simulieren.");
     const windowsPreviewHost = document.createElement("div");
     windowsPreviewHost.className = "windows-style-preview-host";
     windowsPreviewPage.append(windowsPreviewHost);
-    const windowsOverview = document.createElement("section");
-    windowsOverview.className = "studio-windows-overview";
-    windowsOverview.dataset.studioAnchor = "windows-style-overview";
-    windowsOverview.innerHTML = `
-      <div>
-        <h3 data-i18n="studio.windows.overview.heading">Windows Style</h3>
-        <p data-i18n="studio.windows.overview.description">Gestalte dein Windows-Theme zuerst in der Vorschau. Erst mit „Windows anwenden“ werden ausgewählte Registry-Einstellungen übernommen.</p>
-      </div>
-      <div class="studio-windows-overview-actions">
-        <button type="button" data-act="show-windows-preview" data-i18n="studio.winPreview.openPreview">Live-Vorschau öffnen</button>
-        <button type="button" class="studio-primary" data-act="scroll-windows-apply" data-i18n="studio.windows.overview.apply">Windows anwenden</button>
-      </div>`;
-    windowsPage.append(windowsOverview);
     const windowsPreviewLink = document.createElement("button");
     windowsPreviewLink.type = "button";
     windowsPreviewLink.dataset.act = "show-windows-preview";
     windowsPreviewLink.dataset.i18n = "studio.winPreview.openPreview";
     windowsPreviewLink.textContent = "Windows-11-Vorschau öffnen (ohne Registry-Änderung)";
-    windowsPage.append(windowsPreviewLink);
     const managerAccentControl = document.createElement("div");
     managerAccentControl.className = "studio-manager-accent";
     managerAccentControl.innerHTML = `<label><span data-i18n="studio.winPreview.managerAccent">Akzent für Windows-Farbmanager</span><input type="color" data-id="windows-manager-accent" aria-label="Windows-Akzent für Synchronisierung"></label><p class="studio-help" data-i18n="studio.winPreview.managerAccentHelp">Die Windows-Farbe wird erst bei einer Aktion im Farbmanager geändert.</p>`;
-    windowsPage.append(managerAccentControl);
     const windowsTestHelp = document.createElement("p");
     windowsTestHelp.className = "studio-help";
     windowsTestHelp.dataset.i18n = "studio.windows.restoreExplanation";
     windowsTestHelp.textContent = "Testen stellt nach 15 Sekunden den Stand vor dem Test wieder her. Wiederherstellen während des Tests setzt nur den Test zurück; danach bedeutet es ursprüngliches Windows-Backup, das eine andere Farbe haben kann.";
-    windowsPage.append(windowsTestHelp);
     legacyEdex.remove();
     for (const child of Array.from(legacyWindows.children)) {
       windowsPage.append(child);
     }
+    const nativeWindows = windowsPage.querySelector(".studio-windows-native");
+    nativeWindows?.querySelector("summary")?.after(managerAccentControl, windowsTestHelp, windowsPreviewLink);
+    if (nativeWindows) windowsPage.append(nativeWindows);
     legacyWindows.remove();
     // Comparison replaces the large preview graphic when activated.
     const comparison = root.querySelector('[data-id="compare"]');
@@ -495,34 +466,33 @@
       windowsStylePreview.update();
     });
     let windowsStyleIntegration = null;
-    let windhawkDraft = null;
-    let windhawkArea = "windows-11-taskbar-styler";
+    let windhawkArea = "windows-11-start-menu-styler";
     let windhawkGatePlan = null;
     let windhawkGateBusy = false;
     let styleGateStageKey = "";
     const draftStorageKey = "bockis.windowsStyle.v3.draft";
     const styleIds = ["windows-11-taskbar-styler", "windows-11-start-menu-styler", "windows-11-file-explorer-styler"];
     const styleFallback = (key, fallback) => {
-      const translated = window.edexI18n?.t?.(`studio.style3.${key}`);
-      return translated && translated !== `studio.style3.${key}` ? translated : fallback;
+      const id = `studio.style3.${key}`;
+      const translated = window.edexI18n?.t?.(id);
+      return translated && translated !== id && translated !== `[missing:${id}]` ? translated : fallback;
     };
     function persistedStyleDraft() {
       try {
         const parsed = JSON.parse(window.localStorage.getItem(draftStorageKey));
         if (!parsed || typeof parsed !== "object") return null;
-        for (const id of styleIds) {
+        return Object.fromEntries(styleIds.flatMap(id => {
           const row = parsed[id];
-          if (!row || !["theme", "custom"].includes(row.mode) ||
-              ["accent", "background", "text"].some((key) => !validHex(row[key]))) return null;
-        }
-        return parsed;
+          return row && ["theme", "custom"].includes(row.mode) &&
+            ["accent", "background", "text"].every(key => validHex(row[key])) ? [[id, row]] : [];
+        }));
       } catch { return null; }
     }
     function storeStyleDraft() {
-      try { window.localStorage.setItem(draftStorageKey, JSON.stringify(windhawkDraft)); } catch { /* storage can be blocked in file: context */ }
-    }
-    function clearStyleDraft() {
-      try { window.localStorage.removeItem(draftStorageKey); } catch { /* optional */ }
+      try {
+        if (Object.keys(windhawkDraft).length) window.localStorage.setItem(draftStorageKey, JSON.stringify(windhawkDraft));
+        else window.localStorage.removeItem(draftStorageKey);
+      } catch { /* storage can be blocked in file: context */ }
     }
     function stylePreferencesFromStatus(integration) {
       const source = integration?.beta?.preferences || {};
@@ -538,6 +508,28 @@
       }
       return result;
     }
+    const windhawkDraft = persistedStyleDraft() || {};
+    let windhawkSaved = stylePreferencesFromStatus(null);
+    const windhawkWorkspace = window.BockisWindowsStyleWorkspace?.mount(get('[data-id="style3-main"]'), {
+      choice: (id, view) => (view === "draft" && windhawkDraft[id]) || windhawkSaved[id],
+      defaults(id) {
+        const colors = (currentRuntimeTheme || originalTheme).colors;
+        return {
+          background: (id === styleIds[0] ? colors.black : colors.light_black) || "#05080d",
+          text: colors.text || "#ecf8ff",
+          accent: toHex(colors)
+        };
+      },
+      modStatus: id => windhawkModStatus(windowsStyleIntegration, id),
+      onSelect: id => { windhawkArea = id; },
+      onEdit(id, field, value) {
+        windhawkDraft[id] = { ...(windhawkDraft[id] || windhawkSaved[id]), [field]: value };
+        storeStyleDraft();
+      },
+      openLink: id => { api().themeStudioOpenWindowsStyleLink(id).catch(error => status(errorMessage(error), true)); },
+      t: (key, args) => window.edexI18n?.t?.(key, args) || key,
+      translate: translateStudio
+    });
     const themeDropdown = get('[data-id="themes"]');
     const themeFilter = get('[data-id="theme-filter"]');
     let themeCatalog = { all: [], builtin: [], custom: [] };
@@ -613,6 +605,7 @@
       designHoverNote.hidden = !designHover;
       designHoverNote.textContent = designHover ? `${window.edexI18n?.t?.("studio.design.hover") || "Unverbindliche Vorschau"}: ${designHover.label}` : "";
       updatePreviewSource();
+      windhawkWorkspace?.update();
     }
     function clearDesignHover() {
       designPickers.forEach(picker => picker.clear());
@@ -1011,6 +1004,36 @@
         .replace("{version}", vars.version).replace("{requiredVersion}", vars.requiredVersion);
       return beta.cliDetail ? `${message} (${beta.cliDetail})` : message;
     }
+    function managerText(key, fallback, args) {
+      const id = `studio.windhawk.manager.${key}`;
+      const value = window.edexI18n?.t?.(id, args);
+      return value && value !== id && value !== `[missing:${id}]` ? value : fallback;
+    }
+    function windhawkModFacts(check) {
+      if (check?.installed !== true) return "";
+      const unknown = managerText("unknown", "unbekannt");
+      const fields = {
+        version: check.version || unknown,
+        activation: check.nuked ? managerText("blocked", "Von Windhawk gesperrt")
+          : check.enabled ? managerText("enabled", "Aktiviert") : managerText("disabled", "Deaktiviert"),
+        scope: check.scopeActive === true ? managerText("scopeActive", "aktiv")
+          : check.scopeActive === false ? managerText("scopeInactive", "inaktiv") : unknown
+      };
+      return managerText("modFacts",
+        `Version ${fields.version} · ${fields.activation} · Benutzerkonfiguration ${fields.scope}`, fields);
+    }
+    function windhawkModStatus(integration, id) {
+      if (!integration) return styleFallback("statusUnavailable", "Status nicht verfügbar");
+      if (integration.supportedPlatform === false) return styleFallback("unsupportedHeading", "Windows erforderlich");
+      if (!integration.beta?.available) return windhawkRuntimeMessage(integration);
+      const check = (integration.beta.modChecks || []).find(item => item.id === id);
+      const facts = windhawkModFacts(check);
+      if (check?.ready) return facts;
+      const reason = check?.reason || (check?.installed === false ? managerText("missing", "Nicht installiert")
+        : check?.compatible === false ? managerText("outdated", "Mod-Version nicht kompatibel")
+          : !facts ? styleFallback("statusUnavailable", "Status nicht verfügbar") : "");
+      return [facts, reason].filter(Boolean).join("\n");
+    }
     function renderWindowsStyleStatus(integration) {
       windowsStyleIntegration = integration;
       const statusElement = get('[data-id="windows-style-status"]');
@@ -1021,11 +1044,6 @@
       const managerList = get('[data-id="windhawk-manager-list"]');
       const managerApply = get('[data-act="windhawk-manager-setup"]');
       const beta = integration.beta || {};
-      const managerText = (key, fallback, args) => {
-        const id = `studio.windhawk.manager.${key}`;
-        const value = window.edexI18n?.t?.(id, args);
-        return value && value !== id && value !== `[missing:${id}]` ? value : fallback;
-      };
       const local = (key) => window.edexI18n?.t?.(`studio.windhawk.beta.${key}`);
       container.replaceChildren();
       managerList.replaceChildren();
@@ -1058,18 +1076,10 @@
               ? "Runtime-Version nicht kompatibel oder nicht geprüft."
               : "Nur unter Windows verfügbar.";
         details.append(title, note);
-        if (check?.installed === true) {
-          const unknown = managerText("unknown", "unbekannt");
-          const fields = {
-            version: check.version || unknown,
-            activation: check.nuked ? managerText("blocked", "Von Windhawk gesperrt")
-              : check.enabled ? managerText("enabled", "Aktiviert") : managerText("disabled", "Deaktiviert"),
-            scope: check.scopeActive === true ? managerText("scopeActive", "aktiv")
-              : check.scopeActive === false ? managerText("scopeInactive", "inaktiv") : unknown
-          };
+        const factsText = windhawkModFacts(check);
+        if (factsText) {
           const facts = document.createElement("small");
-          facts.textContent = managerText("modFacts",
-            `Version ${fields.version} · ${fields.activation} · Benutzerkonfiguration ${fields.scope}`, fields);
+          facts.textContent = factsText;
           details.append(facts);
         }
         const open = document.createElement("button");
@@ -1111,109 +1121,8 @@
         managerList.append(selection);
       }
       managerApply.disabled = true;
-      // Editing and previewing are always available, even before Windhawk is installed.
-      // An unsaved draft survives status refresh, wizard cancellation and studio reopening.
-      if (!windhawkDraft) windhawkDraft = persistedStyleDraft() || stylePreferencesFromStatus(integration);
-      const editor = get('[data-id="windhawk-simple-editor"]');
-      const tabs = get('[data-id="style3-tabs"]');
-      const display = get('[data-id="style3-demo"]');
-      const submit = get('[data-act="windhawk-simple-save"]');
-      const idLabels = {
-        "windows-11-taskbar-styler": ["taskbar", "Taskleiste"],
-        "windows-11-start-menu-styler": ["start", "Startmenü"],
-        "windows-11-file-explorer-styler": ["explorer", "Datei-Explorer"]
-      };
-      const translate = (key, fallback) => {
-        const value = window.edexI18n?.t?.(`studio.windhawk.simple.${key}`);
-        return value && value !== `studio.windhawk.simple.${key}` ? value : fallback;
-      };
-      function updateStyle3Demo() {
-        const choice = windhawkDraft[windhawkArea];
-        const custom = choice.mode === "custom";
-        const bg = custom ? choice.background : (windhawkArea === styleIds[0] ? theme.colors.black : theme.colors.light_black);
-        const fg = custom ? choice.text : theme.colors.text;
-        const accent = custom ? choice.accent : toHex(theme.colors);
-        display.style.setProperty("--style3-bg", validHex(bg) ? bg : "#101c2b");
-        display.style.setProperty("--style3-fg", validHex(fg) ? fg : "#ecf8ff");
-        display.style.setProperty("--style3-accent", validHex(accent) ? accent : "#41d9ff");
-        const title = display.querySelector('[data-style3-preview-title]');
-        if (title) title.textContent = styleFallback("previewTitle", "Vorschau") + " · " + translate(idLabels[windhawkArea][0], idLabels[windhawkArea][1]);
-        display.dataset.styleArea = windhawkArea;
-        get('[data-id="style3-draft"]').textContent = styleFallback("notApplied", "Entwurf: Noch keine Windows-Änderungen vorgenommen.");
-        submit.textContent = styleFallback("apply", "Dieses Windows-Element anwenden") + " · " + translate(idLabels[windhawkArea][0], idLabels[windhawkArea][1]);
-      }
-      // Static illustrative Windows UI. Never accesses OS personalization APIs.
-      display.innerHTML = '<div class="style3-demo-title" data-style3-preview-title></div><div class="style3-demo-desktop"><div class="style3-demo-file"><span>▣ <span data-style3-file-title></span></span><div class="style3-demo-file-body">▤　▣　▥</div></div><div class="style3-demo-start"><span>⊞ <span data-style3-start-title></span></span><div>▦　◈　▤</div></div><div class="style3-demo-taskbar">⊞　⌕　▣　▤　⚙</div></div>';
-      display.querySelector('[data-style3-file-title]').textContent = translate("explorer", "Datei-Explorer");
-      display.querySelector('[data-style3-start-title]').textContent = translate("start", "Startmenü");
-      tabs.replaceChildren();
-      editor.replaceChildren();
-      for (const [modId, [localId, fallbackName]] of Object.entries(idLabels)) {
-        const tab = document.createElement("button");
-        tab.type = "button";
-        tab.setAttribute("role", "tab");
-        tab.dataset.style3Area = modId;
-        tab.textContent = translate(localId, fallbackName);
-        tab.setAttribute("aria-selected", String(windhawkArea === modId));
-        tab.addEventListener("click", () => {
-          windhawkArea = modId;
-          for (const item of tabs.querySelectorAll("button")) item.setAttribute("aria-selected", String(item.dataset.style3Area === modId));
-          for (const item of editor.querySelectorAll("fieldset")) item.dataset.style3Selected = String(item.dataset.windhawkId === modId);
-          updateStyle3Demo();
-        });
-        tabs.append(tab);
-        const preference = windhawkDraft[modId];
-        const card = document.createElement("fieldset");
-        card.className = "studio-windhawk-simple-card";
-        card.dataset.windhawkId = modId;
-        card.dataset.style3Selected = String(modId === windhawkArea);
-        const legend = document.createElement("legend");
-        legend.textContent = translate(localId, fallbackName);
-        card.append(legend);
-        const modeLabel = document.createElement("label");
-        modeLabel.textContent = translate("mode", "Farbquelle");
-        const mode = document.createElement("select");
-        mode.dataset.windhawkField = "mode";
-        for (const [value, key, fallback] of [["theme", "theme", "eDEX-Theme"], ["custom", "custom", "Eigene Farben"]]) {
-          const option = document.createElement("option");
-          option.value = value;
-          option.textContent = translate(key, fallback);
-          mode.append(option);
-        }
-        mode.value = preference.mode;
-        modeLabel.append(mode);
-        card.append(modeLabel);
-        const swatches = document.createElement("div");
-        swatches.className = "studio-windhawk-simple-fields";
-        for (const [field, fallback] of [["accent", "Akzent"], ["background", "Hintergrund"], ["text", "Text"]]) {
-          const label = document.createElement("label");
-          label.textContent = translate(field, fallback);
-          const color = document.createElement("input");
-          color.type = "color";
-          color.dataset.windhawkField = field;
-          color.value = validHex(preference[field]) ? preference[field] : "#000000";
-          color.disabled = mode.value !== "custom";
-          const hex = document.createElement("small");
-          hex.textContent = color.value.toUpperCase();
-          color.addEventListener("input", () => {
-            windhawkDraft[modId][field] = color.value;
-            hex.textContent = color.value.toUpperCase();
-            storeStyleDraft();
-            updateStyle3Demo();
-          });
-          label.append(color, hex);
-          swatches.append(label);
-        }
-        mode.addEventListener("change", () => {
-          windhawkDraft[modId].mode = mode.value;
-          swatches.querySelectorAll('input[type="color"]').forEach((input) => { input.disabled = mode.value !== "custom"; });
-          storeStyleDraft();
-          updateStyle3Demo();
-        });
-        card.append(swatches);
-        editor.append(card);
-      }
-      updateStyle3Demo();
+      windhawkSaved = stylePreferencesFromStatus(integration);
+      windhawkWorkspace?.update();
       const pending = Array.isArray(beta.pendingMods) && beta.pendingMods.length > 0;
       betaStatus.textContent = beta.enabled
         ? local("active")
@@ -1336,13 +1245,17 @@
         : windhawkGatePlan.reason || "";
       updateStyleGateConsent();
     }
-    function openStyleGate() {
+    async function openStyleGate() {
+      if (!styleIds.includes(windhawkArea)) return;
+      if (!windowsStyleIntegration) await refreshWindowsStyleStatus();
       const gate = get('[data-id="style3-gate"]');
       if (!gate.hidden) return;
       styleGatePreviousFocus = document.activeElement;
       gate.hidden = false;
       renderStyleGate();
-      get('[data-id="style3-gate-consent"]').focus();
+      const initialFocus = gateElement("consent-wrap").hidden
+        ? get('[data-act="style3-gate-refresh"]') : gateElement("consent");
+      initialFocus.focus();
     }
     gateElement("consent").addEventListener("change", updateStyleGateConsent);
     gateElement("upgrade").addEventListener("change", updateStyleGateConsent);
@@ -1375,7 +1288,8 @@
         if (windhawkGatePlan?.stage !== "apply") {
           throw new Error(`Die Erweiterung wurde bearbeitet, ist aber noch nicht einsatzbereit: ${windhawkGatePlan?.reason || "Bitte den Windhawk-Status prüfen."}`);
         }
-        setGateFeedback(styleFallback("modReady", "Erweiterung eingerichtet. Du kannst die Farben jetzt anwenden."));
+        closeStyleGate(true);
+        status(styleFallback("modReady", "Erweiterung eingerichtet. Du kannst die Farben jetzt anwenden."));
         return;
       }
       if (stage === "incompatible") {
@@ -1390,12 +1304,15 @@
         return;
       }
       if (stage === "apply") {
-        const result = await api().themeStudioWindhawkApplySelected(modId, windhawkDraft, true);
-        windhawkDraft[modId] = { ...result.preferences[modId] };
+        const preferences = { [modId]: windhawkDraft[modId] || windhawkSaved[modId] };
+        const result = await api().themeStudioWindhawkApplySelected(modId, preferences, true);
+        windhawkSaved = stylePreferencesFromStatus({ beta: { preferences: result.preferences } });
+        delete windhawkDraft[modId];
         storeStyleDraft();
-        await refreshWindowsStyleStatus();
         closeStyleGate(true);
+        windhawkWorkspace?.applied(modId);
         status(styleFallback("applied", "Windhawk-Regeln gespeichert und geprüft. Die sichtbare Wirkung prüfst du direkt im Windows-Element."));
+        await refreshWindowsStyleStatus().catch(() => undefined);
         return result;
       }
     }
@@ -1944,15 +1861,7 @@
         setStudioPreviewOpen(open);
         return;
       }
-      if (action === "show-windows-preview") {if(central){centralWindows.scrollIntoView?.({block:"nearest"});return;}return showPage("windowsPreview");}
-      if (action === "scroll-windows-apply") {
-        const target = get('[data-studio-anchor="windows-manager"]');
-        const native = target?.closest?.(".studio-windows-native");
-        if (native) native.open = true;
-        target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-        target?.querySelector?.("input, select, button")?.focus?.();
-        return;
-      }
+      if (action === "show-windows-preview") return showPage("windowsPreview");
       if (action === "load") return loadSelection(themeDropdown.value, true);
         if (action === "open-windhawk-cli-release") {
           await api().themeStudioOpenWindowsStyleLink("cli-release");
@@ -1982,9 +1891,9 @@
           return openStyleGate();
         }
         if (action === "style3-discard") {
-          windhawkDraft = stylePreferencesFromStatus(windowsStyleIntegration);
-          clearStyleDraft();
-          renderWindowsStyleStatus(windowsStyleIntegration);
+          delete windhawkDraft[windhawkArea];
+          storeStyleDraft();
+          windhawkWorkspace?.update();
           return status(styleFallback("discarded", "Entwurf verworfen; bisher gespeicherte Farben geladen."));
         }
         if (action === "style3-gate-cancel") return closeStyleGate();
@@ -2258,7 +2167,9 @@
     if(central){
       centralTheme.classList.add("bockis-studio","settings-central-studio");centralWindows.classList.add("bockis-studio","settings-central-studio");
       previewPage.classList.remove("studio-preview-drawer");
-      centralTheme.append(previewPage);centralWindows.append(windowsPreviewPage);
+      centralTheme.append(previewPage);
+      if (windhawkWorkspace && nativeWindows) nativeWindows.append(windowsPreviewPage);
+      else centralWindows.append(windowsPreviewPage);
       previewPage.hidden=false;windowsPreviewPage.hidden=false;
       const sample=get('[data-id="design-sample"]');if(sample)previewPage.append(sample);
       // A single Settings preview is always visible; the standalone editor retains its own controls.
@@ -2285,6 +2196,7 @@
           refreshDesignPickers();
           if (studioBootstrap) renderWindowsFeatures(activeWindowsFeatures);
           if (windowsStyleIntegration) renderWindowsStyleStatus(windowsStyleIntegration);
+          windhawkWorkspace?.refreshLocale();
           windowsStylePreview?.refreshLocale();
         }
       };
@@ -2296,6 +2208,8 @@
         await lockThemeFields(async () => {
           const result = await refreshList();
           await load(result.active || "tron");
+          currentRuntimeTheme ||= originalTheme;
+          windhawkWorkspace?.update();
         });
         const bootstrap = await api().bootstrap();
         if(!root.isConnected)return;

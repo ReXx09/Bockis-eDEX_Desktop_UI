@@ -44,8 +44,8 @@ test("Theme Studio includes separate guided tours for theme editing and Windows 
   assert.match(source,/data-id="windows-style-status"/);
   assert.match(source,/data-id="windows-style-mods"/);
   assert.match(source,/data-id="windows-recovery-status"/);
-  assert.match(source,/studio-windows-overview/);
-  assert.match(source,/data-act="scroll-windows-apply"/);
+  assert.match(source,/data-studio-anchor="windows-style-overview"/);
+  assert.match(source,/class="studio-windows-native"/);
   assert.match(source,/data-act="toggle-studio-preview"/);
   assert.match(source,/studio-preview-drawer/);
   assert.match(source,/data-theme-setting="panelStyle"/);
@@ -185,7 +185,8 @@ test("Theme Studio keeps a shared draft and moves controls into separate pages",
   assert.match(studioCss, /\.studio-subpage\[data-studio-page="panels"\]\s*\{display:grid/);
   assert.match(studioCss, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.doesNotMatch(studioCss, /settings-with-external-preview/);
-  assert.match(source, /centralTheme.append\(previewPage\);centralWindows.append\(windowsPreviewPage\)/);
+  assert.match(source, /centralTheme\.append\(previewPage\)/);
+  assert.match(source, /nativeWindows\.append\(windowsPreviewPage\)/);
   assert.match(studioCss, /\.studio-compare-viewport[\s\S]*?overflow:hidden/);
   assert.match(studioCss, /\.studio-compare-divider[\s\S]*?background:#fff/);
   assert.match(studioCss, /\.studio-compare-divider:after[\s\S]*?content:"↔"/);
