@@ -271,6 +271,11 @@ test('visual wallpaper writes the real BMP with the shared pattern rather than g
   const colors={light_black:'#080d12',r:70,g:205,b:240};
   const {paintFor}=require('../src/renderer/background-designs');
   const out=await applyAppWallpaper(dir,{colors},'energy',32);const bmp=fs.readFileSync(out);
+  const before = commands.length;
+  await applyAppWallpaper(dir,{colors},'energy',32);
+  assert.equal(commands.length, before);
+  await applyAppWallpaper(dir,{colors},'energy',32,'2k',original);
+  assert.ok(commands.length > before);
   assert.equal(bmp.toString('ascii',0,2),'BM');assert.equal(bmp.readInt32LE(18),2560);assert.equal(bmp.readInt32LE(22),1440);
   const x=1280,y=720,offset=54+(1439-y)*2560*3+x*3;
   assert.deepEqual([bmp[offset+2],bmp[offset+1],bmp[offset]],paintFor('energy',colors)(x,y,2560,1440));

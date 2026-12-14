@@ -126,3 +126,13 @@ test("usedBy catches monitor and preset references",()=>{
   assert.match(usedBy({presets:settings.presets},new Set(["pack_wallpaper_aurora"])),/Preset/);
   assert.equal(usedBy({},new Set(["pack_wallpaper_aurora"])),"");
 });
+
+test("package source allows only catalog and package files on the configured branch", () => {
+  const {target} = require("../lib/pack-download");
+  const base = "https://raw.githubusercontent.com/ReXx09/Bockis-Package-Source/main/packages/";
+  for (const file of ["catalog.json", "jet-duo.bockis-pack"]) assert.equal(target(base+file).href,base+file);
+  for (const url of [base+"../catalog.json",base+"other/file.bockis-pack",base+"catalog.json?x",
+    base.replace("/main/", "/dev/")+"catalog.json", "https://github.com/ReXx09/Bockis-eDEX-Packs/releases/latest/download/catalog.json"]) {
+    assert.throws(()=>target(url));
+  }
+});

@@ -1,3 +1,7 @@
+# Bockis-eDEX Desktop UI v1.2.10.1 - Stabilisierung
+
+Die Paketverwaltung liest den Katalog aus `ReXx09/Bockis-Package-Source` unter `main/packages/`. Panel-Vorlagen reservieren Platz für das Dock und den Systemdesktop. Windows verwendet unveränderte Hintergrundbilder weiter. Der lokale Installer-Build protokolliert Tests in `build-tests.log`.
+
 # Bockis-eDEX Desktop UI v1.2.10.0 – Zuverlässige Updates
 
 ## Automatische Updates

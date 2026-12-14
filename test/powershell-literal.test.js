@@ -49,7 +49,7 @@ test("Windows PowerShell reads UTF-8 scripts with a BOM without changing paths",
   const value = "C:\\ё\u2019; Write-Output PROBE; #\\file";
   const file = path.join(dir, "literal.ps1");
   fs.writeFileSync(file, `\uFEFF$value = '${escapePsLiteral(value)}'\n[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($value))\n`, "utf8");
-  const result = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-File", file], { encoding: "utf8" }).trim();
+  const result = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", file], { encoding: "utf8" }).trim();
   assert.equal(result, Buffer.from(value, "utf8").toString("base64"));
 });
 

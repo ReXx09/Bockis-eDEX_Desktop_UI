@@ -9288,12 +9288,32 @@ function panelLayoutTemplateTitle(id) {
   }[id];
 }
 
+function templateWithDesktop(boxes) {
+  if (!boxes || boxes.desktop || !state.primary || state.desktopEnabled === false) return boxes;
+  const result = { desktop: [0, 0, .32, 1] };
+  for (const [id, [x, y, right, bottom]] of Object.entries(boxes)) {
+    result[id] = [.32 + .68 * x, y, .32 + .68 * right, bottom];
+  }
+  return result;
+}
+
+function templateHasPinnedPanels(layout) {
+  return Object.entries(layout).some(([id, box]) => id !== "dock" && (box.locked || box.fixedDisplayId != null));
+}
+
 function buildPanelLayoutTemplate(id) {
-  const definition = panelLayoutTemplates[id];
+  const definition = templateWithDesktop(panelLayoutTemplates[id]);
   if (!definition) return null;
   const entry = currentDisplayLayout();
-  const zone = centralZoneRect();
+  const zone = { ...centralZoneRect() };
   const grid = gridSize();
+  const ws = workspaceRect();
+  const height = dockEnabled() ? window.dockPanel.dockHeight(state) : 0;
+  const top = height && window.dockPanel.dockPosition(state) === "top" ? height : 0;
+  const bottom = Math.min(zone.y + zone.height, ws.height - (height - top));
+  zone.y = Math.ceil(Math.max(zone.y, top) / grid) * grid;
+  zone.height = Math.floor(bottom / grid) * grid - zone.y;
+  zone.width = Math.floor(zone.width / grid) * grid;
   const align = (start, span, fraction) => Math.round((start + span * fraction) / grid) * grid;
   const boxes = {};
   for (const [panel, [left, top, right, bottom]] of Object.entries(definition)) {
@@ -9316,7 +9336,7 @@ function buildPanelLayoutTemplate(id) {
 
 function panelTemplateCards() {
   return Object.entries(panelLayoutTemplates).map(([id, boxes]) => `<button type="button" data-panel-template="${id}" aria-pressed="false">
-            <span class="settings-template-mini" aria-hidden="true">${Object.values(boxes).map(([x, y, right, bottom]) =>
+            <span class="settings-template-mini" aria-hidden="true">${Object.values(templateWithDesktop(boxes)).map(([x, y, right, bottom]) =>
               `<i style="left:${x * 100}%;top:${y * 100}%;width:${(right - x) * 100}%;height:${(bottom - y) * 100}%"></i>`).join("")}</span>
             <span>${escapeHtml(panelLayoutTemplateTitle(id))}</span></button>`).join("");
 }
@@ -10681,12 +10701,12 @@ function openSettings(focusPanel = "") {
       })) return;
       const next = buildPanelLayoutTemplate(id);
       if (!next) return;
-      const pinnedPanel = Object.values(state.layout).some(box => box.locked || box.fixedDisplayId != null);
+      const pinnedPanel = templateHasPinnedPanels(state.layout);
       const nextBoxes = Object.values(next.layout).map(pxFromBox);
       if (next.desktopEnabled) nextBoxes.push(pxFromBox(next.desktopStage));
       const extra = liveGridOccupied(null, document.getElementById("workspace"), ".path-card, .program-card");
       if (pinnedPanel || (state.desktopLocked && JSON.stringify(next.desktopStage) !== JSON.stringify(state.desktopStage)) ||
-          nextBoxes.some(box => extra.some(occupied => window.edexLiveGrid.intersects(box, occupied)))) {
+          nextBoxes.some((box, i) => [...extra, ...nextBoxes.slice(0, i)].some(occupied => window.edexLiveGrid.intersects(box, occupied)))) {
         toast(t("templateConflict", "Ein gesperrtes Panel oder ein vorhandener Container verhindert das Übernehmen."));
         return;
       }

@@ -13,6 +13,10 @@ Mehrmonitor-Ansicht.
 
 **[▶ Release-Trailer v1.2.8.2 ansehen](BOCKIS-v1.2.8.2-Release-Trailer.mp4)** (MP4, ca. 23 MB)
 
+## Version 1.2.10.1 - Stabilisierung
+
+Die Paketverwaltung liest den Katalog aus `ReXx09/Bockis-Package-Source` unter `main/packages/`. Panel-Vorlagen reservieren Platz für das Dock und den Systemdesktop. Windows verwendet unveränderte Hintergrundbilder weiter. Der lokale Installer-Build protokolliert Tests in `build-tests.log`.
+
 ## Version 1.2.10.0 – Updates und Bootscreen
 
 Das öffentliche Release `v1.2.10.0` verbessert die Update-Prüfung und zeigt ihre Phasen im Bootscreen. Die Windows- und Installer-Version lautet `1.2.10.0`. Details stehen in den [Release-Hinweisen](release-notes.md) und im [Changelog](CHANGELOG.md).

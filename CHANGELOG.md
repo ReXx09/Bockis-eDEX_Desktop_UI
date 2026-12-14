@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.10.1] - Stabilisierung
+
+Die Paketverwaltung liest den Katalog aus `ReXx09/Bockis-Package-Source` unter `main/packages/`. Panel-Vorlagen reservieren Platz für das Dock und den Systemdesktop. Windows verwendet unveränderte Hintergrundbilder weiter. Der lokale Installer-Build protokolliert Tests in `build-tests.log`.
+
 ## [1.2.10.0] – Zuverlässige Updates
 
 The application version is 1.2.10.0 (npm SemVer `1.2.10`); the Settings version remains 4.9.10.

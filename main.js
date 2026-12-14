@@ -51,7 +51,6 @@ const { createPanelTransferJournal, recoveryDecision } = require("./lib/panel-tr
 const {
   applyAppWallpaper,
   restoreWallpaper,
-  setWindowsWallpaper,
   hideDesktopIcons,
   restoreDesktopIcons
 } = require("./lib/system-desktop");
@@ -884,10 +883,10 @@ function scheduleWallpaper() {
         // Match the committed desktop theme used by the desktop and Windhawk.
         loadTheme(resolveDisplayedThemeName(settings)),
         settings.wallpaper || "grid",
-        settings.gridSize
+        settings.gridSize,
+        "2k",
+        String(settings.windowsWallpaper || "").trim()
       );
-      const custom = String(settings.windowsWallpaper || "").trim();
-      if (custom && fs.existsSync(custom)) await setWindowsWallpaper(custom, "fill");
     });
   }, 400);
 }
