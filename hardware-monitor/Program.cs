@@ -10,12 +10,14 @@ internal static class Program
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    private static int Main()
+    private static int Main(string[] args)
     {
         if (!OperatingSystem.IsWindows())
         {
             return 1;
         }
+
+        if (args.Length > 0 && args[0] == "--mixer") return AudioMixer.Run(args);
 
         var computer = new Computer
         {

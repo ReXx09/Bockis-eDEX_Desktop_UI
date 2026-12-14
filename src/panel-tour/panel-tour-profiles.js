@@ -261,6 +261,23 @@ window.edexPanelTourProfiles = Object.freeze({
       }
     ]
   },
+  "media": {
+    "version": 1,
+    "steps": [
+      {
+        "id": "player",
+        "titleKey": "panelGuide.media.player.title",
+        "descriptionKey": "panelGuide.media.player.body",
+        "target": "panel"
+      },
+      {
+        "id": "mixer",
+        "titleKey": "panelGuide.media.mixer.title",
+        "descriptionKey": "panelGuide.media.mixer.body",
+        "target": "panel"
+      }
+    ]
+  },
   "cassette": {
     "version": 1,
     "steps": [

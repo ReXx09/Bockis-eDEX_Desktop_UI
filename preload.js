@@ -13,6 +13,8 @@ const launchHeight = Number(argValue("--edex-height=") || 0);
 const launchScale = Number(argValue("--edex-scale=") || 1);
 
 contextBridge.exposeInMainWorld("edex", {
+  mediaMixer: command => ipcRenderer.invoke("media-mixer", command),
+  mediaSearch: query => ipcRenderer.invoke("media-search", query),
   displayId,
   displayIndex,
   isPrimary,
@@ -198,6 +200,7 @@ contextBridge.exposeInMainWorld("edex", {
   getNetTraffic: () => ipcRenderer.invoke("get-net-traffic"),
   getCpuMetrics: () => ipcRenderer.invoke("get-cpu-metrics"),
   getMemMetrics: () => ipcRenderer.invoke("get-mem-metrics"),
+  pluginAccess: (action, value) => ipcRenderer.invoke("plugin-access", action, value),
   getConnectManagerStatus: () => ipcRenderer.invoke("connect-manager-status"),
   setConnectManagerEnabled: enabled => ipcRenderer.invoke("connect-manager-enable", enabled),
   copyConnectManagerToken: () => ipcRenderer.invoke("connect-manager-copy-token"),

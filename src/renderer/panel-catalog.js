@@ -22,6 +22,7 @@
     weather: { title: "Wetter", icon: "weather", box: { x: 52, y: 42, w: 13, h: 28 } },
     hwinfo: { title: "Hardware-Monitor", icon: "computer", box: { x: 66, y: 44, w: 18, h: 28 } },
     cockpit: { title: "Cockpit", icon: "cockpit", box: { x: 20, y: 22, w: 38, h: 54 } },
+    media: { title: "Media Center", icon: "sound", box: { x: 12, y: 12, w: 60, h: 62 } },
     cassette: { title: "Musikkassette", icon: "cassette", box: { x: 28, y: 28, w: 36, h: 38 } },
     ddj: { title: "DDJ-1000", icon: "ddj", box: { x: 8, y: 6, w: 84, h: 86 } },
     cpuRail: { title: "CPU-Versorgung", icon: "cpu-rail", box: { x: 20, y: 28, w: 42, h: 40 } },

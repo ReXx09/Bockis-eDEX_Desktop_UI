@@ -333,6 +333,8 @@ function panelBody(id) {
         </div>`;
     case "cockpit":
       return window.cockpitPanel?.bodyHtml?.() || `<div class="path-empty">駕駛室模組未載入</div>`;
+    case "media":
+      return window.mediaPanel.bodyHtml();
     case "cassette":
       return window.cassettePanel?.bodyHtml?.() || `<div class="path-empty">磁帶模組未載入</div>`;
     case "ddj":

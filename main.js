@@ -85,6 +85,7 @@ const hardwareMonitor = createHardwareMonitor({
   resourcesPath: process.resourcesPath
 });
 useWindowsPerformance(hardwareMonitor.getPerformance);
+require("./lib/media-panel").registerMedia({ ipcMain, requireTrustedWindow, shell, helperPath: () => hardwareMonitor.status().helperPath });
 const { createConnect } = require("./lib/touch-portal-connect");
 const { loadConnectPreferences, saveConnectPreferences } = require("./lib/connect-preferences");
 let connectPrefs = null;
@@ -92,10 +93,21 @@ let connectTrayItem = null;
 function getConnectPrefs() {
   return connectPrefs || (connectPrefs = loadConnectPreferences(app.getPath("userData")));
 }
+let pluginAccess;
+function getPluginAccess() {
+  return pluginAccess ||= require("./lib/plugin-api").createPluginApi({
+    directory: app.getPath("userData"),
+    version: APP_VERSION,
+    panels: () => require("./lib/touch-portal-connect").activePanelsForSettings(settings),
+    themes: () => ({ active: resolveDisplayedThemeName(settings), available: listThemes() }),
+    activate: name => activateDesktopTheme(name),
+    audio: command => require("./lib/media-panel").runMixer(hardwareMonitor.status().helperPath, command)
+  });
+}
 const connectManager = require("./lib/connect-manager").createManager({
   load: getConnectPrefs,
   save: prefs => { saveConnectPreferences(app.getPath("userData"), prefs); connectPrefs = prefs; },
-  create: token => createConnect({ rasterizer: require("./lib/overview-export").createRasterizer(BrowserWindow), token, getSnapshot: () => hardwareMonitor.getSnapshot(), getSettings: () => settings, getTheme: () => loadTheme(resolveDisplayedThemeName(settings)) }),
+  create: token => createConnect({ plugins: getPluginAccess, rasterizer: require("./lib/overview-export").createRasterizer(BrowserWindow), token, getSnapshot: () => hardwareMonitor.getSnapshot(), getSettings: () => settings, getTheme: () => loadTheme(resolveDisplayedThemeName(settings)) }),
   onChange: running => { if (connectTrayItem) connectTrayItem.checked = running; }
 });
 async function toggleTouchPortal(item) {
@@ -694,6 +706,7 @@ function createWindowForDisplay(display, index) {
     }
   });
 
+  require("./lib/media-panel").configureMediaSession(win.webContents.session);
   windows.set(display.id, win);
   bindDesktopZOrder(win);
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -2751,6 +2764,10 @@ ipcMain.handle("theme-studio-preview-reset", (event) => {
 
 ipcMain.handle("theme-studio-activate", (event, name) => {
   requireTrustedWindow(event);
+  return activateDesktopTheme(name);
+});
+
+function activateDesktopTheme(name) {
   const resolved = resolveThemeName(name);
   if (resolved !== name) throw new Error("Theme nicht gefunden");
   settings = saveSettings(app.getPath("userData"), { theme: resolved });
@@ -2766,7 +2783,7 @@ ipcMain.handle("theme-studio-activate", (event, name) => {
   broadcast("settings-updated", payload);
   scheduleWallpaper();
   return warning ? { ...payload, warning } : payload;
-});
+}
 
 ipcMain.handle("get-theme", (event, name) => {
   requireTrustedWindow(event);
@@ -4291,6 +4308,21 @@ function requireConnectWindow(event) {
   const win = requireTrustedWindow(event);
   if (![...windows.values()].includes(win)) throw new Error("Monitor renderer required");
 }
+ipcMain.handle("plugin-access", (event, action, value) => {
+  requireConnectWindow(event);
+  const api = getPluginAccess();
+  if (action === "review") {
+    if (typeof value !== "string" || value.length > 4096) throw Error("Invalid manifest");
+    return require("./lib/plugin-api").manifest(JSON.parse(value));
+  }
+  if (action === "grant") {
+    const key = api.issue(value);
+    try { clipboard.writeText(key); }
+    catch (error) { api.revoke(value.id); throw error; }
+  } else if (action === "revoke") api.revoke(value);
+  else if (action !== "list") throw Error("Unknown plugin operation");
+  return api.list();
+});
 ipcMain.handle("connect-manager-status", event => { requireConnectWindow(event); return connectManager.status(); });
 ipcMain.handle("connect-manager-enable", (event, enabled) => { requireConnectWindow(event); if (quitting) throw new Error("BOCKIS wird beendet"); return connectManager.setEnabled(enabled); });
 ipcMain.handle("connect-manager-copy-token", event => { requireConnectWindow(event); return connectManager.copyToken(token => clipboard.writeText(token)); });

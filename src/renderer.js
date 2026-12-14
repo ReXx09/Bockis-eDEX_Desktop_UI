@@ -6806,6 +6806,7 @@ function buildLayout() {
 
 /** Wire optional plugin modules after their card DOM exists. */
 function bindPluginPanels() {
+  window.mediaPanel?.bind(document.getElementById("card_media"));
   if (document.getElementById("card_cockpit")) window.cockpitPanel?.bind?.(state);
   if (document.getElementById("card_cassette")) window.cassettePanel?.bind?.(state);
   if (document.getElementById("card_ddj")) window.ddjPanel?.bind?.(state);
@@ -9275,6 +9276,7 @@ function updateAvailableThemes(themes) {
 }
 
 const panelLayoutTemplates = {
+  media: { media: [0, 0, .7, 1], desktop: [.7, 0, 1, .72], clock: [.7, .72, 1, 1] },
   standard: { desktop: [0, 0, .66, .72], clock: [.66, 0, 1, .2], drives: [.66, .2, 1, .72], filesearch: [0, .72, 1, 1] },
   diagnostics: { desktop: [0, 0, .36, .55], cpu: [0, .55, .18, 1], ram: [.18, .55, .36, 1], hwinfo: [.36, 0, 1, .63], toplist: [.36, .63, 1, 1] },
   terminal: { terminal: [0, 0, .64, .75], filesearch: [0, .75, .64, 1], desktop: [.64, 0, 1, .7], drives: [.64, .7, 1, 1] }
@@ -9284,7 +9286,7 @@ function panelLayoutTemplateTitle(id) {
   const title=window.edexPacks?.data.panels[id]?.label;
   if (title) return title;
   return window.edexI18n?.t?.(`actionPalette.template.${id}`) || {
-    standard: "Standard", diagnostics: "Systemdiagnose", terminal: "Terminal & Dateien"
+    media: "Media Center", standard: "Standard", diagnostics: "Systemdiagnose", terminal: "Terminal & Dateien"
   }[id];
 }
 
@@ -11495,7 +11497,7 @@ function paletteActions(t) {
   }
   for (const [id, meta] of Object.entries(PANEL_META)) {
     if (id === "status" || REMOVED_PANELS.has(id) || !panelEnabled(id)) continue;
-    add("panel", panelDisplayTitle(id), id + " " + meta.title, change(() => revealActionPanel(id)));
+    add("panel", panelDisplayTitle(id), id + " " + meta.title + (id === "media" ? " YouTube Mixer Audio Lautstärke" : ""), change(() => revealActionPanel(id)));
   }
   for (const id of state.themes) {
     add("theme", window.edexPacks?.label(id) || id, id, change(() => window.edex.themeStudioActivate(id)), id);

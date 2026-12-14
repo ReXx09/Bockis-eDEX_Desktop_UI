@@ -9,7 +9,7 @@ Die aktuelle Oberfläche kombiniert Terminal, Systemdesktop, Überwachungs-Panel
 Laufwerke, Datei-Container und Plugin-Module in einer frei anpassbaren
 Mehrmonitor-Ansicht.
 
-[![Bockis-eDEX Desktop UI – Release-Trailer ansehen](docs/screenshots/Screenshot%20Display-UI.png)](BOCKIS-v1.2.8.2-Release-Trailer.mp4)
+[![Bockis-eDEX Desktop UI – Release-Trailer ansehen](docs/screenshots/Screenshot%20Display-UI.png)]([BOCKIS-v1.2.8.2-Release-Trailer.mp4](https://www.youtube.com/watch?v=cxLP28Qogw8))
 
 **[▶ Release-Trailer v1.2.8.2 ansehen](BOCKIS-v1.2.8.2-Release-Trailer.mp4)** (MP4, ca. 23 MB)
 

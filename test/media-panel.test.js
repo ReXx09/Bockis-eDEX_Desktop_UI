@@ -1,0 +1,53 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { videoId } = require("../src/panels/media-panel");
+const { mixerArgs, configureMediaSession, registerMedia } = require("../lib/media-panel");
+
+test("media accepts video links but never arbitrary frame destinations", () => {
+  const id = "Ab_-CD12345";
+  for (const link of [id,"https://youtu.be/"+id+"?t=2","https://www.youtube.com/watch?v="+id,
+    "https://youtube.com/shorts/"+id, "https://m.youtube.com/live/"+id]) assert.equal(videoId(link),id);
+  for (const link of ["https://youtube.com.other/watch?v="+id,"file:///video","http://youtu.be/"+id,
+    "https://user@youtu.be/"+id, "https://youtu.be/"+id+"/watch","javascript:alert(1)","bad"]) assert.equal(videoId(link),null);
+});
+
+test("mixer sends only a session hash and typed bounded commands to the helper", () => {
+  const id = "B".repeat(64);
+  assert.deepEqual(mixerArgs(),["--mixer"]);
+  assert.deepEqual(mixerArgs({id,action:"mute",value:false}),["--mixer",id,"mute","0"]);
+  assert.deepEqual(mixerArgs({id,action:"volume",value:100}),["--mixer",id,"volume","100"]);
+  for (const value of [-1,101,0.2,"5",null,NaN]) assert.throws(()=>mixerArgs({id,action:"volume",value}));
+  assert.throws(()=>mixerArgs({id:"abc",action:"mute",value:true}));
+  assert.throws(()=>mixerArgs({id,action:"mute",value:1}));
+});
+
+test("media identity is scoped to the embed and registered once per session", () => {
+  let calls = 0, hook;
+  const session = {webRequest:{onBeforeSendHeaders(filter,listener){
+    assert.deepEqual(filter.urls,["https://www.youtube-nocookie.com/embed/*"]);
+    calls++; hook = listener;
+  }}};
+  configureMediaSession(session);
+  configureMediaSession(session);
+  assert.equal(calls,1);
+  const read = (resourceType,requestHeaders) => hook({resourceType,requestHeaders},res=>res.requestHeaders);
+  const headers = {};
+  read("subFrame",headers);
+  assert.equal(headers.Referer,"https://"+require("../package.json").build.appId+"/");
+  const existing = {referer:"original"};
+  read("subFrame",existing);
+  assert.deepEqual(existing,{referer:"original"});
+});
+
+test("media IPC requires a trusted desktop and encodes searches as a single parameter",async()=>{
+  const handlers = {};
+  registerMedia({ipcMain:{handle:(k,v)=>handlers[k]=v},requireTrustedWindow:event=>{
+    if(!event) throw Error("untrusted");
+  },shell:{openExternal:url=>url}});
+  assert.throws(()=>handlers["media-search"](null,"a"),/untrusted/);
+  await assert.rejects(handlers["media-mixer"](null),/untrusted/);
+  const query = "https://example.com/&v=abc";
+  const url = new URL(handlers["media-search"]({},query));
+  assert.equal(url.origin,"https://www.youtube.com");
+  assert.deepEqual([...url.searchParams],[["search_query",query]]);
+});
