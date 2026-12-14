@@ -11486,6 +11486,7 @@ function paletteActions(t) {
     "windows-style": "Windhawk Startmenü Start menu Explorer taskbar Vorschau Windows-Styling",
     performance: "Hardware CPU performance Hintergrundprozesse",
     presets: "Layout workspace Monitor Vorschau Vorlagen",
+    connect: "Plugin API Stream Deck Touch Portal Berechtigungen",
     packs: "Paketverwaltung packages updates",
     background: "wallpaper Hintergrundbild"
   };

@@ -23,6 +23,56 @@
     security.append(el('p',t('tokenHelp','Der vorhandene Token bleibt erhalten und wird nicht angezeigt. Kopiere ihn nur in die lokalen Plugin-Einstellungen. Die Zwischenablage kann von anderen Programmen gelesen werden. Keine Ports freigeben.'),'settings-view-help'));
     const tokenStatus=el('p',null,'settings-view-help');tokenStatus.setAttribute('role','status');
     const token=button(t('copy','Connect-Token kopieren'),()=>act(async()=>{try{await copy();tokenStatus.textContent=t('copied','Token in die Zwischenablage kopiert.');}catch{tokenStatus.textContent=t('readError','Connect-Aktion fehlgeschlagen.');}}));security.append(token,tokenStatus);
+    const plugins = section(t("pluginTitle","Plugin API v1"));
+    const help = el("p",t("pluginHelp"),"settings-view-help");
+    const input = el("textarea");
+    input.rows = 4;
+    input.maxLength = 4096;
+    input.style.width = "100%";
+    input.placeholder = '{"api":1,"id":"my-plugin","name":"My Plugin","version":"1.0.0","permissions":["panels.read"]}';
+    input.setAttribute("aria-label",t("pluginTitle"));
+    const feedback = el("p",null,"settings-view-help");
+    feedback.setAttribute("role","status");
+    const review = el("div");
+    const accessList = el("div");
+    const controls = el("div",null,"settings-performance-actions");
+    const describe = plugin => {
+      const row = el("div");
+      row.append(el("strong",plugin.name+" · "+plugin.version+" ("+plugin.id+")"));
+      const list = el("ul");
+      for (const scope of plugin.permissions) list.append(el("li",t(scope)));
+      row.append(list);
+      return row;
+    };
+    let request = 0;
+    async function manage(action,value) {
+      const ticket = ++request;
+      feedback.textContent = "";
+      review.replaceChildren();
+      try {
+        const result = await root.edex.pluginAccess(action,value);
+        if (disposed || ticket !== request) return;
+        if (action === "review") {
+          if (input.value !== value) return;
+          review.append(describe(result),button(t("pluginGrant"),()=>manage("grant",result)));
+          return;
+        }
+        if (action === "grant") {
+          input.value = "";
+          feedback.textContent = t("pluginCopied");
+        }
+        if (action === "revoke") feedback.textContent = t("pluginRevoked");
+        accessList.replaceChildren();
+        for (const plugin of result) {
+          const row = describe(plugin);
+          row.append(button(t("pluginRevoke"),()=>manage("revoke",plugin.id)));
+          accessList.append(row);
+        }
+      } catch { feedback.textContent = t("pluginError"); }
+    }
+    input.oninput = () => { review.replaceChildren(); feedback.textContent = ""; };
+    controls.append(button(t("pluginReview"),()=>manage("review",input.value)));
+    plugins.append(help,input,controls,review,feedback,accessList);
     const sample=section(t('hardware','Letzte über die API bereitgestellte Hardware-Daten'));
     sample.append(el('p',t('sampleHelp','Nur die letzte erfolgreiche API-Abfrage (auch eigener Test), keine zusätzliche Sensorabfrage. Keine Empfangsbestätigung des Tablets.'),'settings-view-help'));
     const data=el('div',null,'settings-performance-helper');sample.append(data);
@@ -48,7 +98,7 @@
     async function update(){const result=await read();if(active&&!disposed){status=result;render();}}
     async function updatePNG(){const result=await preview();if(!active||disposed)return;image.hidden=!result;if(result){image.src=result.dataUrl;pngStatus.textContent=`${result.width} × ${result.height} · ${time(result.modified)}`;}else{image.removeAttribute('src');pngStatus.textContent=t('pngMissing','Kein lokales PNG vorhanden. Save local preview im Plugin aktivieren.');}}
     async function act(fn){if(busy||!active||disposed)return;clear();busy=true;render();try{await fn();}catch{if(active&&!disposed)message.textContent=t('readError','Connect-Aktion fehlgeschlagen.');}finally{busy=false;if(!disposed){render();if(reenter&&active){reenter=false;act(async()=>{await update();await updatePNG();});}else schedule();}}}
-    function show(value){if(disposed||active===value)return;active=value;clear();if(active){if(busy)reenter=true;else act(async()=>{await update();await updatePNG();});}else{reenter=false;image.hidden=true;image.removeAttribute('src');}}
+    function show(value){if(disposed||active===value)return;active=value;clear();if(active){if(root.edex?.pluginAccess) manage("list");if(busy)reenter=true;else act(async()=>{await update();await updatePNG();});}else{reenter=false;image.hidden=true;image.removeAttribute('src');}}
     function visibility(){if(document.visibilityState==='hidden')clear();else if(active&&auto.checked)act(update);}
     document.addEventListener('visibilitychange',visibility);
     function dispose(){disposed=true;active=false;clear();document.removeEventListener('visibilitychange',visibility);image.removeAttribute('src');}

@@ -2,7 +2,7 @@
 from pathlib import Path
 import math as m, subprocess, sys, tempfile, wave
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont
 from functools import lru_cache
 import imageio_ffmpeg as ff
 base=Path(__file__).resolve().parents[1]
@@ -11,7 +11,7 @@ W,H,F=1920,1080,30
 scenes=[
 ('BOCKIS','eDEX Desktop UI','Dein Desktop. Deine Steuerung.','ROADMAP   /   VORSCHAU','CORE'),
 ('Media Center','1.2.11.0','YouTube, Windows-Mixer und Aktionssuche','IN ENTWICKLUNG','AUDIO'),
-('Plugin-API','1.2.12.0','Pakete verwalten und Rechte vergeben','GEPLANT','API'),
+('Plugin-API','1.2.12.0','Lokale Plugins gezielt freigeben','IN ENTWICKLUNG','API'),
 ('Stream Deck','1.2.12.1','Touch Portal und Stream Deck verbinden','GEPLANT','KEYS'),
 ('Wave Link','1.2.12.2','Audiokanäle und Denon AVR steuern','GEPLANT','MIX'),
 ('Discord','1.2.13.0','Rich Presence und weitere Panels','GEPLANT','CHAT')]
