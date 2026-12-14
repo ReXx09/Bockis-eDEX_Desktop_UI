@@ -9883,65 +9883,7 @@ function openSettings(focusPanel = "") {
     displayHeading?.remove();
     settingsTable.remove();
 
-    const originalNavigationTree = [
-      { id: "overview", label: "Übersicht", icon: "⌂", children: [{ id: "overview", label: "Control Center", panel: "overview", key: "overview" }] },
-      { id: "general", label: "Allgemein", icon: "⚙", children: [
-        { id: "language", label: "Sprache", panel: "language" },
-        { id: "interface", label: "Bedienoberfläche", panel: "interface", key: "interface" },
-        { id: "startup", label: "Start & Updates", panel: "startup" }
-      ] },
-      { id: "display", label: "Anzeige & Monitore", icon: "▣", children: [
-        { id: "display-info", label: "Auflösung & Skalierung", panel: "display-info", key: "displayInfo" }
-      ] },
-      { id: "zones", label: "Layout & Zonen", icon: "▦", children: [
-        { id: "layout", label: "Layout-Modus", panel: "layout", key: "layoutMode" },
-        { id: "scale-zone", label: "Skalierzone", panel: "scale-zone", key: "scaleZone" },
-        { id: "edge-zone", label: "Randzone", panel: "edge-zone", key: "edgeZone" },
-        { id: "grid", label: "Raster & Hintergrundraster", panel: "grid", key: "grid" },
-        { id: "live-grid", label: "Live Grid & Positionierung", panel: "live-grid", key: "liveGrid" }
-      ] },
-      { id: "modules", label: "Panels & Dock", icon: "▦", children: [
-        { id: "panels", label: "Panel-Einstellungen", panel: "panels" },
-        { id: "dock", label: "Dock", panel: "dock", key: "dock" }
-      ] },
-      { id: "presets", label: "Presets", icon: "▤", children: [
-        { id: "presets", label: "Presets", panel: "presets" },
-        { id: "packs", label: "Pakete", panel: "packs", key: "packs" }
-      ] },
-      { id: "studio", label: "Theme Studio", icon: "◉", children: [
-        { id: "background", label: "Theme & Hintergrund", panel: "background" },
-        { id: "theme-library", label: "Theme-Bibliothek", panel: "studio", section: "edex", anchor: "theme-library" },
-        { id: "studio-colors", label: "eDEX-Farben", panel: "studio", section: "edex", anchor: "edex-colors" },
-        { id: "studio-panels", label: "Fenster & Panels", panel: "studio", section: "edex", anchor: "panel-design" }
-      ] },
-      { id: "integrations", label: "Integrationen", icon: "◇", children: [
-        { id: "connect", label: "Touch Portal Connect", panel: "connect", key: "connect" },
-        { id: "extensions", label: "Rainmeter", panel: "extensions", key: "rainmeter" }
-      ] },
-      { id: "windows", label: "Windows-Integration", icon: "▣", children: [
-        { id: "windows-style", label: "Windows Style", panel: "studio", section: "windows", anchor: "windows-style-overview" },
-        { id: "windows-sync", label: "Windows-Synchronisierung", panel: "windows-sync" }
-      ] },
-      { id: "system", label: "System & Sicherheit", icon: "⛨", children: [
-        { id: "performance", label: "Leistung & Diagnose", panel: "performance", key: "performance" },
-        { id: "profiles", label: "Profile & Wiederherstellung", panel: "studio", section: "profiles", anchor: "profiles" },
-        { id: "other", label: "Weitere Einstellungen", panel: "other", key: "other" }
-      ] },
-      { id: "help", label: "Hilfe & Einführung", icon: "?", children: [
-        { id: "tours", label: "Touren & Hilfe", panel: "tours" }
-      ] }
-    ];
-    // Keep an explicit catch-all visible only when an unclassified control exists.
-    if (!rowTables.has("other")) originalNavigationTree.find(c => c.id === "system").children.pop();
-    const groupPages = id => originalNavigationTree.find(c => c.id === id).children;
-    const navigationTree = [
-      {id:"general", label:"Allgemein", icon:"⚙", children:[...groupPages("overview"),...groupPages("general"),...groupPages("display")]},
-      {id:"zones", label:"Arbeitsfläche", icon:"▦", children:groupPages("zones")},
-      {id:"modules", label:"Panels & Dock", icon:"▣", children:groupPages("modules")},
-      {id:"studio", label:"Design", icon:"◉", children:groupPages("studio")},
-      {id:"system", label:"System", icon:"◇", children:[...groupPages("windows"),...groupPages("integrations"),...groupPages("system").filter(c=>c.id!=="profiles")]},
-      {id:"presets", label:"Verwaltung", icon:"▤", children:[...groupPages("presets"),...groupPages("system").filter(c=>c.id==="profiles"),...groupPages("help")]}
-    ];
+    const navigationTree = settingsNavigationTree(rowTables.has("other"));
     const modeLabel = document.createElement("label"); modeLabel.className="settings-clean-mode";
     const modeInput = document.createElement("input"); modeInput.type="checkbox"; modeInput.checked=false;
     const modeText = document.createElement("span"); modeText.textContent=translated("settings.clean.expert", "Expertenmodus");
@@ -10016,7 +9958,7 @@ function openSettings(focusPanel = "") {
         button.type = "button";
         button.className = "settings-submenu";
         button.dataset.submenu = child.id;
-        button.dataset.i18n = child.key ? `settings.nav.${child.key}` : ({"language":"settings.nav.language","presets":"settings.nav.presets","startup":"settings.nav.startup","tours":"settings.nav.tours","layout":"settings.nav.layout","background":"settings.nav.background","panels":"settings.nav.panels","extensions":"settings.nav.extensions","theme-library":"settings.nav.library","studio-colors":"settings.nav.colors","studio-panels":"settings.nav.design","windows-style":"settings.nav.windowsStyle","windows-sync":"settings.nav.sync","profiles":"settings.nav.profiles"})[child.id];
+        button.dataset.i18n = settingsNavigationKey(child);
         button.textContent = translated(button.dataset.i18n, child.label);
         button.setAttribute("aria-current", "false");
         button.setAttribute("aria-controls", `settings-page-${child.panel}`);
@@ -11169,6 +11111,72 @@ function openSettings(focusPanel = "") {
   };
 }
 
+function settingsNavigationTree(includeOther = false) {
+  const originalNavigationTree = [
+    { id: "overview", label: "Übersicht", icon: "⌂", children: [{ id: "overview", label: "Control Center", panel: "overview", key: "overview" }] },
+    { id: "general", label: "Allgemein", icon: "⚙", children: [
+      { id: "language", label: "Sprache", panel: "language" },
+      { id: "interface", label: "Bedienoberfläche", panel: "interface", key: "interface" },
+      { id: "startup", label: "Start & Updates", panel: "startup" }
+    ] },
+    { id: "display", label: "Anzeige & Monitore", icon: "▣", children: [
+      { id: "display-info", label: "Auflösung & Skalierung", panel: "display-info", key: "displayInfo" }
+    ] },
+    { id: "zones", label: "Layout & Zonen", icon: "▦", children: [
+      { id: "layout", label: "Layout-Modus", panel: "layout", key: "layoutMode" },
+      { id: "scale-zone", label: "Skalierzone", panel: "scale-zone", key: "scaleZone" },
+      { id: "edge-zone", label: "Randzone", panel: "edge-zone", key: "edgeZone" },
+      { id: "grid", label: "Raster & Hintergrundraster", panel: "grid", key: "grid" },
+      { id: "live-grid", label: "Live Grid & Positionierung", panel: "live-grid", key: "liveGrid" }
+    ] },
+    { id: "modules", label: "Panels & Dock", icon: "▦", children: [
+      { id: "panels", label: "Panel-Einstellungen", panel: "panels" },
+      { id: "dock", label: "Dock", panel: "dock", key: "dock" }
+    ] },
+    { id: "presets", label: "Presets", icon: "▤", children: [
+      { id: "presets", label: "Presets", panel: "presets" },
+      { id: "packs", label: "Pakete", panel: "packs", key: "packs" }
+    ] },
+    { id: "studio", label: "Theme Studio", icon: "◉", children: [
+      { id: "background", label: "Theme & Hintergrund", panel: "background" },
+      { id: "theme-library", label: "Theme-Bibliothek", panel: "studio", section: "edex", anchor: "theme-library" },
+      { id: "studio-colors", label: "eDEX-Farben", panel: "studio", section: "edex", anchor: "edex-colors" },
+      { id: "studio-panels", label: "Fenster & Panels", panel: "studio", section: "edex", anchor: "panel-design" }
+    ] },
+    { id: "integrations", label: "Integrationen", icon: "◇", children: [
+      { id: "connect", label: "Touch Portal Connect", panel: "connect", key: "connect" },
+      { id: "extensions", label: "Rainmeter", panel: "extensions", key: "rainmeter" }
+    ] },
+    { id: "windows", label: "Windows-Integration", icon: "▣", children: [
+      { id: "windows-style", label: "Windows Style", panel: "studio", section: "windows", anchor: "windows-style-overview" },
+      { id: "windows-sync", label: "Windows-Synchronisierung", panel: "windows-sync" }
+    ] },
+    { id: "system", label: "System & Sicherheit", icon: "⛨", children: [
+      { id: "performance", label: "Leistung & Diagnose", panel: "performance", key: "performance" },
+      { id: "profiles", label: "Profile & Wiederherstellung", panel: "studio", section: "profiles", anchor: "profiles" },
+      { id: "other", label: "Weitere Einstellungen", panel: "other", key: "other" }
+    ] },
+    { id: "help", label: "Hilfe & Einführung", icon: "?", children: [
+      { id: "tours", label: "Touren & Hilfe", panel: "tours" }
+    ] }
+  ];
+  // Keep an explicit catch-all visible only when an unclassified control exists.
+  if (!includeOther) originalNavigationTree.find(c => c.id === "system").children.pop();
+  const groupPages = id => originalNavigationTree.find(c => c.id === id).children;
+  return [
+    {id:"general", label:"Allgemein", icon:"⚙", children:[...groupPages("overview"),...groupPages("general"),...groupPages("display")]},
+    {id:"zones", label:"Arbeitsfläche", icon:"▦", children:groupPages("zones")},
+    {id:"modules", label:"Panels & Dock", icon:"▣", children:groupPages("modules")},
+    {id:"studio", label:"Design", icon:"◉", children:groupPages("studio")},
+    {id:"system", label:"System", icon:"◇", children:[...groupPages("windows"),...groupPages("integrations"),...groupPages("system").filter(c=>c.id!=="profiles")]},
+    {id:"presets", label:"Verwaltung", icon:"▤", children:[...groupPages("presets"),...groupPages("system").filter(c=>c.id==="profiles"),...groupPages("help")]}
+  ];
+}
+
+function settingsNavigationKey(child) {
+  return child.key ? `settings.nav.${child.key}` : ({"language":"settings.nav.language","presets":"settings.nav.presets","startup":"settings.nav.startup","tours":"settings.nav.tours","layout":"settings.nav.layout","background":"settings.nav.background","panels":"settings.nav.panels","extensions":"settings.nav.extensions","theme-library":"settings.nav.library","studio-colors":"settings.nav.colors","studio-panels":"settings.nav.design","windows-style":"settings.nav.windowsStyle","windows-sync":"settings.nav.sync","profiles":"settings.nav.profiles"})[child.id];
+}
+
 function rebuildWorkspace() {
   state.layout = window.edexMonitorLayout.normalizeLayout(state.layout, state.settings);
   buildLayout();
@@ -11433,6 +11441,82 @@ async function runOrganize() {
   }
 }
 
+async function revealActionPanel(id) {
+  if (!panelEnabled(id)) return openSettings("panels");
+  if (id === "dock") return dockEnabled() ? openSettings("dock") : addPanel(id);
+  const previous = state.layout[id];
+  if (!previous) return addPanel(id);
+  if (previous.minimized) {
+    const restored = { ...previous, minimized: false };
+    state.layout[id] = restored;
+    try {
+      if (!await persistLayout()) throw new Error(window.edexI18n.t("actionPalette.failed"));
+    } catch (error) {
+      if (state.layout[id] === restored) state.layout[id] = previous;
+      throw error;
+    }
+    rebuildWorkspace();
+  }
+  const card = document.getElementById("card_" + id);
+  if (!card) return;
+  card.style.zIndex = String(++state.zTop);
+  if (!card.hasAttribute("tabindex")) card.tabIndex = -1;
+  const target = id === "filesearch" && document.getElementById("fs_query");
+  (target || card).focus({ preventScroll: true });
+  card.animate?.([{ outline: "2px solid currentColor" }, { outline: "2px solid transparent" }], 850);
+}
+
+function paletteActions(t) {
+  const entries = [];
+  const installed = window.edexPacks?.data.installed || [];
+  const owners = new Map(installed.flatMap(pack => pack.items.map(item => [item.id, pack.name])));
+  const add = (kind, title, keywords, run, id) => {
+    const category = t(kind, kind);
+    const detail = [category, owners.get(id)].filter(Boolean).join(" · ");
+    entries.push({ title, detail, keywords: detail + " " + keywords, run });
+  };
+  const change = run => async () => {
+    if (document.getElementById("settingsEditor")) return toast(t("closeSettings"));
+    const result = await run();
+    if (result?.warning) toast(result.warning);
+  };
+  const aliases = {
+    "windows-style": "Windhawk Startmenü Start menu Explorer taskbar Vorschau Windows-Styling",
+    performance: "Hardware CPU performance Hintergrundprozesse",
+    presets: "Layout workspace Monitor Vorschau Vorlagen",
+    packs: "Paketverwaltung packages updates",
+    background: "wallpaper Hintergrundbild"
+  };
+  for (const group of settingsNavigationTree()) {
+    for (const page of group.children) {
+      const title = window.edexI18n?.t?.(settingsNavigationKey(page)) || page.label;
+      add("settings", title, [group.label, page.label, page.id, aliases[page.id]].join(" "), () => openSettings(page.id));
+    }
+  }
+  for (const [id, meta] of Object.entries(PANEL_META)) {
+    if (id === "status" || REMOVED_PANELS.has(id) || !panelEnabled(id)) continue;
+    add("panel", panelDisplayTitle(id), id + " " + meta.title, change(() => revealActionPanel(id)));
+  }
+  for (const id of state.themes) {
+    add("theme", window.edexPacks?.label(id) || id, id, change(() => window.edex.themeStudioActivate(id)), id);
+  }
+  for (const {id, label, pack} of state.wallpapers) {
+    const title = pack ? label : window.edexI18n?.t?.("settings.design.wallpaper." + id) || label;
+    add("wallpaper", title, "wallpaper " + label + " " + id,
+      change(() => window.edex.saveSettings({ selectWallpaper: id })), id);
+  }
+  for (const pack of installed) {
+    add("package", pack.name, [pack.id, pack.type, ...pack.items.map(item => item.label)].join(" "), () => {
+      openSettings("packs");
+      document.getElementById("settingsEditor")?.closest(".settings-modal")?.__packManager?.selectInstalled(pack.id);
+    });
+  }
+  for (const id of Object.keys(panelLayoutTemplates)) {
+    add("templates", panelLayoutTemplateTitle(id), id, () => openPanelLayoutTemplate(id), id);
+  }
+  return entries;
+}
+
 function actionPaletteRank(entries, query) {
   const normalize = value => String(value).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const search = normalize(query).trim();
@@ -11456,22 +11540,15 @@ function openActionPalette() {
   if (document.querySelector("dialog[open]") || liveGridSession) return;
   window.edexRendererPanels?.closeCardMenus?.();
   const t = (key, fallback) => window.edexI18n?.t?.(`actionPalette.${key}`) || fallback;
-  const previews = () => openSettings("presets");
   const entries = [
-    { title: t("windows", "Windows-Styling"), keywords: "Windhawk Startmenü Start menu Explorer taskbar Vorschau", run: () => openSettings("windows-style") },
-    { title: t("presets", "Presets und Vorlagen"), keywords: "Layout workspace Monitor Vorschau", run: previews },
-    { title: t("performance", "Leistung & Diagnose"), keywords: "Hardware CPU performance Hintergrundprozesse", run: () => openSettings("performance") },
     { title: t("files", "Dateisuche öffnen"), keywords: "Schnellsuche files search", run: () => {
-      const input = document.getElementById("fs_query");
-      if (input) input.focus();
-      else openAddPicker();
+      if (document.getElementById("settingsEditor")) return toast(t("closeSettings"));
+      return revealActionPanel("filesearch");
     } },
     { title: t("add", "Container hinzufügen"), keywords: "Panels Widgets picker", run: () => openAddPicker() },
-    ...Object.keys(panelLayoutTemplates).map(id => ({
-      title: panelLayoutTemplateTitle(id), keywords: t("templates", "Panel-Vorlagen"), run: () => openPanelLayoutTemplate(id)
-    })),
+    ...paletteActions(t),
     ...(state.settings.presets || []).map(preset => ({
-      title: preset.name, keywords: t("presets", "Presets und Vorlagen"), run: () => {
+      title: preset.name, detail: t("presets"), keywords: t("presets", "Presets und Vorlagen"), run: () => {
         openSettings("presets");
         const select = document.getElementById("set-preset");
         if (!select) return;
@@ -11515,6 +11592,11 @@ function openActionPalette() {
       const row = document.createElement("button");
       row.type = "button";
       row.textContent = entry.title;
+      if (entry.detail) {
+        const detail = document.createElement("small");
+        detail.textContent = entry.detail;
+        row.append(detail);
+      }
       row.onclick = () => { operation = entry.run; dialog.close(); };
       list.append(row);
       return row;
@@ -11537,7 +11619,7 @@ function openActionPalette() {
     dialog.remove();
     document.dispatchEvent(new Event("edex:dialog-change"));
     if (previous?.isConnected) previous.focus({ preventScroll: true });
-    operation?.();
+    if (operation) Promise.resolve().then(operation).catch(error => toast(error?.message || t("failed")));
   }, { once: true });
   document.body.append(dialog);
   dialog.showModal();

@@ -183,7 +183,16 @@
         status.textContent=(action==='online'?t('unavailable')+' ':'')+String(err.message||err).replace(/^Error invoking remote method '[^']+': (Error: )?/,'').slice(0,240);
       }finally{busy=false;render();}
     }
-    return {show(visible){active=visible;if(visible)render();else detail.replaceChildren();},refresh:render};
+    return {
+      selectInstalled(id) {
+        if (busy || !reg.data.installed.some(pack => pack.id === id)) return;
+        type.value = 'all';
+        view = 'installed';
+        selection = id;
+        selectedItem = '';
+        render();
+      },
+      show(visible){active=visible;if(visible)render();else detail.replaceChildren();},refresh:render};
   }
   root.edexPackManager={attach,register,replaceOptions};
 })(window);

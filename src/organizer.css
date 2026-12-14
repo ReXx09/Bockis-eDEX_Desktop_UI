@@ -5723,7 +5723,8 @@ dialog.action-palette {
 .action-palette h2 {margin:0 0 .65rem;}
 .action-palette input {width:100%;margin-bottom:.55rem;}
 .action-palette-list {display:grid;gap:.28rem;max-height:42vh;overflow:auto;}
-.action-palette-list button {text-align:left;}
+.action-palette-list button {display:flex;align-items:center;justify-content:space-between;gap:1rem;text-align:left;overflow-wrap:anywhere;white-space:normal;}
+.action-palette-list small {opacity:.8;text-align:right;font-size:.8em;}
 .action-palette-list button.is-active,
 .settings-template-cards button[aria-pressed="true"] {outline:1px solid currentColor;outline-offset:-3px;background:#1a3b4b;}
 .action-palette [role="status"]:empty {display:none;}

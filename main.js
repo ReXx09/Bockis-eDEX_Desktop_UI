@@ -2217,6 +2217,18 @@ ipcMain.handle("save-settings", (event, patch) => {
   }
   const allDisplays = patch.applyLayoutToAllDisplays === true;
   const globalPatch = monitorLayout.scopedPatch(settings, patch, allDisplays ? listDisplays().map(d => d.id) : [displayId]);
+  // Resolve the target against the latest settings so another display's changes survive.
+  if (Object.hasOwn(globalPatch, "selectWallpaper")) {
+    const id = globalPatch.selectWallpaper;
+    if (Object.keys(patch).length !== 1 || typeof id !== "string" ||
+        (!WALLPAPERS.some(item => item.id === id) && !packRegistry.scene(id))) {
+      throw new Error("Unbekannter Hintergrund");
+    }
+    delete globalPatch.selectWallpaper;
+    if (settings.desktopSyncAcrossDisplays === false) {
+      globalPatch.displayWallpapers = { ...settings.displayWallpapers, [displayId]: id };
+    } else globalPatch.wallpaper = id;
+  }
   delete globalPatch.applyLayoutToAllDisplays;
   if (Object.prototype.hasOwnProperty.call(globalPatch, "hardwareSetupPatch")) {
     const { initial, draft } = globalPatch.hardwareSetupPatch || {};
