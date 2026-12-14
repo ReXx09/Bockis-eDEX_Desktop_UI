@@ -410,3 +410,17 @@
 .bockis-studio .studio-design-hover-note{margin:0 0 8px;padding:5px 8px;border-left:2px solid #72eaff;color:#b7f5ff;background:#142b36;font-size:12px;line-height:1.4;overflow-wrap:anywhere;}
 .bockis-studio .studio-design-hover-note[hidden]{display:none!important;}
 .settings-ux44 .settings-layout-preview[data-preview-page="studio-panels"] .studio-design-hover-note{order:-2;}
+
+.bockis-studio .style3-workspace-external {grid-template-columns: minmax(0, 1fr);}
+.bockis-studio .style3-workspace-external .style3-actions {grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));}
+.bockis-studio .style3-visual[hidden] {display: none;}
+.bockis-studio .style3-visual-central .studio-style3-demo {min-height: 0; padding: 10px; font-size: 12px;}
+.bockis-studio .style3-visual-central .style3-start-sample {gap: 7px; padding: 8px;}
+.bockis-studio .style3-visual-central .style3-start-group {gap: 4px;}
+.bockis-studio .style3-visual-central .studio-style3-demo button {min-height: 26px;}
+.bockis-studio .style3-preview-delta {margin: 0; padding: 7px 10px; overflow-wrap: anywhere; font-size: .85em;}
+.bockis-studio .style3-visual-central .style3-phone-sample {min-height: 65px;}
+@container settings-workspace (max-width: 1049px) {
+  .settings-preview-slot[data-preview-slot="windows"] .style3-visual-central .studio-style3-demo {padding: 5px;}
+  .settings-preview-slot[data-preview-slot="windows"] .style3-visual-central .style3-start-sample {gap: 4px; padding: 5px;}
+}

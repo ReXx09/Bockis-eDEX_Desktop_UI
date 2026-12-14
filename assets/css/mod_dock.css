@@ -106,27 +106,24 @@
 }
 
 .task-dock-panel .dock-item {
+    --task-icon-size: 2.7rem;
     min-width: 4.6rem;
     min-height: 4.2rem;
     max-width: 6.8rem;
     font-size: clamp(0.7rem, calc(var(--fs) * 0.65), 0.85rem);
 }
 
-.task-dock-panel .dock-item-icon {
-    width: 2.7rem;
-    height: 2.7rem;
+.task-dock-panel .dock-item > .dock-item-icon {
+    width: var(--task-icon-size);
+    height: var(--task-icon-size);
 }
 
 #card_taskdock[data-taskdock-tile-size="compact"] .dock-item {
+    --task-icon-size: 2rem;
     min-width: 3.8rem;
     min-height: 3.6rem;
     max-width: 5.6rem;
     padding: 0.15rem 0.25rem;
-}
-
-#card_taskdock[data-taskdock-tile-size="compact"] .dock-item-icon {
-    width: 2rem;
-    height: 2rem;
 }
 
 #card_taskdock[data-taskdock-tile-size="compact"] .dock-item-label {
@@ -134,15 +131,11 @@
 }
 
 #card_taskdock[data-taskdock-tile-size="large"] .dock-item {
+    --task-icon-size: 3.3rem;
     min-width: 5.5rem;
     min-height: 5.2rem;
     max-width: 8rem;
     padding: 0.25rem 0.4rem;
-}
-
-#card_taskdock[data-taskdock-tile-size="large"] .dock-item-icon {
-    width: 3.3rem;
-    height: 3.3rem;
 }
 
 #card_taskdock[data-taskdock-tile-size="large"] .dock-item-label {
@@ -323,6 +316,7 @@
 .dock-item-icon-image { object-fit: contain; }
 
 .dock-item-icon-cpu { background-image: url("../icons/dock/cpu.png"); }
+.dock-item-icon-gpu { background-image: url("../icons/dock/gpu.png"); }
 .dock-item-icon-desktop { background-image: url("../icons/dock/desktop.png"); }
 .dock-item-icon-processes { background-image: url("../icons/dock/prozesse.png"); }
 .dock-item-icon-clock { background-image: url("../icons/dock/uhr.png"); }

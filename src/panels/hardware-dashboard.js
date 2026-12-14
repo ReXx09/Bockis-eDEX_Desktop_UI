@@ -64,8 +64,12 @@
       }
       return null;
     };
+    const corePattern = /^(?:CPU )?(?:(?:P|E)[ -]?)?Core\s*#?\d+(?:\s*\((?:T\d+|P-Core|E-Core)\))?(?:\s*\(T\d+\))?$/i;
+    const readings = (list, type, pattern) => list
+      .filter(sensor => sensor.sensorType === type && pattern.test(sensorName(sensor)))
+      .map(sensor => ({ label: sensorName(sensor), value: sensor.value }));
     const coreAggregate = (list, type, reducer) => {
-      const values = list.filter(sensor => sensor.sensorType === type && /^(?:CPU )?(?:(?:P|E)[ -]?)?Core\s*#?\d+(?:\s*\((?:T\d+|P-Core|E-Core)\))?(?:\s*\(T\d+\))?$/i.test(sensorName(sensor))).map(sensor => sensor.value);
+      const values = readings(list, type, corePattern).map(sensor => sensor.value);
       return values.length ? reducer(values) : null;
     };
     const dataGb = (list, patterns) => {
@@ -176,7 +180,10 @@
     for (const device of networks) applyMapping(snapshot, mappings, "network", device, device.id);
     for (const device of storage) applyMapping(snapshot, mappings, "storage", device, device.id);
     for(const drive of drives) if(finite(drive.temperature)&&drive.temperatureSource==="HWiNFO") storage.push({id:`hwinfo:${drive.name}`,name:`${drive.name} · HWiNFO`,temperature:drive.temperature,temperatureSource:"HWiNFO"});
-    return { cpu, gpu, gpus, gpuId: gpuDevice?.id, ram, vram, board, networks, storage, drives };
+    return { cpu, gpu, gpus, gpuId: gpuDevice?.id, ram, vram, board, networks, storage, drives,
+      cpuTemperatures: readings(cpuSensors, "Temperature", corePattern),
+      gpuTemperatures: readings(gpuSensors, "Temperature", /./),
+      gpuLoads: readings(gpuSensors, "Load", /./) };
   }
 
   function gaugeTone(kind, value, max = 100) {
@@ -430,7 +437,11 @@
     editor.querySelector("[data-mapping-reset]").onclick = () => save(rows.map(row => [row.key, ""]));
   }
 
-  function render(root, snapshot) {
+  function buildCurrentModel(snapshot) {
+    return buildModel(snapshot, options.gpuId, options.sensorMappings);
+  }
+
+  function render(root, snapshot, currentModel) {
     if (!root || !snapshot) return;
     if (!root.isConnected) return;
     snapshots.set(root, snapshot);
@@ -438,7 +449,7 @@
     if (!setup && root.hardwareSetup) root.hardwareSetup = null;
     const dashboard = root.querySelector("[data-hardware-dashboard]");
     if (!dashboard) return;
-    const model = buildModel(snapshot, options.gpuId, options.sensorMappings);
+    const model = currentModel || buildCurrentModel(snapshot);
     const draft = setup?.overviewDraft;
     const setupModel = draft && setup.querySelector("details.hardware-diagnostics[open]") ? buildModel(snapshot,draft.gpuId,draft.sensorMappings) : model;
     availableNetworks = model.networks;
@@ -575,7 +586,7 @@
   }
 
   function refreshSetup(root) {const snap=snapshots.get(root);if(snap)render(root,snap);}
-  const api = { refreshSetup, candidatesFor, mappingKey, buildModel, markup, setupMarkup, attachSetup, render, configure, availableNetworkAdapters };
+  const api = { refreshSetup, candidatesFor, mappingKey, buildModel, buildCurrentModel, gauge, markup, setupMarkup, attachSetup, render, configure, availableNetworkAdapters };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.edexHardwareDashboard = api;
 })();

@@ -43,7 +43,7 @@
     const observer=new MutationObserver(()=>sync());observer.observe(select,{attributes:true,attributeFilter:['disabled']});
     sync();return {host,clear,collapse(){host.open=false;clear();},refresh:()=>sync(true),dispose(){disposed=true;clear();document.removeEventListener('pointerdown',outsideClick);observer.disconnect();select.removeEventListener('input',onInput);select.removeEventListener('change',onInput);select.hidden=false;host.remove();}};
   }
-  function wallpaperSample(node,value,colors,grid){const img=document.createElement('img');img.alt='';img.draggable=false;img.src=root.edexBackgroundDesigns.sampleImage(value,colors,grid,160,90);node.append(img);}
+  function wallpaperSample(node,value,colors,grid){const img=document.createElement('img');img.alt='';img.draggable=false;if(root.edexBackgroundDesigns.sceneFor(value))img.className='scene-thumbnail';img.src=root.edexBackgroundDesigns.sampleImage(value,colors,grid,160,90);node.append(img);}
   function dockSample(node,value,label){const shape=document.createElement('span');shape.className='settings-design-dock';shape.dataset.frame=value;const dots=document.createElement('span');dots.className='settings-design-dock-dots';for(let i=0;i<5;i++)dots.append(document.createElement('i'));shape.append(dots);if(label){const text=document.createElement('span');text.className='settings-design-label settings-design-dock-label';text.textContent=label;shape.append(text);}node.append(shape);}
   root.edexDesignPicker={attach,wallpaperSample,dockSample};
 })(window);

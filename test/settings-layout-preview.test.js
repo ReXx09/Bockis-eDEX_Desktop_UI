@@ -244,7 +244,7 @@ test('responsive preview uses actual CSS dimensions for supported panels', () =>
   assert.doesNotMatch(rule, /scale:/);
   assert.equal(responsiveRule({ x: 0, y: 0, w: 0, h: 1 }, '0'), null);
   const code = fs.readFileSync(require.resolve('../src/renderer/settings-layout-preview'), 'utf8');
-  assert.match(code, /RESPONSIVE_PANELS=new Set\(\['clock','cpu','ram','hwinfo'\]\)/);
+  assert.match(code, /RESPONSIVE_PANELS=new Set\(\['clock','cpu','gpu','ram','hwinfo'\]\)/);
   assert.match(code, /if\(responsive&&!RESPONSIVE_PANELS.has\(rect.id\)\)continue/);
 });
 
@@ -265,4 +265,39 @@ test('direct pixel margin rounds to grid, clamps to available cells, permits rep
  const m={width:1920,height:1080,grid:32,margins:{left:4,right:4,top:2,bottom:2},enabled:true};
  assert.equal(zonePixels(m,'left',145),5);assert.equal(zonePixels(m,'left',99999),45);assert.equal(zonePixels(m,'bottom',99999),29);
  assert.equal(zonePixels(m,'top',-1),0);assert.equal(zonePixels(m,'top',''),null);assert.equal(zonePixels(m,'top','abc'),null);assert.equal(zonePixels({...m,enabled:false},'left',100),null);
+});
+
+test('embedded Windows styling uses the shared preview slot', () => {
+  const shell = fs.readFileSync(require.resolve('../src/renderer/settings-layout-preview'), 'utf8');
+  const studio = fs.readFileSync(require.resolve('../src/theme-studio'), 'utf8');
+  const workspace = fs.readFileSync(require.resolve('../src/windows-style-workspace'), 'utf8');
+  assert.match(shell, /if\(page==='windows-style'\)return 'windows'/);
+  assert.match(shell, /function updateMode\(\)\s*\{\s*host.hidden = false/);
+  assert.match(studio, /previewHost: centralWindows/);
+  assert.match(workspace, /if \(previewHost\) \{[\s\S]*?previewHost.append\(visual, catalogPanel\)/);
+  assert.match(workspace, /visual.hidden = catalog;\s*catalogPanel.hidden = !catalog/);
+});
+
+test('all four resize corners preserve the opposite anchor on the grid', () => {
+  const panel = { dataset: { panelId: 'clock' }, offsetLeft: 128, offsetTop: 128, offsetWidth: 128, offsetHeight: 128 };
+  const nodes = [panel];
+  const state = { settings: { windowZoneEnabled: false }, layout: { clock: {} } };
+  const context = {
+    window: { edexRendererState: state, innerWidth: 640, innerHeight: 640 },
+    document: { getElementById: () => null, querySelectorAll: () => nodes },
+    gridSize: () => 32, snapGap: () => 32
+  };
+  vm.runInNewContext(source, context);
+  const layout = context.window.edexDesktopLayout;
+  const original = { x: 128, y: 128, w: 128, h: 128 };
+  const rect = ({ x, y, w, h }) => [x,y,w,h];
+  assert.deepEqual(rect(layout.magneticResize(panel, original, { x: -64, y: -64 }, 'nw', 64, 64)), [64,64,192,192]);
+  assert.deepEqual(rect(layout.magneticResize(panel, original, { x: 64, y: -64 }, 'ne', 64, 64)), [128,64,192,192]);
+  assert.deepEqual(rect(layout.magneticResize(panel, original, { x: -64, y: 64 }, 'sw', 64, 64)), [64,128,192,192]);
+  assert.deepEqual(rect(layout.magneticResize(panel, original, { x: 64, y: 64 }, 'se', 64, 64)), [128,128,192,192]);
+  assert.deepEqual(rect(layout.magneticResize(panel, original, { x: -300, y: -300 }, 'nw', 64, 64)), [0,0,256,256]);
+  nodes.push({ offsetLeft: 32, offsetTop: 128, offsetWidth: 64, offsetHeight: 128 });
+  const result = layout.magneticResize(panel, original, { x: -96, y: 0 }, 'sw', 64, 64);
+  assert.ok(result.x >= 96);
+  assert.equal(result.x + result.w, 256);
 });

@@ -160,3 +160,120 @@ test("portable desktop favorites survive export-style normalization", () => {
   ] });
   assert.deepEqual(data.favorites, ["desktop://Doom.lnk", "C:\\Users\\Test\\Desktop\\Launcher.lnk"]);
 });
+
+test('category drop stores only the tile assignment and preserves its custom appearance', async () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const data = {
+    version: 1, categories: [{ id: 'c_games', name: 'Games' }], favorites: [],
+    items: { 'desktop://example.txt': { category: '', color: '#123456', icon: '⭐' } }
+  };
+  let saved;
+  const window = {
+    edexRendererState: { bootstrap: { desktop: 'C:\\Desktop' } },
+    edex: {
+      desktopCustomGet: async () => ({ data, revision: 'original' }),
+      desktopCustomSave: async (next, revision) => {
+        assert.equal(revision, 'original');
+        saved = next;
+        return { data: next, revision: 'updated' };
+      }
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/renderer/desktop-customizations'), 'utf8'), { window });
+  const item = { path: 'C:\\Desktop\\Example.txt' };
+  const editor = window.edexDesktopCustomizations;
+  assert.equal(await editor.assignCategory(item, 'c_games'), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.items)), {
+    'desktop://example.txt': { category: 'c_games', color: '#123456', icon: '⭐' }
+  });
+  assert.equal(await editor.assignCategory(item, 'c_games'), false);
+  await assert.rejects(editor.assignCategory(item, 'all'), /nicht mehr verfügbar/);
+});
+
+test('dragging over a desktop category highlights it and releases without starting an OS file move', () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const source = fs.readFileSync(require.resolve('../src/renderer/folder-panel'), 'utf8');
+  const start = source.indexOf('  function bindNativeFileDrag(');
+  const end = source.indexOf('\n  function promptTextInput(', start);
+  const classList = () => {
+    const classes = new Set();
+    return { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name) };
+  };
+  const node = {
+    classList: classList(), style: {}, setAttribute() {}, querySelectorAll: () => [],
+    addEventListener: (_, listener) => { node.down = listener; }
+  };
+  const category = { classList: classList(), dataset: { deskFilter: 'c_games' } };
+  const hover = { closest: () => category };
+  const desktop = { contains: target => target === hover, querySelector: () => category };
+  const stage = { closest: () => desktop };
+  const listeners = new Map();
+  const window = {
+    addEventListener: (key, fn) => listeners.set(key, fn),
+    removeEventListener: key => listeners.delete(key),
+    dispatchEvent() {},
+    edex: { startFileDrag: () => assert.fail('category drops must not start an OS file move') }
+  };
+  const sandbox = {
+    window, Event, Date: { now: () => elapsed }, canNativeFileItem: () => true,
+    fileStageRoot: x => x, clearStageSelection() {}, showFileDragGhost() {}, moveFileDragGhost() {}, hideFileDragGhost() {},
+    document: { elementFromPoint: () => hover, body: { classList: classList() } }
+  };
+  let elapsed = 0;
+  let assigned;
+  vm.runInNewContext(source.slice(start, end), sandbox);
+  const item = { path: 'C:\\Desktop\\Example.txt' };
+  sandbox.bindNativeFileDrag(node, item, stage, (entry, id) => { assigned = { entry, id }; });
+  node.down({ button: 0, clientX: 0, clientY: 0 });
+  elapsed = 400;
+  listeners.get('pointermove')({ clientX: 40, clientY: 0 });
+  assert.equal(category.classList.contains('category-drop-target'), true);
+  listeners.get('pointerup')({ clientX: 40, clientY: 0, preventDefault() {}, stopImmediatePropagation() {} });
+  assert.equal(category.classList.contains('category-drop-target'), false);
+  assert.equal(assigned.entry, item);
+  assert.equal(assigned.id, 'c_games');
+});
+
+test('cancelled category drop leaves the assignment and filter untouched', async () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const source = fs.readFileSync(require.resolve('../src/renderer.js'), 'utf8');
+  const start = source.indexOf('let desktopCategoryDropPending = false;');
+  const end = source.indexOf('\nfunction bindDeskFilters(', start);
+  let accepted = false;
+  let saves = 0;
+  let filterClicks = 0;
+  const sandbox = {
+    window: { edexDesktopCustomizations: {
+      categories: () => [{ id: 'c_games', name: 'Games' }],
+      matches: () => false,
+      assignCategory: async () => { saves++; return true; }
+    } },
+    showThemedConfirmDialog: async ({ message }) => { assert.match(message, /Example\.txt.*Games/); return accepted; },
+    document: { querySelectorAll: () => [{ dataset: { deskFilter: 'c_games' }, click: () => filterClicks++, focus() {} }] }
+  };
+  vm.runInNewContext(source.slice(start, end), sandbox);
+  const item = { name: 'Example.txt' };
+  await sandbox.confirmDesktopCategoryDrop(item, 'c_games');
+  assert.equal(saves, 0);
+  assert.equal(filterClicks, 0);
+  accepted = true;
+  await sandbox.confirmDesktopCategoryDrop(item, 'c_games');
+  assert.equal(saves, 1);
+  assert.equal(filterClicks, 1);
+});
+
+test('tile context action opens the manager with the selected item', () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const source = fs.readFileSync(require.resolve('../src/renderer/desktop-customizations'), 'utf8');
+  const start = source.indexOf('  function editItem(item)');
+  const end = source.indexOf('\n  function renderTileEditor', start);
+  const selected = { path: 'C:\\Desktop\\Example.txt' };
+  const sandbox = { manager: item => item };
+  vm.runInNewContext(source.slice(start, end), sandbox);
+  assert.equal(sandbox.editItem(selected), selected);
+  assert.equal(sandbox.editItem({}), undefined);
+});

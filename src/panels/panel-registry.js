@@ -1,4 +1,16 @@
 window.edexRendererPanels = (() => {
+function chipViewButtons(kind) {
+  const views = [
+    ["overview", "overview", "Übersicht"],
+    ["load", kind === "cpu" ? "cores" : "engines", kind === "cpu" ? "Kernlast" : "GPU-Einheiten"],
+    ["temperature", "temperatures", "Temperaturen"],
+    ["gauges", "gauges", "Anzeigen"]
+  ];
+  return `<div class="ram-gauge-filters chip-view-buttons" role="group" data-i18n-aria-label="chipViews.label">
+    ${views.map(([mode, key, label]) => `<button type="button" class="ram-gauge-filter" data-chip-view="${mode}"
+      aria-pressed="${mode === "overview"}" data-i18n="chipViews.${key}">${label}</button>`).join("")}</div>`;
+}
+
 function panelBody(id) {
   switch (id) {
     case "clock":
@@ -140,8 +152,9 @@ function panelBody(id) {
         </div>`;
     case "cpu":
       return `
-        <div id="mod_cpuinfo">
-          <div id="mod_cpuinfo_innercontainer">
+        <div id="mod_cpuinfo" data-chip-panel="cpu">
+          ${chipViewButtons("cpu")}
+          <div id="mod_cpuinfo_innercontainer" data-chip-overview>
             <div class="cpuinfo-meta"><i id="mod_cpuinfo_name">—</i></div>
             <div class="cpu-total-row">
               <div class="cpu-total-load" data-cpu-level="ok">
@@ -165,6 +178,29 @@ function panelBody(id) {
               </div>
             </div>
           </div>
+          <div data-chip-detail hidden></div>
+        </div>`;
+    case "gpu":
+      return `
+        <div id="mod_gpuinfo" data-chip-panel="gpu">
+          ${chipViewButtons("gpu")}
+          <div data-chip-overview>
+          <div class="cpuinfo-meta"><i data-gpu-value="name">—</i></div>
+          <div class="cpu-total-row">
+            <div class="cpu-total-load" data-cpu-level="ok">
+              <span class="cpu-total-label" data-i18n="hardwareDashboard.load">Auslastung</span>
+              <strong data-gpu-value="load">—</strong>
+            </div>
+            <div id="mod_gpuinfo_pointmap" class="edex-pointmap" data-cols="48" data-rows="12" aria-hidden="true"></div>
+          </div>
+          <div class="cpu-meta-row">
+            <div><h1><span data-i18n="hardwareDashboard.temperature">Temperatur</span><br><i data-gpu-value="temperature">—</i></h1></div>
+            <div><h1><span data-i18n="hardwareDashboard.clock">Takt</span><br><i data-gpu-value="clock">—</i></h1></div>
+            <div><h1>VRAM<br><i data-gpu-value="vram">—</i></h1></div>
+            <div><h1><span data-i18n="hardwareDashboard.power">Leistung</span><br><i data-gpu-value="power">—</i></h1></div>
+          </div>
+          </div>
+          <div data-chip-detail hidden></div>
         </div>`;
     case "netstat":
       return `

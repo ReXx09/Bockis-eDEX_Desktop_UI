@@ -43,7 +43,8 @@ div#mod_ramwatcher_inner .ram-gauge-filters {
     margin-right: 0.35rem;
 }
 
-div#mod_ramwatcher_inner .ram-gauge-filter {
+div#mod_ramwatcher_inner .ram-gauge-filter,
+[data-chip-panel] .chip-view-buttons .ram-gauge-filter {
     min-width: 0;
     width: 100%;
     box-sizing: border-box;
@@ -61,9 +62,16 @@ div#mod_ramwatcher_inner .ram-gauge-filter {
 }
 
 div#mod_ramwatcher_inner .ram-gauge-filter.on,
-div#mod_ramwatcher_inner .ram-gauge-filter:hover {
+div#mod_ramwatcher_inner .ram-gauge-filter:hover,
+[data-chip-panel] .chip-view-buttons .ram-gauge-filter[aria-pressed="true"],
+[data-chip-panel] .chip-view-buttons .ram-gauge-filter:hover {
     background: rgba(var(--color_r), var(--color_g), var(--color_b), 0.22);
     border-color: rgb(var(--color_r), var(--color_g), var(--color_b));
+}
+
+[data-chip-panel] .chip-view-buttons .ram-gauge-filter:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: -3px;
 }
 
 div#mod_ramwatcher_inner .ramwatcher-meta {

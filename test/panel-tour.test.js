@@ -654,3 +654,40 @@ test("folder panel font scale belongs to the folder card, not a phantom layout p
   await fixture.save.click();
   assert.equal(patches[0].clockLedColor, "#13aa22");
 });
+
+test("panel setup navigation displays one section and reveals hidden tour controls without losing drafts", () => {
+  const begin = renderer.indexOf("function attachPanelSetupNavigation(");
+  const end = renderer.indexOf("\nfunction attachPanelSetupWorkspace(", begin);
+  const sandbox = {};
+  require("node:vm").runInNewContext(renderer.slice(begin, end), sandbox);
+  const keys = ["general", "appearance", "options", "help"];
+  const viewBody = { scrollTop: 0 };
+  const sections = keys.map(key => ({ dataset: { panelSetupSection: key }, hidden: false }));
+  const buttons = keys.map(key => {
+    const attrs = new Map(), handlers = new Map();
+    return {
+      dataset: { panelSetupNav: key }, classList: { toggle() {} }, attrs, handlers,
+      setAttribute: (name, value) => attrs.set(name, value),
+      removeAttribute: name => attrs.delete(name),
+      addEventListener: (name, fn) => handlers.set(name, fn),
+      click: () => handlers.get("click")(),
+      focus() {}
+    };
+  });
+  const modal = {
+    querySelector: () => viewBody,
+    querySelectorAll: selector => selector === "[data-panel-setup-nav]" ? buttons : sections
+  };
+  sandbox.attachPanelSetupNavigation(modal);
+  assert.deepEqual(sections.map(section => section.hidden), [false, true, true, true]);
+  viewBody.scrollTop = 90;
+  buttons[1].click();
+  assert.equal(viewBody.scrollTop, 0);
+  assert.equal(buttons[1].attrs.get("aria-current"), "page");
+  const input = { value: "draft", closest: () => sections[2] };
+  modal.__revealPanelSetupControl(input);
+  assert.deepEqual(sections.map(section => section.hidden), [true, true, false, true]);
+  assert.equal(input.value, "draft");
+  buttons[2].handlers.get("keydown")({ key: "Home", preventDefault() {} });
+  assert.equal(sections[0].hidden, false);
+});

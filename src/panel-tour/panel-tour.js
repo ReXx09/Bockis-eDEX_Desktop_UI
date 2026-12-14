@@ -201,7 +201,9 @@
       if (target === "panel-menu") return panel?.querySelector('[data-card-act="settings"]') || panel;
       if (target.startsWith("setup:")) {
         const modal = ensureSetup();
-        return modal?.querySelector(target.slice(6)) || null;
+        const control = modal?.querySelector(target.slice(6)) || null;
+        if (control) modal.__revealPanelSetupControl?.(control);
+        return control;
       }
       return panel;
     }

@@ -4,6 +4,7 @@ const edexComponentVersions = Object.freeze({
     clock: "v1.0.2",
     coderain: "v1.0.2",
     cpu: "v1.0.2",
+    gpu: "v1.0.0",
     ram: "v1.0.2",
     toplist: "v1.0.2",
     globe: "v2.0.4",

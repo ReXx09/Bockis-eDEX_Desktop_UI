@@ -34,8 +34,8 @@ test('Resource diagnostics report only measured Electron processes and selected 
  const missing=snapshot([{pid:42,type:'Tab',cpu:{percentCPUUsage:NaN}}],{},null,0);assert.equal(missing.cpuTotal,null);assert.equal(missing.ramTotalMiB,null);assert.equal(missing.connect.enabled,false);assert.equal(missing.hardware.pid,null);
 });
 test('Changing a running effects profile re-arms existing polling timers only and stops cleanly',()=>{
- let next=1;const timers=new Map();const ids=new Set(['mod_cpuinfo','mod_ramwatcher','mod_netstat','mod_conninfo','sys_uptime','mod_toplist_table']);
- const document={getElementById:id=>ids.has(id)?{}:null,querySelector:s=>s.includes('data-hardware-status')?{}:null,querySelectorAll:()=>[],visibilityState:'visible'};
+ let next=1;const timers=new Map();const ids=new Set(['mod_cpuinfo','mod_ramwatcher','mod_netstat','mod_conninfo','sys_uptime','mod_toplist_table','mod_hardwareInspector']);
+ const document={getElementById:id=>ids.has(id)?{isConnected:false}:null,querySelector:s=>s.includes('data-hardware-status') || s==="#mod_hardwareInspector" ? {} : null,querySelectorAll:()=>[],visibilityState:'visible'};
  const window={edexPerformanceProfile:policy};const sandbox={window,document,setInterval:(fn,ms)=>{const id=next++;timers.set(id,ms);return id;},clearInterval:id=>timers.delete(id)};
  vm.runInNewContext(source('src/edex-effects.js'),sandbox);
  const effects=window.edexEffects;effects.start();assert.equal(timers.size,8);assert.deepEqual([...timers.values()].sort((a,b)=>a-b),[2000,5000,5000,6000,12000,12000,15000,30000]);
@@ -68,4 +68,42 @@ test('Performance IPC only permits trusted monitor windows and does not invoke l
  assert.match(main,/delete globalPatch.displayPerformanceProfiles/);assert.match(preload,/ipcRenderer.invoke\("save-performance-profile", profile, expected\)/);
  assert.match(renderer,/performanceManager\?\.show\(entry.panel === "performance"\)/);assert.match(renderer,/__performanceManager\?\.dispose\(\)/);
  assert.ok(html.indexOf('renderer/performance-profile.js')<html.indexOf('edex-effects.js'));
+});
+
+test('Sensor polling skips hidden dashboards and ignores duplicate ticks during a read', async () => {
+ const timers = new Map();
+ let hidden = true;
+ let requests = 0;
+ let release;
+ const reading = new Promise(resolve => { release = resolve; });
+ const panel = { isConnected: true, closest: () => hidden ? panel : null, getClientRects: () => [{}] };
+ const status = { dataset: {}, closest: () => panel };
+ const document = {
+  visibilityState: 'visible',
+  getElementById: id => id === 'workspace' ? { querySelector: () => panel } : null,
+  querySelectorAll: selector => selector === '[data-hardware-status]' ? [status] : []
+ };
+ const window = {
+  edexPerformanceProfile: policy,
+  edex: { getHardwareSensorData: () => { requests++; return reading; } }
+ };
+ vm.runInNewContext(source('src/edex-effects.js'), {
+  window, document, getComputedStyle: () => ({ visibility: 'visible' }),
+  setInterval: (fn, ms) => { timers.set(ms, fn); return ms; },
+  clearInterval: id => timers.delete(id)
+ });
+ window.edexEffects.start();
+ assert.equal(requests, 0);
+ hidden = false;
+ const tick = timers.get(policy.defaults.sensorMs);
+ tick();
+ tick();
+ assert.equal(requests, 1);
+ release({ state: 'ready', sensors: [] });
+ await reading;
+ await Promise.resolve();
+ document.visibilityState = 'hidden';
+ tick();
+ assert.equal(requests, 1);
+ window.edexEffects.stop();
 });

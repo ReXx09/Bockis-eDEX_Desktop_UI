@@ -112,6 +112,14 @@
   function canPlace(rect,zone,areas,occupied,min={w:0,h:0}) {
     return rect.w>=min.w&&rect.h>=min.h&&Boolean(sideOf(rect,zone,areas))&&!occupied.some(a=>intersects(a,rect));
   }
-  const api={regions,plan,freeCells,targetAt,intersects,sideOf,zoneSizes,rememberSizes,dragTargetAt,previewAt,inputSpan,canPlace};
+  function nearestMonitorTarget(candidates, workspace, point) {
+    if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return null;
+    const clamp = value => Math.max(0, Math.min(1, value));
+    const x = clamp(point.x) * workspace.width;
+    const y = clamp(point.y) * workspace.height;
+    const distance = item => Math.hypot(item.x - x, item.y - y);
+    return candidates.reduce((best, item) => !best || distance(item) < distance(best) ? item : best, null);
+  }
+  const api={nearestMonitorTarget,regions,plan,freeCells,targetAt,intersects,sideOf,zoneSizes,rememberSizes,dragTargetAt,previewAt,inputSpan,canPlace};
   if(typeof module!=='undefined'&&module.exports) module.exports=api; else window.edexLiveGrid=api;
 })();

@@ -1,0 +1,54 @@
+#workspace > svg.edex-scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+svg.edex-scene, .settings-layout-preview svg.edex-scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border: none;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.settings-design-sample img.scene-thumbnail { object-fit: cover; }
+.edex-scene .scene-orbit { transform-origin: 0 0; animation: scene-orbit linear infinite; }
+.edex-scene .scene-breathe { animation: scene-pulse ease-in-out infinite alternate; }
+.edex-scene .scene-ray { animation: scene-travel linear infinite; }
+.edex-scene .scene-spray { animation: scene-spray linear infinite; }
+.edex-scene .scene-fog { animation: scene-drift 23s ease-in-out infinite alternate; }
+@keyframes scene-orbit { to { transform: rotate(360deg); } }
+@keyframes scene-pulse { from { opacity: .09; } to { opacity: .78; } }
+@keyframes scene-travel {
+  0% { opacity: 0; transform: translateX(0); }
+  8%, 62% { opacity: .95; }
+  75%, 100% { opacity: 0; transform: translateX(var(--distance)); }
+}
+@keyframes scene-spray {
+  0% { opacity: 0; transform: translate(0,0); }
+  12% { opacity: .95; transform: translate(calc(var(--reach)*.12),calc(var(--lift)*.34)); }
+  30% { transform: translate(calc(var(--reach)*.30),calc(var(--lift)*.72)); }
+  48% { transform: translate(calc(var(--reach)*.48),calc(var(--lift)*.94)); }
+  60% { opacity: .72; transform: translate(calc(var(--reach)*.6),var(--lift)); }
+  76% { transform: translate(calc(var(--reach)*.76),calc(var(--lift)*.92)); }
+  100% { opacity: 0; transform: translate(var(--reach),calc(var(--lift)*.52)); }
+}
+.edex-scene .scene-fall { animation: scene-fall 1.65s ease-in infinite; }
+@keyframes scene-fall {
+  0% { opacity: 0; transform: translateY(0); }
+  26% { opacity: .43; }
+  100% { opacity: 0; transform: translateY(var(--fall)); }
+}
+@keyframes scene-drift {
+  from { opacity: .07; transform: translate(-29px,3px); }
+  50% { opacity: .24; }
+  to { opacity: .1; transform: translate(29px,-4px); }
+}
+[data-scene-paused] .edex-scene .scene-fx * { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .edex-scene .scene-fx { display: none; }
+  .edex-scene .scene-fx * { animation: none; }
+}

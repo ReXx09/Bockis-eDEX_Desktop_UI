@@ -128,6 +128,7 @@ const state = {
   desktopGrouped: false,
   desktopFavorites: [],
   desktopIconScale: 1,
+  desktopSymbolStyle: "bockis",
   desktopFontScale: 1,
   desktopTabId: "classify",
   desktopFolderTabs: [],
@@ -149,6 +150,8 @@ const state = {
   ,weatherTimer: null
 };
 window.edexRendererState = state;
+window.edexDesktopCustomizations.listDesktopItems = () => desktopItems().filter(item =>
+  item.path && !isVirtualPath(item.path) && !["drive", "thispc", "recycle"].includes(item.kind) && !isDriveRoot(item.path));
 window.edexDesktopCustomizations.onChange = () => {
   if (document.getElementById("desk-filter-bar")) {
     if ((state.desktopFilter || "").startsWith("c_") && !window.edexDesktopCustomizations.customFilterIds().includes(state.desktopFilter)) {
@@ -1207,6 +1210,37 @@ function fileBrowserIcon(item) {
   return `<img class="sys-icon file-browser-icon" src="${FILE_BROWSER_ICON_DIR}${asset}" alt="" draggable="false">`;
 }
 
+const DESKTOP_SYMBOL_STYLES = {
+  bockis: "BOCKIS",
+  windows: "Originale Windows-Symbole",
+  mixed: "Gemischt · Originale für Programme",
+  hover: "Original bei Mouseover",
+  badge: "Original als Mini-Symbol"
+};
+
+function normalizeDesktopSymbolStyle(value) {
+  return Object.hasOwn(DESKTOP_SYMBOL_STYLES, value) ? value : "bockis";
+}
+
+function isDesktopProgram(item) {
+  if (item.isDirectory || item.targetIsDirectory) return false;
+  const executable = /\.(exe|com|msi|bat|cmd|ps1|appx|appref-ms|msix)$/i;
+  return item.category === "apps" || executable.test(item.targetPath || item.path || "")
+    || /^shell:AppsFolder[\\/]/i.test(item.targetPath || "");
+}
+
+function desktopSymbolMarkup(item, style) {
+  const themed = fileBrowserIcon(item);
+  const original = item.icon?.dataUrl;
+  if (style === "bockis" || (style === "mixed" && !isDesktopProgram(item))
+    || !/^data:image\/png;base64,[a-z0-9+/=]+$/i.test(original || "")) return themed;
+  const nativeImage = `<img class="desktop-original-symbol" src="${escapeHtml(original)}" alt="" draggable="false">`;
+  if (style === "hover" || style === "badge") {
+    return `<span class="desktop-symbol-pair is-${style}">${themed}${nativeImage}</span>`;
+  }
+  return nativeImage;
+}
+
 function fileBrowserTreeIcon(name, root = false) {
   return fileBrowserIcon({
     name: name || "",
@@ -1378,9 +1412,14 @@ function showPanelDragHint(handle) {
   }, 350);
 }
 
+function cardResizeHandles() {
+  return ["nw", "ne", "sw", "se"].map(corner =>
+    `<div class="resize-handle" data-resize-corner="${corner}" aria-hidden="true"></div>`).join("");
+}
+
 function makeInteractive(el, opts) {
   const handle = el.classList.contains("clock-bare") ? el : (el.querySelector(".card-title") || el);
-  const resize = el.querySelector(".resize-handle");
+  const resizeHandles = el.querySelectorAll("[data-resize-corner]");
   if (opts.widgetType === "panel" && !handle.title) {
     handle.dataset.dragHint = state.settings.liveGridOnDrag === true
       ? liveGridText("normalDragHint", "Ziehen: Live Grid · Alt + Ziehen: Monitortransfer")
@@ -1491,61 +1530,59 @@ function makeInteractive(el, opts) {
     window.addEventListener("pointerup", up);
   });
 
-  if (resize && opts.resizable !== false) {
+  for (const resize of resizeHandles) {
+    resize.hidden = opts.resizable === false;
+    if (resize.hidden) continue;
     resize.addEventListener("pointerdown", (event) => {
-      if (isCardLocked(el) || el.classList.contains("edge-panel-focused")) return;
+      if (event.button !== 0 || !event.isPrimary || isCardLocked(el) || el.classList.contains("edge-panel-focused")) return;
       event.preventDefault();
       event.stopPropagation();
       window.edex?.setMouseIgnore?.(false);
       el.style.zIndex = String(++state.zTop);
       el.classList.add("dragging");
+      resize.classList.add("is-resizing");
       showPanelZone(el);
       document.body.classList.add("is-card-dragging");
-      const startX = event.clientX;
-      const startY = event.clientY;
+
       const g = gridSize();
-      const left = alignGrid(el.offsetLeft);
-      const top = alignGrid(el.offsetTop);
       const minW = gridMinSize(opts.minW || g * 4);
       const minH = gridMinSize(opts.minH || g * 3);
-      const origW = alignGridSpan(el.offsetWidth, gridCells(minW));
-      const origH = alignGridSpan(el.offsetHeight, gridCells(minH));
-      el.style.left = `${left}px`;
-      el.style.top = `${top}px`;
-      el.style.width = `${origW}px`;
-      el.style.height = `${origH}px`;
-      let lastW = origW;
-      let lastH = origH;
-
-      const move = (ev) => {
-        const right = snapExclusiveEdge(left + origW + (ev.clientX - startX));
-        const bottom = snapExclusiveEdge(top + origH + (ev.clientY - startY));
-        const snapped = magneticResize(el, right - left, bottom - top, left, top, minW, minH);
-        lastW = snapped.w;
-        lastH = snapped.h;
-        el.style.width = `${snapped.w}px`;
-        el.style.height = `${snapped.h}px`;
-        showSnapGuides(snapped.guides);
-        opts.onMove?.(left, top, snapped.w, snapped.h);
+      const original = {
+        x: alignGrid(el.offsetLeft), y: alignGrid(el.offsetTop),
+        w: alignGridSpan(el.offsetWidth, gridCells(minW)), h: alignGridSpan(el.offsetHeight, gridCells(minH))
       };
-      const up = () => {
+      let current = original;
+      const paint = ({ x, y, w, h }) => {
+        Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+        opts.onMove?.(x, y, w, h);
+      };
+      const move = next => {
+        if (next.pointerId !== event.pointerId) return;
+        current = magneticResize(el, original, {
+          x: next.clientX - event.clientX, y: next.clientY - event.clientY
+        }, resize.dataset.resizeCorner, minW, minH, current);
+        paint(current);
+        showSnapGuides(current.guides);
+      };
+      const finish = next => {
+        if (next.pointerId !== event.pointerId) return;
+        resize.classList.remove("is-resizing");
         el.classList.remove("dragging");
         document.body.classList.remove("is-card-dragging");
         clearSnapGuides();
         window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", up);
-        const finalW = snapExclusiveEdge(left + lastW) - left;
-        const finalH = snapExclusiveEdge(top + lastH) - top;
-        el.style.left = `${left}px`;
-        el.style.top = `${top}px`;
-        el.style.width = `${Math.max(minW, finalW)}px`;
-        el.style.height = `${Math.max(minH, finalH)}px`;
-        opts.onMove?.(left, top, Math.max(minW, finalW), Math.max(minH, finalH));
+        window.removeEventListener("pointerup", finish);
+        window.removeEventListener("pointercancel", finish);
+        if (resize.hasPointerCapture?.(event.pointerId)) resize.releasePointerCapture(event.pointerId);
+        if (current === original) return;
+        if (next.type === "pointercancel") { paint(original); return; }
         opts.onEnd?.();
         persistLayout();
       };
       window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", up);
+      window.addEventListener("pointerup", finish);
+      window.addEventListener("pointercancel", finish);
+      resize.setPointerCapture?.(event.pointerId);
     });
   }
 }
@@ -2846,7 +2883,7 @@ function panelHtml(id) {
         ${cardToolsHtml({ allowMinimize: id !== "dock" })}
       </h3>
       <div class="card-body">${panelBody(id)}</div>
-      <div class="resize-handle"></div>
+      ${cardResizeHandles()}
     </section>`;
 }
 
@@ -3097,10 +3134,12 @@ function showTaskDockContextMenu(event, { pinned, item }) {
       [item.minimized ? "restore" : "minimize", item.minimized
         ? taskDockText("restore", "Wiederherstellen")
         : taskDockText("minimize", "Minimieren")],
+      ...(!item.minimized && item.pid ? [["live-grid", liveGridText("arrangeWindow", "Im Live Grid anordnen")]] : []),
+      ...(nativeGridMovedWindows.get(String(item.hwnd)) === item.pid ? [["undo-grid", liveGridText("undoWindow", "Fensterposition rückgängig")]] : []),
       ["close", taskDockText("close", "Fenster schließen")]
     ];
-  actions.forEach(([action, label], index) => {
-    if (!pinned && index === 2) {
+  actions.forEach(([action, label]) => {
+    if (!pinned && action === "close") {
       const separator = document.createElement("div");
       separator.className = "task-dock-context-separator";
       separator.setAttribute("role", "separator");
@@ -3121,6 +3160,12 @@ function showTaskDockContextMenu(event, { pinned, item }) {
         if (action === "minimize") await window.edex?.minimizeTaskbarWindow?.(item.hwnd);
         if (action === "restore") await window.edex?.activateTaskbarWindow?.(item.hwnd);
         if (action === "close") await window.edex?.closeTaskbarWindow?.(item.hwnd);
+        if (action === "live-grid") await openNativeWindowGrid(item);
+        if (action === "undo-grid") {
+          const result = await window.edex.nativeGridMove({ hwnd: String(item.hwnd), pid: item.pid, undo: true });
+          if (!result?.ok) throw new Error(liveGridText("undoStale", "Position wurde inzwischen verändert"));
+          nativeGridMovedWindows.delete(String(item.hwnd));
+        }
         if (action === "close" || action === "minimize" || action === "restore" || action === "activate") {
           window.setTimeout(() => renderTaskDockItems(), 120);
         }
@@ -3434,10 +3479,10 @@ let liveGridSaving = false;
 const liveGridUndo = new Map();
 const liveGridUndoKey = id => JSON.stringify([state.displayId,id]);
 const liveGridGeometry = box => {const {x,y,w,h}=pxFromBox(box);return JSON.stringify([box?.zone||"workspace",x,y,w,h]);};
-function liveGridOccupied(id,workspace) {
+function liveGridOccupied(id,workspace,selector = ".hud-card[data-panel-id], .desktop-card, .path-card, .program-card") {
   const bounds=workspace.getBoundingClientRect(), ws=workspaceRect();
   if(!bounds.width||!bounds.height)return [];
-  return [...workspace.querySelectorAll(".hud-card[data-panel-id], .desktop-card, .path-card, .program-card")]
+  return [...workspace.querySelectorAll(selector)]
     .filter(node=>node.dataset.panelId!==id && !node.classList.contains("minimized") && !node.hidden)
     .map(node=>{
       const style=getComputedStyle(node), rect=node.getBoundingClientRect();
@@ -3502,6 +3547,236 @@ function choosePanelPlacement(id, preferredBox) {
   });
 }
 
+const liveGridMonitorUndo = new Map();
+
+function canMoveLiveGridPanel(id, box) {
+  return Boolean(box && !box.locked && box.fixedDisplayId == null && !["dock", "taskdock", "status"].includes(id));
+}
+
+async function moveLiveGridPanel(id, targetId, point, remember = true) {
+  const original = state.layout[id];
+  const sourceId = state.displayId;
+  if (liveGridSaving || !canMoveLiveGridPanel(id, original) || sourceId === targetId ||
+      !state.displays.some(display => display.id === targetId)) return false;
+  const work = workspaceRect();
+  const rect = pxFromBox(original);
+  let transferId = "";
+  let committed = false;
+  liveGridSaving = true;
+  try {
+    const transfer = await window.edex.transferWidget(targetId, {
+      type: "panel", id,
+      data: { panelId: id, box: { ...original }, liveGridPoint: point, liveGridSize: { w: rect.w, h: rect.h },
+        ...(remember ? { liveGridUndo: { displayId: sourceId, point: { x: rect.x / work.width, y: rect.y / work.height } } } : {}) }
+    }, { confirmReceipt: true });
+    if (!transfer?.ok) throw new Error(transfer?.message || liveGridText("unavailable", "Ziel nicht mehr verfügbar"));
+    transferId = transfer.transferId;
+    if (state.displayId !== sourceId || state.layout[id] !== original) throw new Error(liveGridText("undoStale", "Position wurde inzwischen verändert"));
+    delete state.layout[id];
+    try {
+      if (await persistLayout() !== true) throw new Error(liveGridText("saveError", "Grid konnte nicht gespeichert werden"));
+    } catch (error) {
+      state.layout[id] = original;
+      throw error;
+    }
+    committed = true;
+    liveGridMonitorUndo.delete(id);
+    await window.edex.markWidgetTransferSourceCommitted(transferId);
+    await window.edex.completeWidgetTransfer(transferId);
+  } catch (error) {
+    if (!committed && transferId) {
+      try { await window.edex.cancelWidgetTransfer(transferId); }
+      catch (cancelError) { console.error("Live Grid transfer rollback failed", cancelError); }
+    }
+    toast(error.message || String(error));
+  } finally {
+    liveGridSaving = false;
+  }
+  if (committed) {
+    closeLiveGrid();
+    rebuildWorkspace();
+  }
+  return committed;
+}
+
+function openLiveGridMonitors(root, id, back, nativeWindow = null) {
+  const overview = document.createElement("section");
+  overview.className = "live-grid-monitors";
+  const map = document.createElement("div");
+  map.className = "live-grid-monitor-map";
+  const controls = document.createElement("div");
+  controls.className = "live-grid-monitor-controls";
+  const button = (label) => {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.textContent = label;
+    return element;
+  };
+  const local = nativeWindow ? button(liveGridText("cancel", "Abbrechen (Esc)")) : button(liveGridText("thisMonitor", "Dieser Monitor"));
+  const apply = button(liveGridText("apply", "Übernehmen"));
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  const displays = state.displays.filter(display => display.bounds?.width > 0 && display.bounds?.height > 0);
+  const own = displays.find(display => display.id === state.displayId);
+  if (!own || (!nativeWindow && displays.length < 2)) { back(); return; }
+  const left = Math.min(...displays.map(({ bounds }) => bounds.x));
+  const top = Math.min(...displays.map(({ bounds }) => bounds.y));
+  const width = Math.max(...displays.map(({ bounds }) => bounds.x + bounds.width)) - left;
+  const height = Math.max(...displays.map(({ bounds }) => bounds.y + bounds.height)) - top;
+  map.style.aspectRatio = `${width} / ${height}`;
+  map.style.width = `min(100%, ${45 * width / height}vh)`;
+  const allowed = Boolean(nativeWindow) || canMoveLiveGridPanel(id, state.layout[id]);
+  let target = null;
+  let point = null;
+  let busy = false;
+  apply.disabled = true;
+  status.textContent = allowed ? liveGridText("chooseMonitor", "Zielmonitor wählen oder das Panel auf ihn ziehen.")
+    : liveGridText("monitorUnavailable", "Dieses Panel ist gesperrt oder an einen Monitor gebunden.");
+  const marker = document.createElement("span");
+  marker.className = "live-grid-monitor-marker";
+  marker.hidden = true;
+  marker.setAttribute("aria-hidden", "true");
+  map.append(marker);
+  const fraction = value => Math.max(0, Math.min(1, value));
+  const tiles = [];
+  for (const display of displays) {
+    const { bounds } = display;
+    const tile = button(display.label);
+    tile.className = "live-grid-monitor-tile";
+    Object.assign(tile.style, {
+      left: `${100 * (bounds.x - left) / width}%`, top: `${100 * (bounds.y - top) / height}%`,
+      width: `${100 * bounds.width / width}%`, height: `${100 * bounds.height / height}%`
+    });
+    const isSource = display === own;
+    tile.disabled = (isSource && !nativeWindow) || !allowed;
+    tile.setAttribute("aria-pressed", "false");
+    const choose = nextPoint => {
+      if (busy || tile.disabled) return;
+      target = display;
+      point = { x: fraction(nextPoint.x), y: fraction(nextPoint.y) };
+      marker.style.left = `${100 * (bounds.x - left + bounds.width * point.x) / width}%`;
+      marker.style.top = `${100 * (bounds.y - top + bounds.height * point.y) / height}%`;
+      marker.hidden = false;
+      for (const item of tiles) item.setAttribute("aria-pressed", String(item === tile));
+      status.textContent = `${display.label} · ${liveGridText("monitorSnap", "Position wird am Zielraster geprüft und eingerastet.")}`;
+      apply.disabled = false;
+    };
+    tile.addEventListener("click", () => choose({ x: .5, y: .5 }));
+    tile.addEventListener("dragover", event => { if (!tile.disabled && !busy) event.preventDefault(); });
+    tile.addEventListener("drop", event => {
+      event.preventDefault();
+      if (event.dataTransfer.getData("application/x-bockis-live-grid") !== id) return;
+      const rect = tile.getBoundingClientRect();
+      if (rect.width && rect.height) choose({ x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height });
+    });
+    tiles.push(tile);
+    map.append(tile);
+    if (isSource) {
+      const panel = document.createElement("span");
+      panel.className = "live-grid-monitor-panel";
+      panel.textContent = nativeWindow ? nativeWindow.title : panelDisplayTitle(id);
+      panel.draggable = allowed;
+      panel.addEventListener("dragstart", event => event.dataTransfer.setData("application/x-bockis-live-grid", id));
+      map.append(panel);
+      const work = workspaceRect();
+      const rect = nativeWindow ? {
+        x: Math.max(0, Math.min(work.width, nativeWindow.rect.x + nativeWindow.rect.w / 2)), 
+        y: Math.max(0, Math.min(work.height, nativeWindow.rect.y + nativeWindow.rect.h / 2)), w: 0, h: 0
+      } : pxFromBox(state.layout[id]);
+      panel.style.left = `${100 * (bounds.x - left + bounds.width * (rect.x + rect.w / 2) / work.width) / width}%`;
+      panel.style.top = `${100 * (bounds.y - top + bounds.height * (rect.y + rect.h / 2) / work.height) / height}%`;
+    }
+  }
+  local.addEventListener("click", () => { if (!busy) { overview.remove(); back(); } });
+  apply.addEventListener("click", async () => {
+    if (busy || !target) return;
+    apply.disabled = local.disabled = busy = true;
+    try {
+      if (nativeWindow) {
+        liveGridSaving = true;
+        const widget = { type: "native-grid-window", data: { hwnd: id, pid: nativeWindow.pid, point } };
+        const result = target.id === state.displayId ? await receiveNativeGridWindow(widget)
+          : await window.edex.transferWidget(target.id, widget, { confirmReceipt: true });
+        if (!result?.ok) throw new Error(result?.message || liveGridText("unavailable", "Ziel nicht mehr verfügbar"));
+        nativeGridMovedWindows.delete(id);
+        nativeGridMovedWindows.set(id, nativeWindow.pid);
+        if (nativeGridMovedWindows.size > 100) nativeGridMovedWindows.delete(nativeGridMovedWindows.keys().next().value);
+        if (result.warning) toast(result.warning);
+        closeLiveGrid();
+      } else {
+        await moveLiveGridPanel(id, target.id, point);
+      }
+    } catch (error) {
+      status.textContent = error.message || String(error);
+    } finally {
+      if (nativeWindow) liveGridSaving = false;
+      apply.disabled = local.disabled = busy = false;
+    }
+  });
+  controls.append(local, apply);
+  overview.append(controls, map, status);
+  root.append(overview);
+  local.focus();
+}
+
+const nativeGridMovedWindows = new Map();
+
+async function openNativeWindowGrid(item) {
+  if (liveGridSaving) return;
+  const workspace = document.getElementById("workspace");
+  if (!workspace) return;
+  const windows = await window.edex.nativeGridWindows();
+  const current = windows.find(window => window.hwnd === String(item.hwnd) && window.pid === item.pid && window.normal);
+  if (!current) throw new Error(liveGridText("windowUnavailable", "Fenster nicht verfügbar. Öffne es in normaler Größe."));
+  await window.edex.raiseOverlay?.();
+  if (liveGridSaving || !workspace.isConnected) return;
+  closeLiveGrid();
+  exitEdgePanelFocus();
+  const root = document.createElement("div");
+  root.className = "live-grid-overlay";
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
+  root.setAttribute("aria-label", liveGridText("arrangeWindow", "Im Live Grid anordnen"));
+  const cancel = () => { if (!liveGridSaving) closeLiveGrid(); };
+  const key = event => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    cancel();
+  };
+  liveGridSession = { root, workspace, cancel, key, wasInert: workspace.inert, wasHeld: document.body.classList.contains("is-ui-hold") };
+  workspace.inert = true;
+  document.body.classList.add("is-ui-hold");
+  window.edex.setMouseIgnore(false);
+  document.body.append(root);
+  document.addEventListener("keydown", key, true);
+  window.addEventListener("resize", cancel);
+  openLiveGridMonitors(root, String(item.hwnd), cancel, { ...item, rect: current });
+}
+
+async function receiveNativeGridWindow(widget) {
+  const { hwnd, pid, point } = widget.data || {};
+  const workspace = document.getElementById("workspace");
+  if (!workspace || !Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return { ok: false };
+  const windows = await window.edex.nativeGridWindows();
+  const current = windows.find(item => item.hwnd === hwnd && item.pid === pid);
+  if (!current?.normal) return { ok: false, message: liveGridText("windowUnavailable", "Fenster nicht verfügbar. Öffne es in normaler Größe.") };
+  const ws = workspaceRect();
+  const g = gridSize();
+  const occupied = liveGridOccupied(null, workspace).concat(windows.filter(item => item.hwnd !== hwnd));
+  const min = Math.max(2 * g, 40);
+  const candidates = window.edexLiveGrid.plan({
+    ws, central: centralZoneRect(), g, edge: window.edexMonitorLayout.edgeAvailable(state.settings),
+    protectedZone: state.settings.windowZoneEnabled !== false, size: current, min: { w: min, h: min },
+    fit: true, occupied
+  });
+  const position = window.edexLiveGrid.nearestMonitorTarget(candidates, ws, point);
+  if (!position) return { ok: false, message: liveGridText("unavailable", "Ziel nicht mehr verfügbar") };
+  const result = await window.edex.nativeGridMove({ hwnd, pid, bounds: position, expected: current.physical });
+  if (!result?.ok) return { ok: false, message: liveGridText("windowUnavailable", "Fenster nicht verfügbar. Öffne es in normaler Größe.") };
+  return { ok: true, warning: result.adjusted ? liveGridText("windowAdjusted", "Windows oder das Programm hat die Fenstergröße angepasst.") : "" };
+}
+
 function openLiveGrid(el, dragEvent = null, placement = null) {
   if(liveGridSaving)return;
   const id = placement ? placement.id : el?.dataset?.panelId;
@@ -3531,6 +3806,7 @@ function openLiveGrid(el, dragEvent = null, placement = null) {
     <label><input type="checkbox" data-live-remember checked> ${t("remember", "Letzte Zonengröße")}</label>
     <select data-live-side aria-label="${t("zone", "Zone")}"><option value="">${t("all", "Alle Zonen")}</option><option value="workspace">${t("workspace", "Skalierzone")}</option><option value="left">${t("left", "Rand links")}</option><option value="right">${t("right", "Rand rechts")}</option><option value="top">${t("top", "Rand oben")}</option><option value="bottom">${t("bottom", "Rand unten")}</option></select>
     <label>${t("opacity", "Deckkraft")} <input type="range" data-live-opacity min="15" max="80" value="${Math.max(15,Math.min(80,Number(state.settings.liveGridOpacity)||35))}" aria-label="${t("opacity", "Deckkraft")}"></label>
+    ${!placement && !dragEvent && state.displays.length > 1 ? `<button type="button" data-live-monitors>${t("allMonitors", "Alle Monitore")}</button>` : ""}
     <button type="button" data-live-toolbar-position>${t("toolbarPosition", "Leiste oben/unten")}</button>
     ${placement ? `<button type="button" data-live-auto>${t("autoPlace", "Automatisch platzieren")}</button>` : ""}
     <button type="button" data-live-apply disabled>${t("apply", "Übernehmen")}</button><button type="button" data-live-cancel>${t("cancel", "Abbrechen (Esc)")}</button>
@@ -3632,6 +3908,15 @@ function openLiveGrid(el, dragEvent = null, placement = null) {
   });
   fit.addEventListener("change",refresh);side.addEventListener("change",refresh);remember.addEventListener("change",refresh);compact.addEventListener("change",refresh);opacity.addEventListener("input",paint);points.addEventListener("change",paint);
   for(const input of [widthInput,heightInput])input.addEventListener("change",()=>{remember.checked=false;const desired=desiredSize();widthInput.value=String(desired.w/g);heightInput.value=String(desired.h/g);refresh();});
+  const monitorsButton = root.querySelector("[data-live-monitors]");
+  monitorsButton?.addEventListener("click", () => {
+    const toolbar = root.querySelector(".live-grid-toolbar");
+    canvas.hidden = toolbar.hidden = true;
+    openLiveGridMonitors(root, id, () => {
+      canvas.hidden = toolbar.hidden = false;
+      monitorsButton.focus();
+    });
+  });
   root.querySelector("[data-live-toolbar-position]").addEventListener("click",()=>root.classList.toggle("live-grid-toolbar-top"));
   root.querySelector("[data-live-cancel]").addEventListener("click",()=>{if(!saving)closeLiveGrid();});
   const placedBox=target=>{const next={...original,zone:target.zone,liveGridSide:target.side};delete next.previousEdgePosition;applyBoxPx(next,target.x,target.y,target.w,target.h);return next;};
@@ -3659,7 +3944,8 @@ function openLiveGrid(el, dragEvent = null, placement = null) {
   });
   const cancel=()=>{if(!saving)closeLiveGrid();};
   const key=event=>{
-    if(event.key==="Escape"){event.preventDefault();event.stopImmediatePropagation();cancel();return;}
+    if(event.key==="Escape"){event.preventDefault();event.stopImmediatePropagation();if(!liveGridSaving)cancel();return;}
+    if(root.querySelector(".live-grid-monitors"))return;
     if(event.key==="Enter"){event.stopPropagation();return;}
     if(saving||!event.key.startsWith("Arrow")||event.target.closest("select,input"))return;
     event.preventDefault();event.stopImmediatePropagation();
@@ -3768,6 +4054,14 @@ function menuItemsForCard(kind, ctx) {
   ];
   if (kind === "panel") {
     items.push({label:liveGridText("launch", "Live Grid · alle Zonen"),action:()=>openLiveGrid(ctx.el)});
+    const monitorUndo = liveGridMonitorUndo.get(ctx.widgetId);
+    if (monitorUndo) items.push({ label: liveGridText("undoMonitor", "Monitorwechsel rückgängig"), action: () => {
+      if (liveGridGeometry(state.layout[ctx.widgetId]) !== monitorUndo.geometry) {
+        toast(liveGridText("undoStale", "Position wurde inzwischen verändert"));
+        return;
+      }
+      return moveLiveGridPanel(ctx.widgetId, monitorUndo.displayId, monitorUndo.point, false);
+    } });
     if(liveGridUndo.has(liveGridUndoKey(ctx.widgetId)))items.push({label:liveGridText("undo", "Letzte Grid-Verschiebung rückgängig"),action:()=>undoLiveGrid(ctx.el)});
   }
   if (kind === "panel" && ctx.widgetId === "cpuRail") {
@@ -4179,6 +4473,45 @@ async function savePanelTourState(panelTours) {
   return result.settings.panelTours;
 }
 
+function attachPanelSetupNavigation(modal) {
+  const viewBody = modal.querySelector(".settings-view-body");
+  const buttons = [...modal.querySelectorAll("[data-panel-setup-nav]")];
+  const sections = [...modal.querySelectorAll("[data-panel-setup-section]")];
+  const sectionOf = key => sections.find(section => section.dataset.panelSetupSection === key);
+  let current = null;
+  const show = key => {
+    const next = sectionOf(key);
+    if (!next || next === current) return;
+    current = next;
+    for (const section of sections) section.hidden = section !== next;
+    for (const button of buttons) {
+      const active = button.dataset.panelSetupNav === key;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    }
+    if (viewBody) viewBody.scrollTop = 0;
+  };
+  buttons.forEach((button, index) => {
+    button.addEventListener("click", () => show(button.dataset.panelSetupNav));
+    button.addEventListener("keydown", event => {
+      const offset = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+      const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+        : offset ? (index + offset + buttons.length) % buttons.length : -1;
+      if (next < 0) return;
+      event.preventDefault();
+      buttons[next].click();
+      buttons[next].focus();
+    });
+  });
+  modal.__revealPanelSetupControl = control => {
+    const section = control?.closest("[data-panel-setup-section]");
+    if (section) show(section.dataset.panelSetupSection);
+  };
+  show(buttons[0]?.dataset.panelSetupNav);
+  return sectionOf;
+}
+
 function attachPanelSetupWorkspace(modal, id, title = "") {
   const field = (selector) => modal.querySelector(selector);
   attachSettingsWheelScroll(field(".settings-main"));
@@ -4186,41 +4519,7 @@ function attachPanelSetupWorkspace(modal, id, title = "") {
     const value = window.edexI18n?.t?.(key);
     return value && value !== key ? value : fallback;
   };
-  const viewBody = field(".settings-view-body");
-  const navButtons = [...modal.querySelectorAll("[data-panel-setup-nav]")];
-  const sectionOf = (key) => field(`[data-panel-setup-section="${key}"]`);
-  const setActive = (key) => {
-    for (const button of navButtons) {
-      const active = button.dataset.panelSetupNav === key;
-      button.classList.toggle("active", active);
-      if (active) button.setAttribute("aria-current", "true");
-      else button.removeAttribute("aria-current");
-    }
-  };
-  for (const button of navButtons) {
-    button.addEventListener("click", () => {
-      setActive(button.dataset.panelSetupNav);
-      sectionOf(button.dataset.panelSetupNav)?.scrollIntoView({ block: "start", behavior: "smooth" });
-    });
-  }
-  viewBody?.addEventListener("scroll", () => {
-    if (!navButtons.length) return;
-    if (viewBody.scrollTop + viewBody.clientHeight >= viewBody.scrollHeight - 2) {
-      setActive(navButtons[navButtons.length - 1].dataset.panelSetupNav);
-      return;
-    }
-    const top = viewBody.getBoundingClientRect().top + 24;
-    let current = navButtons[0].dataset.panelSetupNav;
-    for (const button of navButtons) {
-      const section = sectionOf(button.dataset.panelSetupNav);
-      if (section && section.getBoundingClientRect().top <= top) current = button.dataset.panelSetupNav;
-    }
-    setActive(current);
-  }, { passive: true });
-  modal.addEventListener("focusin", (event) => {
-    const section = event.target?.closest?.("[data-panel-setup-section]");
-    if (section) setActive(section.dataset.panelSetupSection);
-  });
+  const sectionOf = attachPanelSetupNavigation(modal);
 
   const stage = field("[data-panel-setup-preview]");
   if (!stage) return;
@@ -4236,6 +4535,8 @@ function attachPanelSetupWorkspace(modal, id, title = "") {
   const previewBody = stage.querySelector(".panel-setup-preview-body");
   const meta = stage.querySelector(".panel-setup-preview-meta");
   let clockCanvas = null;
+  let originalDesktopSamples;
+  let originalDesktopSamplesPending = false;
 
   const controlText = (control) => {
     if (control.type === "checkbox") return control.checked ? tr("panelSetup.previewOn", "an") : tr("panelSetup.previewOff", "aus");
@@ -4317,6 +4618,44 @@ function attachPanelSetupWorkspace(modal, id, title = "") {
       }
     }
   };
+  const renderDesktopPreview = () => {
+    const style = normalizeDesktopSymbolStyle(field("#panel-desktop-symbol-style")?.value);
+    const needsOriginals = style !== "bockis";
+    if (needsOriginals && !originalDesktopSamples && !originalDesktopSamplesPending) {
+      originalDesktopSamplesPending = true;
+      window.edex.listDesktopShortcuts({ decorate: "originals" })
+        .then((listing) => { originalDesktopSamples = listingItems(listing); })
+        .catch(() => { originalDesktopSamples = []; })
+        .finally(() => { if (modal.isConnected) renderDesktopPreview(); });
+    }
+    const items = (needsOriginals && originalDesktopSamples?.length) ? originalDesktopSamples : desktopItems();
+    const program = items.find((item) => isDesktopProgram(item) && item.icon?.dataUrl)
+      || items.find(isDesktopProgram) || items.find((item) => item.kind === "shortcut");
+    const folder = items.find((item) => item.isDirectory && item.kind === "item");
+    const system = items.find((item) => item.kind === "thispc");
+    const samples = [program, folder, system].filter(Boolean);
+    const iconScale = Math.max(0.6, Math.min(2, Number(field("#panel-desktop-icon-scale")?.value) || 1));
+    const listView = field("#panel-desktop-view")?.value === "list";
+    previewBody.innerHTML = `<div class="desktop-symbol-preview${listView ? " is-list" : ""}" style="--path-icon-size:${2.1 * iconScale}rem">${samples.map((item) => {
+      const label = itemLabel(item);
+      const focus = style === "hover" ? ' tabindex="0"' : "";
+      return `<div class="desk-icon desktop-symbol-sample" title="${escapeHtml(label)}"${focus}><span class="desk-icon-face">${desktopSymbolMarkup(item, style)}</span><h3>${escapeHtml(label)}</h3></div>`;
+    }).join("")}</div>`;
+    [...previewBody.querySelectorAll(".desktop-symbol-sample")].forEach((node, index) => {
+      window.edexDesktopCustomizations?.decorate(node, samples[index]);
+    });
+    let hint = "";
+    if (needsOriginals && !originalDesktopSamples) hint = tr("panelSetup.desktopSymbolsLoading", "Windows-Symbole werden geladen …");
+    else if (needsOriginals && !previewBody.querySelector(".desktop-original-symbol")) hint = tr("panelSetup.desktopSymbolsFallback", "Für diese Beispiele werden BOCKIS- oder eigene Symbole angezeigt.");
+    else if (style === "hover") hint = tr("panelSetup.desktopSymbolsHoverHelp", "Zeige mit der Maus auf eine Beispielkachel oder wähle sie mit Tab.");
+    if (hint) {
+      const status = document.createElement("p");
+      status.className = "panel-setup-preview-empty";
+      status.setAttribute("role", "status");
+      status.textContent = hint;
+      previewBody.appendChild(status);
+    }
+  };
   const renderOptionPreview = () => {
     const summary = optionSummary();
     previewBody.innerHTML = summary.length
@@ -4342,6 +4681,7 @@ function attachPanelSetupWorkspace(modal, id, title = "") {
     const version = PANEL_META[id]?.version;
     meta.textContent = [zone ? controlText(zone) : "", version || ""].filter(Boolean).join(" · ");
     if (id === "clock") renderClockPreview();
+    else if (id === "desktop") renderDesktopPreview();
     else renderOptionPreview();
   };
   modal.addEventListener("input", update);
@@ -4458,7 +4798,7 @@ function openPanelSetup(el) {
         ${WEATHER_LOCATION_PRESETS.map((location) => `<option value="${escapeHtml(location)}">${escapeHtml(location)}</option>`).join("")}
         <option value="__custom__" data-i18n="panelSetup.custom">Benutzerdefiniert</option>
       </select><input id="panel-weather-location-custom" type="text" maxlength="128" placeholder="Ort, Stadt oder Region" data-i18n-placeholder="panelSetup.locationPlaceholder" hidden></td></tr>`
-        : `<tr><td data-i18n="panelSetup.settings">Panel-Einstellungen</td><td data-i18n="panelSetup.noOptions">Für dieses Panel sind derzeit keine individuellen Optionen vorhanden.</td></tr>`;
+        : "";
   const panelFontScale = id === "desktop"
     ? state.desktopFontScale || state.settings.desktopFontScale || 1
     : id === "path" ? pathCard.fontScale || 1 : state.layout[id]?.fontScale || 1;
@@ -4486,10 +4826,13 @@ function openPanelSetup(el) {
   const clockFrameSetup = id === "clock"
     ? `<tr><td data-i18n="panelSetup.clockPanelFrame">Als Panel anzeigen</td><td><label class="panel-setup-check"><input id="panel-clock-panel" type="checkbox" ${state.settings.clockPanelFrame === true ? "checked" : ""}> <span data-i18n="panelSetup.clockPanelFrameHelp">Uhr mit Rahmen und Titelleiste als verschiebbares Panel anzeigen</span></label></td></tr>`
     : "";
+  const desktopSymbolSetup = id === "desktop"
+    ? `<tr><td><label for="panel-desktop-symbol-style" data-i18n="panelSetup.desktopSymbolStyle">Symbolstil</label></td><td><select id="panel-desktop-symbol-style">${Object.entries(DESKTOP_SYMBOL_STYLES).map(([key, label]) => `<option value="${key}" data-i18n="panelSetup.desktopSymbols.${key}">${escapeHtml(label)}</option>`).join("")}</select></td></tr>`
+    : "";
   const fontScaleSetup = `<tr><td data-i18n="panelSetup.panelFontSize">Panel-Schriftgröße</td><td><input id="panel-font-scale" type="number" min="0.7" max="1.8" step="0.1"></td></tr>`;
   const setupSections = [
     { key: "general", i18n: "panelSetup.sectionGeneral", label: "Allgemein", rows: `${versionSetup}${nameSetup}${zoneSetup}${iconSetup}` },
-    { key: "appearance", i18n: "panelSetup.sectionAppearance", label: "Darstellung", rows: `${clockFrameSetup}${backgroundSetup}${fontScaleSetup}` },
+    { key: "appearance", i18n: "panelSetup.sectionAppearance", label: "Darstellung", rows: `${clockFrameSetup}${backgroundSetup}${desktopSymbolSetup}${fontScaleSetup}` },
     { key: "options", i18n: "panelSetup.sectionOptions", label: "Panel-Optionen", rows: body },
     { key: "help", i18n: "panelGuide.section.title", label: "Hilfe & Einführung", rows: tourSetup }
   ].filter((section) => section.rows);
@@ -4501,7 +4844,7 @@ function openPanelSetup(el) {
     <div class="settings-workspace panel-setup-workspace">
       <aside class="settings-sidebar">
         <nav class="settings-navigation" aria-label="Panel-Setup">
-          ${setupSections.map((section, index) => `<button type="button" class="settings-submenu${index ? "" : " active"}" data-panel-setup-nav="${section.key}" ${index ? "" : 'aria-current="true"'} data-i18n="${section.i18n}">${section.label}</button>`).join("")}
+          ${setupSections.map((section, index) => `<button type="button" class="settings-submenu${index ? "" : " active"}" data-panel-setup-nav="${section.key}" aria-controls="panel-setup-page-${section.key}" ${index ? "" : 'aria-current="page"'} data-i18n="${section.i18n}">${section.label}</button>`).join("")}
         </nav>
       </aside>
       <div class="settings-main panel-setup-main">
@@ -4510,7 +4853,7 @@ function openPanelSetup(el) {
           <p class="settings-view-help" data-i18n="panelSetup.previewHelp">Änderungen erscheinen sofort in der Live-Vorschau und werden erst mit „Speichern“ übernommen.</p>
         </div>
         <div class="settings-view-body">
-          ${setupSections.map((section) => `<section class="settings-view-panel" data-panel-setup-section="${section.key}">
+          ${setupSections.map((section, index) => `<section id="panel-setup-page-${section.key}" class="settings-view-panel" data-panel-setup-section="${section.key}" ${index ? "hidden" : ""}>
             <h3 data-i18n="${section.i18n}">${section.label}</h3>
             <table class="settings-section-table"><tr><th data-i18n="panelSetup.option">Option</th><th data-i18n="panelSetup.value">Wert</th></tr>${section.rows}</table>
           </section>`).join("")}
@@ -4612,6 +4955,8 @@ function openPanelSetup(el) {
   const desktopView = modal.querySelector("#panel-desktop-view");
   const desktopFilter = modal.querySelector("#panel-desktop-filter");
   const desktopGrouped = modal.querySelector("#panel-desktop-grouped");
+  const desktopSymbolStyle = modal.querySelector("#panel-desktop-symbol-style");
+  if (desktopSymbolStyle) desktopSymbolStyle.value = normalizeDesktopSymbolStyle(state.desktopSymbolStyle);
   const desktopIconScale = modal.querySelector("#panel-desktop-icon-scale");
   const panelFontScaleInput = modal.querySelector("#panel-font-scale");
   if (desktopView) desktopView.value = state.iconView === "list" ? "list" : "grid";
@@ -4689,6 +5034,7 @@ function openPanelSetup(el) {
       desktopFilter: state.desktopFilter,
       desktopGrouped: state.desktopGrouped,
       desktopIconScale: state.desktopIconScale,
+      desktopSymbolStyle: state.desktopSymbolStyle,
       desktopFontScale: state.desktopFontScale
     };
     const previousStyle = el ? {
@@ -4821,6 +5167,7 @@ function openPanelSetup(el) {
         state.iconView = desktopView?.value === "list" ? "list" : "grid";
         state.desktopFilter = desktopFilter?.value || "all";
         state.desktopGrouped = Boolean(desktopGrouped?.checked);
+        state.desktopSymbolStyle = normalizeDesktopSymbolStyle(desktopSymbolStyle?.value);
         state.desktopIconScale = Math.max(0.6, Math.min(2, Number(desktopIconScale?.value) || 1));
       }
       if (panelIconChanged && state.layout[id] && PANEL_ICON_IDS.has(selectedPanelIcon)) {
@@ -6286,6 +6633,7 @@ function buildLayout() {
   const desktop = state.desktopEnabled === false || state.desktopStage?.minimized ? "" : `
       <section data-frame-layout="${window.edexFrameLayouts?.resolve?.(window.__edexTheme || state.theme, "desktop") || "standard"}" class="desktop-card${deskLocked ? " locked" : ""}" id="card_desktop" style="${styleFromBox(state.desktopStage)}">
         <h3 class="card-title">
+          <span class="dock-item-icon panel-title-icon dock-item-icon-${dockIcon("desktop")}" aria-hidden="true"></span>
           <span class="card-title-text">Systemdesktop</span>
           <span class="file-name-live-slot" aria-hidden="true"><span class="file-name-live" data-file-name-live dir="auto"></span></span>
           ${cardToolsHtml()}
@@ -6299,7 +6647,7 @@ function buildLayout() {
           </div>
           <div id="desktop-stage" class="view-${state.iconView}"></div>
         </div>
-        <div class="resize-handle"></div>
+        ${cardResizeHandles()}
       </section>`;
 
   document.body.innerHTML = `
@@ -6312,6 +6660,7 @@ function buildLayout() {
     <div id="fab-bar">${fabBarHtml()}</div>
     <div id="app-version-badge" title="Installierte App-Version">v${escapeHtml(state.appVersion || "unbekannt")}</div>
   `;
+  window.edexScenes?.sync?.(state.settings);
   // A workspace rebuild must not discard the open settings draft or orphan its managers.
   if (settingsModal) document.body.append(settingsModal);
   // Translate all freshly generated panel markup before its interactive handlers start.
@@ -7003,7 +7352,7 @@ function renderPathCards() {
         <span data-path-info-total>0 Elemente</span>
         <span data-path-info-selected>0 ausgewählt</span>
       </footer>
-      <div class="resize-handle"></div>
+      ${cardResizeHandles()}
     `;
     el.addEventListener("dblclick", () => setActivePath(card.id));
     workspace.appendChild(el);
@@ -7307,22 +7656,25 @@ function desktopItems() {
   return listingItems(state.desktopListing);
 }
 
-async function loadDesktopListing(options = {}) {
+let desktopListingRequest = 0;
+
+async function loadDesktopListing() {
+  const request = ++desktopListingRequest;
   const opts = {
-    decorate: "fast",
-    includeShell: false,
-    ...options
+    decorate: state.desktopSymbolStyle === "bockis" ? false : "originals",
+    includeShell: false
   };
+  let listing;
   try {
-    // Fast FS listing + Electron icons (cached). Avoids PowerShell on every refresh.
-    state.desktopListing = await window.edex.listDesktopShortcuts(opts);
+    listing = await window.edex.listDesktopShortcuts(opts);
   } catch {
     try {
-      state.desktopListing = await window.edex.listDesktopFiles();
+      listing = await window.edex.listDesktopFiles();
     } catch {
-      state.desktopListing = { items: [], total: 0 };
+      listing = { items: [], total: 0 };
     }
   }
+  if (request === desktopListingRequest) state.desktopListing = listing;
 }
 
 async function fillDrivesStage() {
@@ -8423,7 +8775,8 @@ function fillIconStage(stage, items, opts = {}) {
       // ignore
     }
     const label = itemLabel(item);
-    node.innerHTML = `<span class="desk-icon-face">${fileBrowserIcon(item)}${tagDotsHtml(item.tags)}</span><h3>${escapeHtml(label)}</h3><span class="meta">${escapeHtml(item.sizeLabel || "")}</span>`;
+    const symbol = opts.symbolStyle ? desktopSymbolMarkup(item, opts.symbolStyle) : fileBrowserIcon(item);
+    node.innerHTML = `<span class="desk-icon-face">${symbol}${tagDotsHtml(item.tags)}</span><h3>${escapeHtml(label)}</h3><span class="meta">${escapeHtml(item.sizeLabel || "")}</span>`;
     if (opts.desktopActions) window.edexDesktopCustomizations?.decorate(node, item);
     node.addEventListener("pointerenter", (event) => {
       if (event.pointerType === "touch" || event.buttons) return;
@@ -8438,7 +8791,7 @@ function fillIconStage(stage, items, opts = {}) {
       holdOverlayHits(1500);
     }, true);
     // OS file drag — only after a real drag; do not steal double-clicks.
-    bindNativeFileDrag(node, item, dragRoot);
+    bindNativeFileDrag(node, item, dragRoot, opts.desktopActions ? confirmDesktopCategoryDrop : null);
     if (opts.draggable && !listMode) bindIconDrag(node, item, gap);
     stage.appendChild(node);
   });
@@ -8604,10 +8957,37 @@ function refreshDesktopFilters() {
   const categories = window.edexDesktopCustomizations?.categories() || [];
   bar.innerHTML = [
     ...DESK_FILTERS.map((entry) => `<button type="button" data-desk-filter="${escapeHtml(entry.id)}">${escapeHtml(window.edexI18n?.translateDynamic?.(entry.label) || entry.label)}</button>`),
-    ...categories.map((entry) => `<button type="button" data-desk-filter="${escapeHtml(entry.id)}" style="--bockis-filter-color:${escapeHtml(entry.color || "#41d9ff")}" title="${escapeHtml(entry.name)}">${escapeHtml(entry.icon || "")} ${escapeHtml(entry.name)}</button>`),
+    ...categories.map((entry) => `<button type="button" data-desk-category data-desk-filter="${escapeHtml(entry.id)}" style="--bockis-filter-color:${escapeHtml(entry.color || "#41d9ff")}" title="${escapeHtml(entry.name)}">${escapeHtml(entry.icon || "")} ${escapeHtml(entry.name)}</button>`),
     `<button type="button" class="bockis-filter-manage" data-desk-custom-manager>${escapeHtml(window.edexI18n?.t?.("desktopCustom.manageButton") || "+ Kategorien / Gestaltung")}</button>`
   ].join("");
   syncDeskFilters();
+}
+let desktopCategoryDropPending = false;
+async function confirmDesktopCategoryDrop(item, categoryId) {
+  const customizations = window.edexDesktopCustomizations;
+  const category = customizations?.categories().find(entry => entry.id === categoryId);
+  if (!category || desktopCategoryDropPending || customizations.matches(item, categoryId)) return;
+  const t = (key, fallback, args) => window.edexI18n?.t?.(`desktopCustom.${key}`, args) || fallback;
+  desktopCategoryDropPending = true;
+  try {
+    const name = item.displayName || item.name || item.path;
+    if (!await showThemedConfirmDialog({
+      title: t("assignCategory", "Einer Kategorie hinzufügen"),
+      message: t("dropConfirm", `„${name}“ der Kategorie „${category.name}“ zuordnen?`, { name, category: category.name }),
+      confirmLabel: t("confirmAssign", "Zuordnen"),
+      variant: "info"
+    })) return;
+    if (await customizations.assignCategory(item, categoryId)) {
+      const buttons = document.querySelectorAll("#desk-filter-bar [data-desk-category]");
+      const target = [...buttons].find(button => button.dataset.deskFilter === categoryId);
+      target?.click();
+      target?.focus({ preventScroll: true });
+    }
+  } catch (error) {
+    toast(error.message || String(error));
+  } finally {
+    desktopCategoryDropPending = false;
+  }
 }
 function bindDeskFilters(desk) {
   const bar = desk.querySelector("#desk-filter-bar");
@@ -8662,6 +9042,7 @@ async function arrangeDesktop() {
   const fileOpts = {
     destDir,
     desktopActions: true,
+    symbolStyle: state.desktopSymbolStyle,
     isFavorite: isDesktopFavorite,
     onFavoriteToggle: toggleDesktopFavorite,
     onRefresh: async () => {
@@ -8884,7 +9265,7 @@ function updateAvailableThemes(themes) {
     const options = themes.map((name) => {
       const option = document.createElement("option");
       option.value = name;
-      option.textContent = name;
+      option.textContent = (typeof window !== "undefined" && window.edexPacks?.label?.(name)) || name;
       return option;
     });
     select.replaceChildren(...options);
@@ -8893,11 +9274,64 @@ function updateAvailableThemes(themes) {
   document.querySelector(".theme-studio-in-settings")?.__bockisSetThemeList?.(themes);
 }
 
+const panelLayoutTemplates = {
+  standard: { desktop: [0, 0, .66, .72], clock: [.66, 0, 1, .2], drives: [.66, .2, 1, .72], filesearch: [0, .72, 1, 1] },
+  diagnostics: { desktop: [0, 0, .36, .55], cpu: [0, .55, .18, 1], ram: [.18, .55, .36, 1], hwinfo: [.36, 0, 1, .63], toplist: [.36, .63, 1, 1] },
+  terminal: { terminal: [0, 0, .64, .75], filesearch: [0, .75, .64, 1], desktop: [.64, 0, 1, .7], drives: [.64, .7, 1, 1] }
+};
+
+function panelLayoutTemplateTitle(id) {
+  const title=window.edexPacks?.data.panels[id]?.label;
+  if (title) return title;
+  return window.edexI18n?.t?.(`actionPalette.template.${id}`) || {
+    standard: "Standard", diagnostics: "Systemdiagnose", terminal: "Terminal & Dateien"
+  }[id];
+}
+
+function buildPanelLayoutTemplate(id) {
+  const definition = panelLayoutTemplates[id];
+  if (!definition) return null;
+  const entry = currentDisplayLayout();
+  const zone = centralZoneRect();
+  const grid = gridSize();
+  const align = (start, span, fraction) => Math.round((start + span * fraction) / grid) * grid;
+  const boxes = {};
+  for (const [panel, [left, top, right, bottom]] of Object.entries(definition)) {
+    if (panel === "desktop" ? !state.primary || !entry.desktopEnabled : !panelEnabled(panel)) continue;
+    const x = align(zone.x, zone.width, left);
+    const y = align(zone.y, zone.height, top);
+    const w = align(zone.x, zone.width, right) - x;
+    const h = align(zone.y, zone.height, bottom) - y;
+    if (w < 2 * grid || h < 2 * grid) return null;
+    const box = { ...(panel === "desktop" ? entry.desktopStage : entry.layout[panel]), zone: "workspace" };
+    delete box.previousEdgePosition;
+    delete box.liveGridSide;
+    applyBoxPx(box, x, y, w, h);
+    boxes[panel] = box;
+  }
+  const { desktop, ...layout } = boxes;
+  if (!Object.keys(layout).length) return null;
+  return { ...entry, layout, ...(desktop ? { desktopStage: desktop } : {}) };
+}
+
+function panelTemplateCards() {
+  return Object.entries(panelLayoutTemplates).map(([id, boxes]) => `<button type="button" data-panel-template="${id}" aria-pressed="false">
+            <span class="settings-template-mini" aria-hidden="true">${Object.values(boxes).map(([x, y, right, bottom]) =>
+              `<i style="left:${x * 100}%;top:${y * 100}%;width:${(right - x) * 100}%;height:${(bottom - y) * 100}%"></i>`).join("")}</span>
+            <span>${escapeHtml(panelLayoutTemplateTitle(id))}</span></button>`).join("");
+}
+
+function openPanelLayoutTemplate(id) {
+  openSettings("presets");
+  document.getElementById("settingsEditor")?.closest(".settings-modal")?.__selectPanelLayoutTemplate?.(id);
+}
+
 function openSettings(focusPanel = "") {
   window.edexRendererPanels?.closeCardMenus?.();
   const existing = document.getElementById("settingsEditor");
   if (existing) {
-    if (focusPanel) existing.closest(".settings-modal")?.__navigateSettings?.(focusPanel);
+    const dialog = existing.closest(".settings-modal");
+    if (focusPanel) dialog?.__navigateSettings?.(focusPanel);
     return;
   }
   const modal = document.createElement("div");
@@ -8969,10 +9403,10 @@ function openSettings(focusPanel = "") {
     handle.addEventListener("pointercancel", stopDragging);
   };
   const themeOpts = state.themes.map((t) =>
-    `<option value="${escapeHtml(t)}" ${t === state.themeName ? "selected" : ""}>${escapeHtml(t)}</option>`
+    `<option value="${escapeHtml(t)}" ${t === state.themeName ? "selected" : ""}>${escapeHtml((typeof window !== "undefined" && window.edexPacks?.label?.(t)) || t)}</option>`
   ).join("");
-  const wallOpts = state.wallpapers.map((w) =>
-    `<option value="${escapeHtml(w.id)}" ${w.id === (state.settings.wallpaper || "grid") ? "selected" : ""}>${escapeHtml(window.edexI18n?.t?.(`settings.design.wallpaper.${w.id}`) || window.edexI18n?.translateDynamic?.(w.label) || w.label)}</option>`
+  const wallOpts = [...state.wallpapers].sort((a,b) => Number(!!b.image) - Number(!!a.image)).map((w) =>
+    `<option value="${escapeHtml(w.id)}" ${w.pack ? 'data-pack="true"' : ""} ${w.id === (state.settings.wallpaper || "grid") ? "selected" : ""}>${escapeHtml(w.pack ? w.label : window.edexI18n?.t?.(`settings.design.wallpaper.${w.id}`) || window.edexI18n?.translateDynamic?.(w.label) || w.label)}</option>`
   ).join("");
   const presetOpts = (state.settings.presets || []).map((preset) =>
     `<option value="${escapeHtml(preset.name)}">${escapeHtml(preset.name)}</option>`
@@ -9010,6 +9444,13 @@ function openSettings(focusPanel = "") {
     </td></tr></table>
     <h2>Presets</h2>
     <div class="settings-footer preset-controls">
+      <section class="settings-template-gallery">
+        <h3 data-i18n="actionPalette.templates">Panel-Vorlagen</h3>
+        <div class="settings-template-cards">
+          ${panelTemplateCards()}
+        </div>
+        <button type="button" id="set-template-apply" disabled data-i18n="actionPalette.templateApply">Auf diesem Monitor übernehmen</button>
+      </section>
       <select id="set-preset" ${presetOpts ? "" : "disabled"}>
         <option value="" data-i18n="settings.presets.select">Preset auswählen …</option>
         ${presetOpts}
@@ -9098,6 +9539,19 @@ function openSettings(focusPanel = "") {
         <td>壁紙</td>
         <td>所有顯示器共用背景</td>
         <td><select id="set-wall">${wallOpts}</select></td>
+      </tr>
+      <tr>
+        <td data-i18n="settings.design.sceneMotion">Szenen animieren</td>
+        <td data-i18n="settings.design.sceneMotionHelp">Lichteffekte für Glutspur, Nebelstadt und Lichtportal auf allen Monitoren. Windows verwendet das Standbild.</td>
+        <td><input id="set-wallpaper-motion" type="checkbox" ${state.settings.wallpaperMotion !== false ? "checked" : ""}></td>
+      </tr>
+      <tr>
+        <td data-i18n="packs.icons">Icon-Pakete</td>
+        <td data-i18n="packs.iconHelp">Theme-Symbole auf Systemdesktop und im Dateibrowser.</td>
+        <td><select id="set-pack-icons">
+          <option value="standard">Standard</option><option value="cyan">Cyan</option>
+          <option value="mono">Mono</option><option value="contrast" data-i18n="packs.contrast">Kontrast</option>
+        </select><div class="pack-icon-strip"></div></td>
       </tr>
       <tr>
         <td>Windows-Hintergrundbild</td>
@@ -9324,7 +9778,7 @@ function openSettings(focusPanel = "") {
         "edge-zone": ["set-edge-zone-enabled", "set-zone-left"],
         "grid": ["set-grid"],
         "live-grid": ["set-live-grid-drag", "set-live-grid-opacity", "set-live-grid-compact", "set-snap"],
-        "background": ["set-theme", "set-keep-theme-wallpaper", "set-wall", "set-windows-wallpaper", "set-rain-font", "set-rain-speed"],
+        "background": ["set-theme", "set-keep-theme-wallpaper", "set-wall", "set-wallpaper-motion", "set-pack-icons", "set-windows-wallpaper", "set-rain-font", "set-rain-speed"],
         "dock": ["set-dock", "set-dock-position", "set-dock-frame", "set-dock-label-color-mode"],
         "panels": ["set-icon-view", "set-clock-panel", "set-search-font", "set-taskbar-integration"],
         "extensions": ["set-rainmeter"],
@@ -9361,6 +9815,7 @@ function openSettings(focusPanel = "") {
     panelSettingsBody.append(createPanelTypeSettings());
     addPanel("dock", translated("settings.nav.dock", "Dock"));
     addPanel("extensions", "Rainmeter");
+    const packBody = addPanel("packs", translated("settings.nav.packs","Pakete"));
     const connectBody = addPanel("connect", translated("settings.nav.connect", "Touch Portal Connect"));
     addPanel("windows-sync", "Windows-Synchronisierung");
     const performanceBody = addPanel("performance", translated("settings.nav.performance", "Performance Manager"));
@@ -9430,7 +9885,8 @@ function openSettings(focusPanel = "") {
         { id: "dock", label: "Dock", panel: "dock", key: "dock" }
       ] },
       { id: "presets", label: "Presets", icon: "▤", children: [
-        { id: "presets", label: "Presets", panel: "presets" }
+        { id: "presets", label: "Presets", panel: "presets" },
+        { id: "packs", label: "Pakete", panel: "packs", key: "packs" }
       ] },
       { id: "studio", label: "Theme Studio", icon: "◉", children: [
         { id: "background", label: "Theme & Hintergrund", panel: "background" },
@@ -9596,6 +10052,8 @@ function openSettings(focusPanel = "") {
       navigate: id => activateSettingsSubmenu?.(id),
       zonePadHosts: Object.fromEntries(["scale-zone", "edge-zone"].map(id => [id, panels.get(id)?.querySelector(".settings-view-panel-body")])) });
     modal.__layoutPreview = livePreview;
+    modal.__packManager = window.edexPackManager?.attach?.({host:packBody,previewHost:livePreview?.slots?.packs,
+      modal,translate:translated,navigate:id=>activateSettingsSubmenu?.(id)});
     attachSettingsWheelScroll(main);
     const performanceManager = window.edexPerformanceManager?.attach?.({ host: performanceBody, previewHost: livePreview?.slots?.performance, state, translate: translated,
       onDirty: dirty => {
@@ -9680,7 +10138,7 @@ function openSettings(focusPanel = "") {
       breadcrumb.textContent = `Einstellungen / ${translated(`settings.category.${entry.category.id}`, entry.category.label)}`;
       viewTitle.textContent = translated(entry.button.dataset.i18n, entry.label);
       const local = ["layout","scale-zone","edge-zone","grid","performance"].includes(id);
-      const global = ["language","startup","interface","theme-library","studio-colors","studio-panels"].includes(id);
+      const global = ["language","startup","interface","packs","theme-library","studio-colors","studio-panels"].includes(id);
       viewScope.textContent = local ? translated("settings.ux.scopeMonitor", "Monitorbezogen · Änderungen an diesem Monitor prüfen")
         : global ? translated("settings.ux.scopeGlobal", "Anwendungsweit · Auswirkungen auf andere Monitore beachten")
         : translated("settings.ux.scopeMixed", "Geltungsbereich je Einstellung beachten");
@@ -9688,6 +10146,7 @@ function openSettings(focusPanel = "") {
       if(id==='background')modal.__refreshDesignTheme?.();
       performanceManager?.show(entry.panel === "performance");
       connectManager?.show(entry.panel === "connect");
+      modal.__packManager?.show(entry.panel === "packs");
       if (entry.panel === "overview") overview?.refresh();
       smartStatus();
       if (entry.section) {
@@ -9896,7 +10355,19 @@ function openSettings(focusPanel = "") {
   };
   // The form has independent managers, preview controls and selection-only inputs.
   // Only controls actually committed by the general Save button belong to its draft.
-  const generalIds = ["icon-view", "theme", "keep-theme-wallpaper", "rainmeter", "wall", "windows-wallpaper",
+  const packIcons=modal.querySelector("#set-pack-icons");
+  const refreshIcons=()=>{
+    if(!packIcons)return;
+    const strip=modal.querySelector(".pack-icon-strip");
+    const icons=window.edexPacks?.data.icons[packIcons.value]?.files || {};
+    strip?.replaceChildren(...Object.entries(icons).slice(0,6).map(([name,src])=>{
+      const img=document.createElement("img");img.src=src;img.alt=name;return img;
+    }));
+  };
+  window.edexPackManager?.replaceOptions(packIcons,window.edexPacks?.data.icons,state.settings.desktopIconPack);
+  packIcons?.addEventListener("input",refreshIcons);
+  refreshIcons();
+  const generalIds = ["pack-icons", "icon-view", "theme", "keep-theme-wallpaper", "rainmeter", "wall", "wallpaper-motion", "windows-wallpaper",
     "ui-scale", "layout-mode", "desktop-mouse-mode", "grid", "clock-panel", "rain-font", "rain-speed",
     "search-font", "dock", "taskbar-integration", "dock-frame", "dock-position", "dock-label-color-mode",
     "dock-label-color", "start-with-windows", "window-zone-enabled", "edge-zone-enabled", "zone-left",
@@ -9913,7 +10384,7 @@ function openSettings(focusPanel = "") {
   const runtimeSnapshot = () => {
     const keys = ["snapWidgets", "taskbarIntegrationEnabled", "dockLabelColor", "gridSize", "liveGridOnDrag", "liveGridOpacity", "liveGridCompact",
       "clockPanelFrame", "rainFontSize", "rainSpeed", "searchFontSize", "settingsModalWidth", "settingsModalHeight", "panelMenuWidth", "panelMenuHeight", "previewModalWidth", "previewModalHeight",
-      "desktopMouseMode", "keepThemeWallpaper", "rainmeterEnabled", "startWithWindows", "wallpaper", "windowsWallpaper", "windowZoneEnabled", "edgeZoneEnabled",
+      "desktopMouseMode", "keepThemeWallpaper", "rainmeterEnabled", "startWithWindows", "wallpaper", "wallpaperMotion", "desktopIconPack", "windowsWallpaper", "windowZoneEnabled", "edgeZoneEnabled",
       "windowZoneUnit", "locale"];
     return JSON.stringify([...keys.map(key => state.settings[key]), layoutMode(), displayUiScale(), dockEnabled(),
       state.displayDockSettings?.position, state.displayDockSettings?.frameStyle, state.iconView,
@@ -10140,8 +10611,17 @@ function openSettings(focusPanel = "") {
 
   const presetSelect = modal.querySelector("#set-preset");
   const startupPresetSelect = modal.querySelector("#set-startup-preset");
+  let templateButtons = [...modal.querySelectorAll("[data-panel-template]")];
+  const templateApply = modal.querySelector("#set-template-apply");
+  let selectedTemplate = "";
+  const previewPreset = () => {
+    if (!selectedTemplate) return (state.settings.presets || []).find(preset => preset.name === presetSelect?.value);
+    const layout = buildPanelLayoutTemplate(selectedTemplate);
+    return layout ? { name: panelLayoutTemplateTitle(selectedTemplate), template: true, settings: state.settings,
+      displayLayouts: { [state.displayId]: layout } } : null;
+  };
   const presetThumbnail = presetSelect && window.edexSettingsPreview?.attachPresetThumbnail?.({
-    host: modal.__layoutPreview?.slots?.presets || presetSelect.closest(".preset-controls"), inline: Boolean(modal.__layoutPreview?.slots?.presets), select: presetSelect, state, workspaceRect, gridSize,
+    host: modal.__layoutPreview?.slots?.presets || presetSelect.closest(".preset-controls"), inline: Boolean(modal.__layoutPreview?.slots?.presets), select: presetSelect, getPreset: previewPreset, state, workspaceRect, gridSize,
     panelDisplayTitle: id => PANEL_META[id]?.title || id,
     isPanelKnown: id => Boolean(PANEL_META[id] && !REMOVED_PANELS.has(id)),
     translate: (key, fallback) => { const value = window.edexI18n?.t?.(key); return value && value !== key ? value : fallback; }
@@ -10150,10 +10630,72 @@ function openSettings(focusPanel = "") {
   startupPresetSelect?.addEventListener("change", refreshGeneralDraftStatus);
   const updatePresetButtons = () => {
     presetThumbnail?.refresh();
+    templateApply?.toggleAttribute("disabled", !selectedTemplate || !previewPreset());
+    for (const button of templateButtons) button.setAttribute("aria-pressed", String(button.dataset.panelTemplate === selectedTemplate));
     const active = Boolean(presetSelect?.value);
     for (const id of ["#set-preset-load", "#set-preset-update", "#set-preset-delete"]) modal.querySelector(id)?.toggleAttribute("disabled", !active);
   };
-  presetSelect?.addEventListener("change", updatePresetButtons);
+  presetSelect?.addEventListener("change", () => { selectedTemplate = ""; updatePresetButtons(); });
+  modal.__selectPanelLayoutTemplate = id => {
+    if (!Object.hasOwn(panelLayoutTemplates, id)) return;
+    selectedTemplate = id;
+    presetSelect.value = "";
+    updatePresetButtons();
+  };
+  const bindTemplates=()=>{
+    for (const button of templateButtons) button.addEventListener("click", () => modal.__selectPanelLayoutTemplate(button.dataset.panelTemplate));
+  };
+  bindTemplates();
+  modal.__refreshPacks=()=>{
+    const manager=window.edexPackManager, data=window.edexPacks.data;
+    const wall=modal.querySelector("#set-wall");
+    manager.replaceOptions(wall,data.wallpapers);
+    manager.replaceOptions(packIcons,data.icons);
+    refreshIcons();
+    modal.__clearDesignHover?.();
+    modal.__refreshDesignTheme?.();
+    modal.querySelector(".theme-studio-in-settings")?.__refreshPackOptions?.(data);
+    const cards=modal.querySelector(".settings-template-cards");
+    if(cards){
+      cards.innerHTML=panelTemplateCards();
+      templateButtons=[...cards.querySelectorAll("[data-panel-template]")];
+      if(!Object.hasOwn(panelLayoutTemplates,selectedTemplate))selectedTemplate="";
+      bindTemplates();
+      updatePresetButtons();
+    }
+    modal.__packManager?.refresh();
+    modal.__layoutPreview?.refresh();
+    refreshGeneralDraftStatus();
+  };
+  templateApply?.addEventListener("click", async () => {
+    if (templateApply.disabled) return;
+    const id = selectedTemplate;
+    const t = (key, fallback) => window.edexI18n?.t?.(`actionPalette.${key}`) || fallback;
+    templateApply.disabled = true;
+    try {
+      if (!await modal.__confirmGeneralDraftClose() || !await confirmStudioDraftClose(modal)) return;
+      if (!await showThemedConfirmDialog({
+        title: panelLayoutTemplateTitle(id),
+        message: t("templateConfirm", "Die Panel-Anordnung dieses Monitors wird ersetzt. Offene Terminal-Sitzungen können dabei beendet werden."),
+        confirmLabel: t("templateApply", "Auf diesem Monitor übernehmen")
+      })) return;
+      const next = buildPanelLayoutTemplate(id);
+      if (!next) return;
+      const pinnedPanel = Object.values(state.layout).some(box => box.locked || box.fixedDisplayId != null);
+      const nextBoxes = Object.values(next.layout).map(pxFromBox);
+      if (next.desktopEnabled) nextBoxes.push(pxFromBox(next.desktopStage));
+      const extra = liveGridOccupied(null, document.getElementById("workspace"), ".path-card, .program-card");
+      if (pinnedPanel || (state.desktopLocked && JSON.stringify(next.desktopStage) !== JSON.stringify(state.desktopStage)) ||
+          nextBoxes.some(box => extra.some(occupied => window.edexLiveGrid.intersects(box, occupied)))) {
+        toast(t("templateConflict", "Ein gesperrtes Panel oder ein vorhandener Container verhindert das Übernehmen."));
+        return;
+      }
+      if (await window.edex.saveDisplayLayout(next) !== true) throw new Error(t("templateError", "Layout konnte nicht gespeichert werden."));
+      location.reload();
+    } catch (error) {
+      toast(error.message || String(error));
+    } finally { updatePresetButtons(); }
+  });
   updatePresetButtons();
   const presetText = (key, fallback, values = {}) => window.edexI18n?.t?.(`settings.presets.${key}`, values) || fallback;
   let presetBusy = false;
@@ -10174,6 +10716,7 @@ function openSettings(focusPanel = "") {
         for (const p of state.settings.presets || []) select.appendChild(new Option(select === startupPresetSelect ? `Start: ${p.name}` : p.name, p.name));
         select.toggleAttribute("disabled", !(state.settings.presets || []).length);
       }
+      selectedTemplate = "";
       if (presetSelect) presetSelect.value = type === "delete" ? "" : name;
       if (startupPresetSelect) {
         const committedStartup = state.settings.startupPresetMode === "preset" ? state.settings.startupPreset || "" : "";
@@ -10426,7 +10969,7 @@ function openSettings(focusPanel = "") {
     const dockChanged = dockEnabled() !== dockEnabledValue;
     // These controls already have dynamic runtime readers / CSS metrics. Saving
     // only these options must not tear down terminals, native embeds or panels.
-    const nonStructural = new Set(["start-with-windows", "startup-preset", "settings-width", "settings-height", "panel-menu-width", "panel-menu-height", "preview-width", "preview-height",
+    const nonStructural = new Set(["pack-icons", "wall", "wallpaper-motion", "start-with-windows", "startup-preset", "settings-width", "settings-height", "panel-menu-width", "panel-menu-height", "preview-width", "preview-height",
       "snap", "live-grid-drag", "live-grid-opacity", "live-grid-compact", "rain-font", "rain-speed", "search-font", "layout-all-displays"]);
     const changedControls = generalIds.filter(fieldChanged);
     const skipRebuild = changedControls.every(id=>nonStructural.has(id)) && !geometryChanged && !dockChanged && !restoreEdges
@@ -10480,6 +11023,8 @@ function openSettings(focusPanel = "") {
         rainmeterEnabled,
         startWithWindows,
         wallpaper,
+        desktopIconPack: packIcons?.value || state.settings.desktopIconPack || "standard",
+        wallpaperMotion: modal.querySelector("#set-wallpaper-motion")?.checked ?? (state.settings.wallpaperMotion !== false),
         windowsWallpaper,
         iconView: state.iconView,
         windowZoneEnabled,
@@ -10649,14 +11194,40 @@ async function receivePanelSetupTransfer(widget, transferId = "") {
   try {
     try {
       state.layout[widget.id] = receivedPanelBox(widget);
-      const position = findPanelZonePosition({ dataset: { panelId: widget.id } });
+      const requested = widget.data?.liveGridPoint;
+      let position;
+      if (requested && Number.isFinite(requested.x) && Number.isFinite(requested.y)) {
+        const workspace = document.getElementById("workspace");
+        const ws = workspaceRect();
+        const g = gridSize();
+        const min = liveGridMin(widget.id, g);
+        const proposed = widget.data.liveGridSize;
+        const size = Number.isFinite(proposed?.w) && Number.isFinite(proposed?.h) && proposed.w > 0 && proposed.h > 0
+          ? proposed : pxFromBox(state.layout[widget.id]);
+        const candidates = workspace ? window.edexLiveGrid.plan({
+          ws, central: centralZoneRect(), g, edge: window.edexMonitorLayout.edgeAvailable(state.settings),
+          protectedZone: state.settings.windowZoneEnabled !== false, size, min, fit: true,
+          occupied: liveGridOccupied(widget.id, workspace)
+        }) : [];
+        position = window.edexLiveGrid.nearestMonitorTarget(candidates, ws, requested);
+        if (position) {
+          state.layout[widget.id].zone = position.zone;
+          state.layout[widget.id].liveGridSide = position.side;
+          delete state.layout[widget.id].previousEdgePosition;
+        }
+      } else {
+        position = findPanelZonePosition({ dataset: { panelId: widget.id } });
+      }
       if (!position) {
         delete state.layout[widget.id];
         return { ok: false, message: window.edexI18n?.t?.("panelSetup.targetNoSpace") || "Auf dem Zielbildschirm ist nicht genügend Platz für das Panel." };
       }
       applyBoxPx(state.layout[widget.id], position.x, position.y, position.w, position.h);
-      await persistLayout();
+      if (await persistLayout() !== true) throw new Error("Ziellayout konnte nicht gespeichert werden.");
       if (transferId) pendingPanelSetupTransfers.set(String(transferId), widget.id);
+      if (widget.data?.liveGridUndo) {
+        liveGridMonitorUndo.set(widget.id, { ...widget.data.liveGridUndo, geometry: liveGridGeometry(state.layout[widget.id]) });
+      }
     } catch (error) {
       delete state.layout[widget.id];
       return { ok: false, uncertain: true, message: error?.message || window.edexI18n?.t?.("panelSetup.targetSaveFailed") || "Panel auf dem Zielbildschirm konnte nicht gespeichert werden." };
@@ -10680,6 +11251,7 @@ window.edex?.onCancelWidgetTransfer?.(async (transferId) => {
   const panelId = pendingPanelSetupTransfers.get(id);
   if (!panelId) return;
   pendingPanelSetupTransfers.delete(id);
+  liveGridMonitorUndo.delete(panelId);
   if (!state.layout[panelId]) return;
   try {
     delete state.layout[panelId];
@@ -10841,6 +11413,126 @@ async function runOrganize() {
   }
 }
 
+function actionPaletteRank(entries, query) {
+  const normalize = value => String(value).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const search = normalize(query).trim();
+  if (!search) return entries;
+  const terms = search.split(/\s+/);
+  return entries
+    .map(entry => {
+      const title = normalize(entry.title);
+      const full = `${title} ${normalize(entry.keywords || "")}`;
+      const rank = terms.every(term => full.includes(term)) ? (title.startsWith(search) ? 2 : title.includes(search) ? 1 : 0) : -1;
+      return { entry, rank };
+    })
+    .filter(item => item.rank >= 0)
+    .sort((a, b) => b.rank - a.rank)
+    .map(item => item.entry);
+}
+
+function openActionPalette() {
+  const alreadyOpen = document.getElementById("action-palette");
+  if (alreadyOpen) { alreadyOpen.querySelector("input").focus(); return; }
+  if (document.querySelector("dialog[open]") || liveGridSession) return;
+  window.edexRendererPanels?.closeCardMenus?.();
+  const t = (key, fallback) => window.edexI18n?.t?.(`actionPalette.${key}`) || fallback;
+  const previews = () => openSettings("presets");
+  const entries = [
+    { title: t("windows", "Windows-Styling"), keywords: "Windhawk Startmenü Start menu Explorer taskbar Vorschau", run: () => openSettings("windows-style") },
+    { title: t("presets", "Presets und Vorlagen"), keywords: "Layout workspace Monitor Vorschau", run: previews },
+    { title: t("performance", "Leistung & Diagnose"), keywords: "Hardware CPU performance Hintergrundprozesse", run: () => openSettings("performance") },
+    { title: t("files", "Dateisuche öffnen"), keywords: "Schnellsuche files search", run: () => {
+      const input = document.getElementById("fs_query");
+      if (input) input.focus();
+      else openAddPicker();
+    } },
+    { title: t("add", "Container hinzufügen"), keywords: "Panels Widgets picker", run: () => openAddPicker() },
+    ...Object.keys(panelLayoutTemplates).map(id => ({
+      title: panelLayoutTemplateTitle(id), keywords: t("templates", "Panel-Vorlagen"), run: () => openPanelLayoutTemplate(id)
+    })),
+    ...(state.settings.presets || []).map(preset => ({
+      title: preset.name, keywords: t("presets", "Presets und Vorlagen"), run: () => {
+        openSettings("presets");
+        const select = document.getElementById("set-preset");
+        if (!select) return;
+        select.value = preset.name;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }))
+  ];
+  const previous = document.activeElement;
+  const dialog = document.createElement("dialog");
+  dialog.id = "action-palette";
+  dialog.className = "edex-themed-dialog action-palette";
+  dialog.setAttribute("aria-label", t("title", "Aktionssuche"));
+  const heading = document.createElement("h2");
+  heading.textContent = t("title", "Aktionssuche");
+  const input = document.createElement("input");
+  input.type = "search";
+  input.placeholder = t("placeholder", "Aktion, Vorlage oder Einstellung suchen …");
+  input.setAttribute("aria-label", input.placeholder);
+  const list = document.createElement("div");
+  list.className = "action-palette-list";
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = t("close", "Schließen");
+  close.onclick = () => dialog.close();
+  dialog.append(heading, input, list, status, close);
+  let rows = [];
+  let active = 0;
+  let operation = null;
+  function select(index) {
+    active = index;
+    rows.forEach((row, i) => row.classList.toggle("is-active", i === active));
+    rows[active]?.scrollIntoView?.({ block: "nearest" });
+  }
+  function render() {
+    const matches = actionPaletteRank(entries, input.value);
+    list.replaceChildren();
+    rows = matches.map(entry => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.textContent = entry.title;
+      row.onclick = () => { operation = entry.run; dialog.close(); };
+      list.append(row);
+      return row;
+    });
+    status.textContent = rows.length ? "" : t("empty", "Keine passenden Aktionen.");
+    select(0);
+  }
+  input.addEventListener("input", render);
+  input.addEventListener("keydown", event => {
+    if (event.isComposing || !rows.length) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      select((active + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      rows[active]?.click();
+    }
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    document.dispatchEvent(new Event("edex:dialog-change"));
+    if (previous?.isConnected) previous.focus({ preventScroll: true });
+    operation?.();
+  }, { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  document.dispatchEvent(new Event("edex:dialog-change"));
+  render();
+  input.focus();
+}
+
+window.addEventListener("keydown", event => {
+  if (event.isComposing || !event.ctrlKey || !event.shiftKey || event.altKey || event.key.toLowerCase() !== "p") return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) openActionPalette();
+}, true);
+
 window.addEventListener("keydown", (event) => {
   if (event.key === "F10" || (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "s")) {
     event.preventDefault();
@@ -10852,6 +11544,15 @@ window.addEventListener("keydown", (event) => {
   bindUiErrorLogging();
   logUiAction("ui.start", "Renderer gestartet");
   state.bootstrap = await window.edex.bootstrap();
+  window.edexPackManager?.register(state.bootstrap.contentPacks, panelLayoutTemplates);
+  window.edex.onContentPacksUpdated?.(({data,themes})=>{
+    window.edexPackManager.register(data,panelLayoutTemplates);
+    state.bootstrap.contentPacks=data;
+    state.bootstrap.wallpapers=state.wallpapers=window.edexBackgroundDesigns.allWallpapers();
+    state.bootstrap.themes=themes;
+    updateAvailableThemes(themes);
+    document.getElementById("settingsEditor")?.closest(".settings-modal")?.__refreshPacks?.();
+  });
   const fileTags = await window.edex.getFileTags();
   if (!Array.isArray(fileTags) || fileTags.some((tag) =>
     !tag || typeof tag.id !== "string" || typeof tag.label !== "string" || typeof tag.color !== "string"
@@ -10911,6 +11612,7 @@ window.addEventListener("keydown", (event) => {
     : Math.max(0.4, Math.min(1.5, Number(state.settings.uiScale) || 1));
 
   state.iconView = (saved?.iconView || state.settings.iconView) === "list" ? "list" : "grid";
+  state.desktopSymbolStyle = normalizeDesktopSymbolStyle(saved?.desktopSymbolStyle);
   state.desktopIconScale = Math.max(0.6, Math.min(2, Number(saved?.desktopIconScale) || Number(state.settings.desktopIconScale) || 1));
   state.desktopFontScale = Math.max(0.7, Math.min(1.8, Number(saved?.desktopFontScale) || Number(state.settings.desktopFontScale) || 1));
   state.iconPositions = saved?.iconPositions || {};
@@ -11260,7 +11962,8 @@ window.addEventListener("keydown", (event) => {
       receiveWidget(widget);
       return;
     }
-    receivePanelSetupTransfer(widget, transferId).then(
+    const received = widget?.type === "native-grid-window" ? receiveNativeGridWindow(widget) : receivePanelSetupTransfer(widget, transferId);
+    received.then(
       (result) => window.edex.sendWidgetTransferReceipt(transferId, result),
       (error) => window.edex.sendWidgetTransferReceipt(transferId, { ok: false, uncertain: true, message: error.message || String(error) })
     );

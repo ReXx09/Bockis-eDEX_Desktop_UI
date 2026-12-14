@@ -124,22 +124,29 @@
       await arrangeDesktop();
       return;
     }
-    await loadDesktopListing({ decorate: "fast", includeShell: false });
+    await loadDesktopListing();
     arrangeDesktop();
   }
 
-  async function loadFolderTabListing(tab) {
+  async function loadFolderTabListing(tab, systemIcons = "fast") {
     if (!tab?.path) return { items: [], total: 0 };
+    const request = (tab.listingRequest || 0) + 1;
+    tab.listingRequest = request;
+    let listing;
+    let readError;
     try {
-      const listing = await window.edex.listFolder(tab.path, { systemIcons: "fast" });
-      tab.listing = listing;
-      tab.listingError = listing?.readError || "";
-      return listing;
-    } catch (err) {
-      tab.listing = { items: [], total: 0 };
-      tab.listingError = err.message || "無法讀取資料夾";
-      return tab.listing;
+      listing = await window.edex.listFolder(tab.path, { systemIcons });
+      readError = listing?.readError || "";
+    } catch (error) {
+      listing = { items: [], total: 0 };
+      readError = error.message || "無法讀取資料夾";
     }
+    if (tab.listingRequest === request) {
+      tab.listing = listing;
+      tab.listingError = readError;
+      tab.listingIconMode = systemIcons;
+    }
+    return listing;
   }
 
   function bindFileStage(stage, opts) {
@@ -330,7 +337,7 @@
     document.body.classList.remove("is-file-dragging");
   }
 
-  function bindNativeFileDrag(node, item, stage) {
+  function bindNativeFileDrag(node, item, stage, assignCategory) {
     if (!canNativeFileItem(item)) return;
     const dragStage = fileStageRoot(stage) || stage;
     node.setAttribute("draggable", "false");
@@ -350,15 +357,28 @@
     let startY = 0;
     let downAt = 0;
     let altDrag = false;
+    let categoryDrag = false;
+    let dropTarget = null;
 
     const collectPaths = () => {
       const paths = selectedPathsInStage(dragStage).filter((path) => canNativeFileItem({ path }));
       return paths.length ? paths : [item.path].filter(Boolean);
     };
+    const desktop = assignCategory && dragStage.closest("#card_desktop");
+    const findCategory = target => target?.closest("#desk-filter-bar [data-desk-category]");
+    const markCategory = target => {
+      dropTarget?.classList.remove("category-drop-target");
+      dropTarget = target;
+      dropTarget?.classList.add("category-drop-target");
+    };
     const disarm = () => {
       pressing = false;
       armed = false;
       altDrag = false;
+      categoryDrag = false;
+      markCategory(null);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("blur", onCancel);
       document.body.classList.remove("is-file-drag-armed");
       node.classList.remove("dragging");
       hideFileDragGhost();
@@ -367,7 +387,7 @@
       window.dispatchEvent(new Event("edex:file-drag-ended"));
       window.removeEventListener("pointermove", onMove, true);
       window.removeEventListener("pointerup", onUp, true);
-      window.removeEventListener("pointercancel", onUp, true);
+      window.removeEventListener("pointercancel", onCancel, true);
     };
     const armForDrag = () => {
       if (armed || started) return;
@@ -413,10 +433,36 @@
       }
       showFileDragGhost(node, event.clientX, event.clientY);
       moveFileDragGhost(event.clientX, event.clientY);
+      const target = desktop && document.elementFromPoint(event.clientX, event.clientY);
+      if (!altDrag && desktop && desktop.querySelector("#desk-filter-bar [data-desk-category]") && desktop.contains(target)) {
+        if (!categoryDrag) {
+          categoryDrag = true;
+          node.classList.add("dragging");
+          window.edex?.setFileDragArmed?.(true);
+        }
+        markCategory(findCategory(target));
+        return;
+      }
+      markCategory(null);
+      categoryDrag = false;
       beginOleDrag();
     };
-    const onUp = () => {
-      if (!started) disarm();
+    const onCancel = () => { if (!started) disarm(); };
+    const onKey = event => {
+      if (event.key !== "Escape" || !categoryDrag) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      onCancel();
+    };
+    const onUp = event => {
+      if (started) return;
+      const category = categoryDrag && findCategory(document.elementFromPoint(event.clientX, event.clientY))?.dataset.deskFilter;
+      disarm();
+      if (category) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        void assignCategory(item, category);
+      }
     };
     node.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || event.target?.closest?.("input, textarea, .icon-rename")) return;
@@ -434,7 +480,9 @@
       downAt = Date.now();
       window.addEventListener("pointermove", onMove, true);
       window.addEventListener("pointerup", onUp, true);
-      window.addEventListener("pointercancel", onUp, true);
+      window.addEventListener("pointercancel", onCancel, true);
+      window.addEventListener("keydown", onKey, true);
+      window.addEventListener("blur", onCancel);
     });
   }
 
@@ -671,7 +719,7 @@
     const favoriteToggle = ctx.onFavoriteToggle || current.toggleDesktopFavorite;
     const favoriteCheck = ctx.isFavorite || current.isDesktopFavorite;
     if (isDesktopStage && canFavorite && window.edexDesktopCustomizations) {
-      items.push({ label: window.edexI18n?.t?.("desktopCustom.editTitle") || "Desktop-Kachel gestalten", action: () => window.edexDesktopCustomizations.editItem(item) });
+      items.push({ label: window.edexI18n?.t?.("desktopCustom.assignCategory") || "Einer Kategorie hinzufügen", action: () => window.edexDesktopCustomizations.editItem(item) });
     }
     if (canFavorite && favoriteToggle) {
       items.push(

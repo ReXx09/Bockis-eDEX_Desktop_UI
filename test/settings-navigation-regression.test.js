@@ -295,7 +295,7 @@ function openSettingsFixture(saveSettings) {
     toast: (message) => messages.push(message),
     console: { error: (...args) => errors.push(args) }
   };
-  const start = renderer.indexOf('function openSettings(focusPanel = "") {');
+  const start = renderer.indexOf("const panelLayoutTemplates =");
   const end = renderer.indexOf('\nfunction rebuildWorkspace()', start);
   const helperStart = renderer.indexOf('function createNavigationAccordion(');
   const helperEnd = renderer.indexOf('\nfunction setupAddPickerNavigation(', helperStart);
@@ -748,4 +748,21 @@ test('renderer dialogs use the HUD dialog instead of native browser boxes',()=>{
  const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory()){if(e.name!=='locales')walk(p);}else if(p.endsWith('.js')){fs.readFileSync(p,'utf8').split('\n').forEach((line,i)=>{if(/(^|[^\w.)])(window\.|root\.)?(confirm|alert|prompt)\(/.test(line))offenders.push(`${path.relative(root,p)}:${i+1}`);});}}};
  walk(dir);assert.deepEqual(offenders,[]);
  assert.match(renderer,/window\.edexDialog = \{[\s\S]*?confirm:[\s\S]*?alert:[\s\S]*?cancelLabel: null/);
+});
+
+test("action search ranks titles ahead of keywords and handles accents and multiple words", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../src/renderer.js"), "utf8");
+  const start = source.indexOf("function actionPaletteRank(");
+  const end = source.indexOf("\nfunction openActionPalette(", start);
+  const context = {};
+  require("node:vm").runInNewContext(source.slice(start, end), context);
+  const rows = [
+    { title: "Windows-Styling", keywords: "Startmenü" },
+    { title: "Startmenü Vorschau" },
+    { title: "Systemdiagnose" }
+  ];
+  assert.deepEqual(Array.from(context.actionPaletteRank(rows, "startmenu"), row => row.title),
+    ["Startmenü Vorschau", "Windows-Styling"]);
+  assert.deepEqual(Array.from(context.actionPaletteRank(rows, "startmenu vorschau"), row => row.title),
+    ["Startmenü Vorschau"]);
 });

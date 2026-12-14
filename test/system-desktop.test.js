@@ -276,3 +276,22 @@ test('visual wallpaper writes the real BMP with the shared pattern rather than g
   assert.deepEqual([bmp[offset+2],bmp[offset+1],bmp[offset]],paintFor('energy',colors)(x,y,2560,1440));
   assert.notDeepEqual([bmp[offset+2],bmp[offset+1],bmp[offset]],[8,13,18]);
 });
+
+test('Windows uses a physical scene PNG in fill mode and retains the original wallpaper backup', async t=>{
+  const dir=directory(t);
+  const original=path.join(dir,'original.png');
+  fs.writeFileSync(original,'original');
+  const backup=path.join(dir,'wallpaper-backup.json');
+  fs.writeFileSync(backup,JSON.stringify({Wallpaper:original}));
+  for(const kind of ['ember','citadel','gateway','gateway']){
+    const out=await applyAppWallpaper(dir,{},kind);
+    assert.equal(out,path.join(dir,'edex-desktop-wallpaper-'+kind+'.png'));
+    assert.ok(fs.readFileSync(out).equals(fs.readFileSync(path.join(__dirname,'../assets/wallpapers',kind+'.png'))));
+    assert.equal(fs.existsSync(out+'.tmp'),false);
+    assert.ok(commands.at(-1).includes(out));
+    assert.match(commands.at(-1),/WallpaperStyle -Value 10/);
+    assert.equal(JSON.parse(fs.readFileSync(backup,'utf8')).Wallpaper,original);
+  }
+  await restoreWallpaper(dir);
+  assert.equal(fs.existsSync(backup),false);
+});

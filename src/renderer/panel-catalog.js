@@ -10,6 +10,7 @@
     clock: { title: "Uhr", icon: "clock", box: { x: 1.2, y: 2, w: 16, h: 8 } },
     coderain: { title: "Code-Regen", icon: "code-rain", box: { x: 34, y: 64, w: 16, h: 22 } },
     cpu: { title: "Prozessor", icon: "cpu", box: { x: 1.2, y: 13, w: 16, h: 20 } },
+    gpu: { title: "GPU", icon: "gpu", box: { x: 1.2, y: 34, w: 18, h: 20 } },
     ram: { title: "Arbeitsspeicher", icon: "ram", box: { x: 1.2, y: 34, w: 16, h: 16 } },
     toplist: { title: "Prozesse", icon: "processes", box: { x: 1.2, y: 51, w: 16, h: 18 } },
     globe: { title: "Weltansicht", icon: "world", box: { x: 82, y: 2, w: 16.5, h: 48 } },
@@ -45,6 +46,7 @@
   };
   const panelIconChoices = [
     { id: "cpu", label: "Prozessor" },
+    { id: "gpu", label: "GPU" },
     { id: "processes", label: "Prozesse" },
     { id: "clock", label: "Uhr" },
     { id: "world", label: "Welt" },

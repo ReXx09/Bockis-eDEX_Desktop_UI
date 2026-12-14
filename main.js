@@ -206,6 +206,8 @@ app.commandLine.appendSwitch("enable-transparent-visuals");
 const windows = new Map();
 let activeThemePreviewOwnerId = null;
 let themeStudioStore = null;
+const packRegistry = require("./src/renderer/pack-registry");
+let packStore = null;
 let currentRoot;
 let settings;
 let syncing = false;
@@ -1131,7 +1133,12 @@ if (!gotLock) {
       return;
     }
     if (quitting) return;
-    themeStudioStore = createThemeStudioStore(app.getPath("userData"), themesDir);
+    themeStudioStore = createThemeStudioStore(app.getPath("userData"), themesDir, () => packRegistry.data.themes);
+    packStore = require("./lib/pack-store").createStore(app.getPath("userData"), {
+      getSettings: () => settings,
+      reservedThemes: () => themeStudioStore.categories().custom
+    });
+    packRegistry.replace(packStore.snapshot());
     configureThemeStore(themeStudioStore);
     settings = loadSettings(app.getPath("userData"));
     try {
@@ -1371,10 +1378,28 @@ ipcMain.handle("get-bootstrap", (event) => {
     displayLayout: layout,
     dirIcon: dirIcon(),
     themes: listThemes(),
-    wallpapers: WALLPAPERS,
+    wallpapers: [...WALLPAPERS, ...Object.values(packRegistry.data.wallpapers)],
+    contentPacks: packRegistry.data,
     theme: loadTheme(themeName),
     themeName
   };
+});
+
+require("./lib/pack-ipc").register({
+  ipcMain, dialog, nativeImage, requireTrustedWindow, store: () => packStore,
+  changed(info) {
+    const data = packStore.snapshot();
+    packRegistry.replace(data);
+    broadcast("content-packs-updated", { data, themes: listThemes() });
+    // Refresh active resources after a compatible update, without touching unrelated layouts.
+    const ids = new Set(info.items.map(i => "pack_" + info.id + "_" + i.key));
+    if (ids.has(settings.theme) || ids.has(settings.wallpaper)) scheduleWallpaper();
+    if (ids.has(settings.theme) || ids.has(settings.wallpaper) || ids.has(settings.desktopIconPack)
+      || Object.values(settings.displayWallpapers || {}).some(id => ids.has(id))) {
+      const themeName = resolveDisplayedThemeName(settings);
+      broadcast("settings-updated", { settings, themeName, theme: loadTheme(themeName) });
+    }
+  }
 });
 
 ipcMain.on("ui-log", (event, payload) => {
@@ -2359,6 +2384,10 @@ ipcMain.handle("transfer-widget", async (event, payload) => {
     ? new Map()
     : pendingWidgetTransfers;
   const { targetDisplayId, widget } = payload || {};
+  const nativeGrid = widget?.type === "native-grid-window";
+  if (nativeGrid && (process.platform !== "win32" || !payload.confirmReceipt || !nativeGridIdentity(widget.data))) {
+    return { ok: false, message: "Ungültiges Windows-Fenster." };
+  }
   const target = windows.get(Number(targetDisplayId));
   if (!target || target.isDestroyed()) {
     return { ok: false, message: "目標顯示器不存在" };
@@ -2403,7 +2432,7 @@ ipcMain.handle("transfer-widget", async (event, payload) => {
       try {
         if (receipt.ok) {
           if (panelId && journal) journal.update(transferId, { status: "target-persisted" });
-          transferStore.set(transferId, {
+          if (!nativeGrid) transferStore.set(transferId, {
             source: event.sender,
             target,
             expiresAt: Date.now() + 30000
@@ -2436,7 +2465,7 @@ ipcMain.handle("transfer-widget", async (event, payload) => {
     }, 15000);
     try {
       contents.send("receive-widget", widget, transferId);
-      target.focus();
+      if (!nativeGrid) target.focus();
     } catch (error) {
       finish({ ok: false, uncertain: true, message: error.message || String(error) });
     }
@@ -2492,6 +2521,7 @@ ipcMain.handle("theme-studio-export", async (event, name) => {
   if (result.canceled || !result.filePath) return { canceled: true };
   const desktop = {
     wallpaper: settings.wallpaper,
+    wallpaperMotion: settings.wallpaperMotion,
     displayWallpapers: settings.displayWallpapers,
     desktopSyncAcrossDisplays: settings.desktopSyncAcrossDisplays,
     gridSize: settings.gridSize,
@@ -2649,7 +2679,7 @@ ipcMain.handle("theme-studio-restore-backup", async (event, id) => {
   const source = snapshot.settings;
   const restoredSettings = {};
   for (const key of [
-    "wallpaper", "displayWallpapers", "desktopSyncAcrossDisplays", "gridSize",
+    "wallpaper", "wallpaperMotion", "displayWallpapers", "desktopSyncAcrossDisplays", "gridSize",
     "desktopIconPack", "desktopCursorPack", "panelOpacity", "contrastMode",
     "windowsThemeFeatures", "windowsTaskbarAlignment", "windowsTaskbarSize", "windowsWallpaper"
   ]) {
@@ -4055,6 +4085,60 @@ ipcMain.handle("embed-file-browser", async (event, payload = {}) => {
     args: ["/n,", "/e,", target],
     processName: "explorer.exe"
   });
+});
+
+const nativeGridUndo = new Map();
+
+function nativeGridIdentity(item) {
+  return typeof item?.hwnd === "string" && /^-?\d{1,19}$/.test(item.hwnd)
+    && Number.isInteger(item.pid) && item.pid > 0 && item.pid <= 0xffffffff && item.pid !== process.pid;
+}
+
+ipcMain.handle("native-grid-windows", async event => {
+  const win = requireTrustedWindow(event);
+  if (process.platform !== "win32" || ![...windows.values()].includes(win)) return [];
+  const content = win.getContentBounds();
+  const physical = screen.dipToScreenRect(screen.getDisplayMatching(win.getBounds()), content);
+  const xScale = content.width / physical.width / win.webContents.getZoomFactor();
+  const yScale = content.height / physical.height / win.webContents.getZoomFactor();
+  return (await win32Embed.listGridWindows()).filter(nativeGridIdentity).map(item => ({
+    ...item, physical: { x: item.x, y: item.y, w: item.w, h: item.h },
+    x: (item.x - physical.x) * xScale, y: (item.y - physical.y) * yScale,
+    w: item.w * xScale, h: item.h * yScale
+  }));
+});
+
+ipcMain.handle("native-grid-move", async (event, item) => {
+  const win = requireTrustedWindow(event);
+  if (process.platform !== "win32" || ![...windows.values()].includes(win) || !nativeGridIdentity(item)) return { ok: false };
+  const existing = nativeGridUndo.get(item.hwnd);
+  if (item.undo === true) {
+    if (existing?.pid !== item.pid) return { ok: false };
+    const restored = await win32Embed.moveGridWindow(item.hwnd, item.pid, existing.before, existing.after);
+    if (restored) nativeGridUndo.delete(item.hwnd);
+    return { ok: Boolean(restored) };
+  }
+  const bounds = item.bounds;
+  if (!["x", "y", "w", "h"].every(key => Number.isFinite(bounds?.[key])) ||
+      bounds.x < 0 || bounds.y < 0 || bounds.w < 40 || bounds.h < 40) return { ok: false };
+  const content = win.getContentBounds();
+  const zoom = win.webContents.getZoomFactor();
+  if ((bounds.x + bounds.w) * zoom > content.width + 1 || (bounds.y + bounds.h) * zoom > content.height + 1) return { ok: false };
+  const expected = item.expected;
+  if (!["x", "y", "w", "h"].every(key => Number.isSafeInteger(expected?.[key])) ||
+      expected.w < 1 || expected.h < 1) return { ok: false };
+  const display = screen.getDisplayMatching(win.getBounds());
+  const rect = screen.dipToScreenRect(display, {
+    x: Math.round(content.x + bounds.x * zoom), y: Math.round(content.y + bounds.y * zoom),
+    width: Math.round(bounds.w * zoom), height: Math.round(bounds.h * zoom)
+  });
+  const target = { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
+  const result = await win32Embed.moveGridWindow(item.hwnd, item.pid, target, expected);
+  if (!result) return { ok: false };
+  nativeGridUndo.delete(item.hwnd);
+  nativeGridUndo.set(item.hwnd, { pid: item.pid, ...result });
+  if (nativeGridUndo.size > 100) nativeGridUndo.delete(nativeGridUndo.keys().next().value);
+  return { ok: true, adjusted: ["x", "y", "w", "h"].some(key => Math.abs(result.after[key] - target[key]) > 2) };
 });
 
 ipcMain.handle("embed-attach", async (event, payload = {}) => {

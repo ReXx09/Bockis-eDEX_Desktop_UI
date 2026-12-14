@@ -1,11 +1,21 @@
-/* Shared static wallpaper catalogue and painter, used by Windows BMP and browser samples. */
+/* Shared wallpaper catalogue, scene assets and procedural pattern painter. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.edexBackgroundDesigns=api;})(typeof window!=='undefined'?window:globalThis,function(){
   'use strict';
-  const WALLPAPERS=Object.freeze([
+  const PATTERNS=Object.freeze([
     ['grid','Original grid'],['solid','Solid background'],['scanlines','Scanlines'],['radial','Radial glow'],['hex','Hex field'],['gradient','Accent gradient'],
     ['circuit','Circuit Board'],['cyber-grid','Cyber Grid'],['dots','Dot Matrix'],['radar','HUD Radar'],['blueprint','Blueprint'],['carbon','Carbon Fiber'],['wave','Digital Wave'],['stars','Starfield'],['network','Data Network'],['diagonal','Diagonal Lines'],['triangles','Triangular Mesh'],['energy','Energy Core']
   ].map(([id,label])=>Object.freeze({id,label})));
-  const ids=new Set(WALLPAPERS.map(w=>w.id));
+  // The same allowlist supplies Windows, desktop, picker and live preview.
+  const scenes = new Map([
+    ['ember', 'Ember Wake', 1882, 836],
+    ['citadel', 'Cloud Citadel', 1881, 836],
+    ['gateway', 'Light Portal', 1881, 836]
+  ].map(([id,label,width,height]) => [id, Object.freeze({id, label, width, height, image: id + '.png'})]));
+  const packs = typeof module==='object'&&module.exports ? require('./pack-registry') : window.edexPacks;
+  const sceneFor = id => scenes.get(id) || packs?.scene(id);
+  const allWallpapers = () => [...WALLPAPERS, ...Object.values(packs?.data.wallpapers || {})];
+  const WALLPAPERS = Object.freeze([...PATTERNS, ...scenes.values()]);
+  const ids=new Set(PATTERNS.map(w=>w.id));
   const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
   const rgb=(hex,fallback)=>/^#[0-9a-f]{6}$/i.test(String(hex))?[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)):fallback;
   const mod=(v,p)=>((v%p)+p)%p;
@@ -48,6 +58,8 @@
   }
   const cache=new Map();
   function sampleImage(style,colors={},grid=32,width=320,height=180){
+    const scene=sceneFor(style);
+    if(scene) return scene.url || '../assets/wallpapers/'+scene.image;
     // The browser creates only bounded static thumbnails. Rendering never touches the real desktop.
     width=clamp(Math.round(width)||320,16,480);height=clamp(Math.round(height)||180,16,320);
     const key=JSON.stringify([style,colors.r,colors.g,colors.b,colors.light_black,colors.black,colors.grey,grid,width,height]);
@@ -72,5 +84,5 @@
     }
     ctx.putImageData(image,0,0);const url=canvas.toDataURL('image/png');cache.set(key,url);while(cache.size>32)cache.delete(cache.keys().next().value);return url;
   }
-  return {WALLPAPERS,paintFor,sampleImage};
+  return {WALLPAPERS,paintFor,sampleImage,sceneFor,allWallpapers};
 });

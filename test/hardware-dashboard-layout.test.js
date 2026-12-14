@@ -157,3 +157,57 @@ test("Mapping patches retain other monitor choices and reject unsupported keys",
   assert.throws(() => options.patchMappings(existing, [["__proto__", "x"]]));
   assert.throws(() => options.patchMappings(existing, [["gpu.clock", "x"]]));
 });
+
+test("GPU point matrix uses the selected device and resets history when it changes", () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(require.resolve("../src/edex-effects.js"), "utf8");
+  const start = source.indexOf("  function renderGpuPointmap(");
+  const end = source.indexOf("\n  async function refreshHardwareSensors", start);
+  let columns;
+  const nodes = new Map();
+  const root = { querySelector(selector) {
+    if (!nodes.has(selector)) nodes.set(selector, { dataset: {}, style: { setProperty() {} } });
+    return nodes.get(selector);
+  } };
+  const ctx = {
+    gpuHistories: new WeakMap(),
+    chipReadings: new WeakMap(), chipModes: { gpu: "overview" }, renderChipView() {},
+    cpuLoadColor: () => ({ level: "ok", stroke: "blue" }),
+    paintSeriesPointmap: (_, values) => { columns = Array.from(values); }
+  };
+  vm.runInNewContext(source.slice(start, end), ctx);
+  const makeModel = (id, load) => ({ gpuId: id, gpu: { name: id, load, clock: null, temperature: 51, power: 52 }, vram: { used: 2, total: 8 } });
+  ctx.renderGpuPointmap(root, { sampleAt: "first" }, makeModel("first GPU", 37));
+  ctx.renderGpuPointmap(root, { sampleAt: "first" }, makeModel("first GPU", 37));
+  assert.deepEqual(columns, [37]);
+  assert.equal(nodes.get('[data-gpu-value="clock"]').textContent, "—");
+  assert.equal(nodes.get('[data-gpu-value="vram"]').textContent, "2.0 / 8.0 GB");
+  ctx.renderGpuPointmap(root, { sampleAt: "second" }, makeModel("second GPU", 58));
+  assert.deepEqual(columns, [58]);
+  assert.equal(nodes.get('[data-gpu-value="name"]').textContent, "second GPU");
+});
+
+test("chip detail uses actual CPU core temperatures and only the selected GPU readings", () => {
+  const reading = (id, hardwareType, sensorType, sensorName, value) => ({ hardwareId: id, hardwareType, sensorType, sensorName, value });
+  const result = dashboard.buildModel({ state: "ready", sensors: [
+    reading("cpu", "Cpu", "Temperature", "CPU Package", 60),
+    reading("cpu", "Cpu", "Temperature", "Core #1", 49),
+    reading("gpu1", "GpuNvidia", "Load", "GPU Core", 25),
+    reading("gpu2", "GpuAmd", "Load", "GPU D3D 3D", 83),
+    reading("gpu2", "GpuAmd", "Temperature", "GPU Hot Spot", 72)
+  ] }, "gpu2");
+  assert.deepEqual(result.cpuTemperatures, [{ label: "Core #1", value: 49 }]);
+  assert.deepEqual(result.gpuLoads, [{ label: "GPU D3D 3D", value: 83 }]);
+  assert.deepEqual(result.gpuTemperatures, [{ label: "GPU Hot Spot", value: 72 }]);
+  assert.match(dashboard.gauge("Temperatur", null, "°C", 100, "temperature"), /tone-unknown/);
+});
+
+test("chip point tiles make small positive loads visible without inventing unavailable readings", () => {
+  const vm = require("node:vm");
+  const source = fs.readFileSync(require.resolve("../src/edex-effects.js"), "utf8");
+  const start = source.indexOf("  function chipDotCount(");
+  const end = source.indexOf("\n  function renderChipView", start);
+  const context = {};
+  vm.runInNewContext(source.slice(start, end), context);
+  assert.deepEqual([null, NaN, 0, 1, 45, 99, 120].map(context.chipDotCount), [0, 0, 0, 1, 5, 10, 10]);
+});

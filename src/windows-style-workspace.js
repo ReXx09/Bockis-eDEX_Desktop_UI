@@ -68,6 +68,7 @@
               </div>
             </div>
             <div class="studio-style3-demo" data-id="style3-demo"></div>
+            <p class="style3-preview-delta" role="status" hidden></p>
           </div>
           <div class="style3-settings">
             <fieldset class="style3-color-editor" data-id="windhawk-simple-editor">
@@ -95,7 +96,19 @@
     const t = (key, args) => options.t(`studio.winWorkspace.${key}`, args);
     const tabs = [...root.querySelectorAll("[data-style3-area]")];
     const viewButtons = [...root.querySelectorAll("[data-style3-view]")];
-    const demo = find('[data-id="style3-demo"]');
+    const visual = find(".style3-visual");
+    const delta = visual.querySelector(".style3-preview-delta");
+    const previewHost = options.previewHost;
+    const grid = find(".style3-workspace-grid");
+    const catalogPanel = find(".style3-catalog");
+    if (previewHost) {
+      grid.classList.add("style3-workspace-external");
+      visual.classList.add("style3-visual-central");
+      const editor = find('[data-id="windhawk-simple-editor"]');
+      editor.before(find(".style3-actions"));
+      previewHost.append(visual, catalogPanel);
+    }
+    const demo = visual.querySelector('[data-id="style3-demo"]');
     const mode = find('[data-windhawk-field="mode"]');
     let active = areas[1];
     let showing = "draft";
@@ -131,9 +144,8 @@
     }
 
     function renderCatalog() {
-      const catalog = find(".style3-catalog");
-      catalog.innerHTML = `<p data-i18n="studio.winWorkspace.catalogHelp"></p><div class="style3-catalog-grid"></div>`;
-      const cards = catalog.querySelector(".style3-catalog-grid");
+      catalogPanel.innerHTML = `<p data-i18n="studio.winWorkspace.catalogHelp"></p><div class="style3-catalog-grid"></div>`;
+      const cards = catalogPanel.querySelector(".style3-catalog-grid");
       ["notifications", "quickSettings"].forEach((key, index) => {
         const card = document.createElement("article");
         card.innerHTML = `<h4>${label(key)}</h4><p>${label(key + "Description")}</p>`;
@@ -149,8 +161,9 @@
 
     function renderArea() {
       const catalog = active.key === "catalog";
-      find(".style3-workspace-grid").hidden = catalog;
-      find(".style3-catalog").hidden = !catalog;
+      grid.hidden = catalog;
+      visual.hidden = catalog;
+      catalogPanel.hidden = !catalog;
       for (const tab of tabs) {
         const selected = tab.dataset.style3Area === active.id;
         tab.tabIndex = selected ? 0 : -1;
@@ -167,7 +180,6 @@
         const examples = find("[data-style3-examples]");
         examples.replaceChildren();
         example(examples, active.example);
-        find('[data-act="windhawk-simple-save"]').textContent = t(`apply.${active.key}`);
       }
       options.translate();
       update();
@@ -178,7 +190,15 @@
       const draft = options.choice(active.id, "draft");
       const saved = options.choice(active.id, "saved");
       const defaults = options.defaults(active.id);
-      const palette = global.BockisWindowsStylePalette.paletteFor(showing === "saved" ? saved : draft, defaults);
+      const { paletteFor } = global.BockisWindowsStylePalette;
+      const draftPalette = paletteFor(draft, defaults);
+      const savedPalette = paletteFor(saved, defaults);
+      const palette = showing === "saved" ? savedPalette : draftPalette;
+      const differences = colorFields.filter(field => savedPalette[field] !== draftPalette[field]).map(field =>
+        `${t(field)}: ${savedPalette[field].toUpperCase()} → ${draftPalette[field].toUpperCase()}`);
+      if (saved.mode !== draft.mode) differences.unshift(`${t("source")}: ${t(saved.mode)} → ${t(draft.mode)}`);
+      delta.textContent = differences.join(" · ");
+      delta.hidden = differences.length === 0;
       for (const [role, color] of Object.entries(palette)) {
         if (typeof color === "string") demo.style.setProperty(`--style3-${role}`, color);
       }
@@ -191,6 +211,12 @@
       }
       for (const button of viewButtons) button.setAttribute("aria-pressed", String(button.dataset.style3View === showing));
       find("[data-style3-mod-status]").textContent = options.modStatus(active.id);
+      const stage = options.modStage(active.id);
+      const actionKey = ["runtime", "mod"].includes(stage) ? `setup.${active.key}`
+        : ["diagnostic", "recovery", "incompatible"].includes(stage) ? "checkMod" : `apply.${active.key}`;
+      const apply = find('[data-act="windhawk-simple-save"]');
+      apply.textContent = t(actionKey);
+      apply.disabled = stage === "unsupported";
       const dirty = colorFields.concat("mode").some(field => draft[field] !== saved[field]);
       find('[data-act="style3-discard"]').disabled = !dirty;
       find('[data-id="style3-draft"]').textContent = feedbackArea === active.id ? t("applied") : dirty ? t("draftPending") : "";

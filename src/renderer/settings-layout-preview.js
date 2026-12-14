@@ -14,11 +14,15 @@
     const override=settings.desktopSyncAcrossDisplays===false?settings.displayWallpapers?.[String(displayId)]:null;
     const requested=pick('wallpaper',settings.wallpaper||'grid'), actual=override||requested;
     const raw=String(pick('rainSpeed',settings.rainSpeed??1)).trim();
-    return {wallpaper:WALLPAPER_KINDS.includes(actual)?actual:'grid',override:Boolean(override),font:clamp(Math.round(numeric(pick('rainFont',settings.rainFontSize),14)),8,72),speed:clamp(/^\d+(?:[.,]\d+)?$/.test(raw)?Number(raw.replace(',','.')):1,.1,8),windowsPath:String(pick('windowsPath',settings.windowsWallpaper)||'')};
+    return {wallpaper:(WALLPAPER_KINDS.includes(actual)||designs?.sceneFor(actual))?actual:'grid',override:Boolean(override),font:clamp(Math.round(numeric(pick('rainFont',settings.rainFontSize),14)),8,72),speed:clamp(/^\d+(?:[.,]\d+)?$/.test(raw)?Number(raw.replace(',','.')):1,.1,8),windowsPath:String(pick('windowsPath',settings.windowsWallpaper)||'')};
   }
-  function drawWallpaper(svg,node,m,kind,theme){
+  function drawWallpaper(svg,node,m,kind,theme,motion=true){
     const colors=theme?.colors||{};const hex=(s,fallback)=>/^#[0-9a-f]{6}$/i.test(String(s))?s:fallback;
     const base=hex(colors.light_black,'var(--color_light_black, #080d12)'),accent=[colors.r,colors.g,colors.b].every(v=>typeof v==='number'&&Number.isFinite(v))?`rgb(${[colors.r,colors.g,colors.b].map(v=>clamp(Math.round(v),0,255)).join(',')})`:'currentColor';
+    if(designs?.sceneFor(kind) && typeof window!=='undefined' && window.edexScenes){
+      svg.append(window.edexScenes.create(kind,motion));
+      return accent;
+    }
     if(designs&&kind!=='grid'&&WALLPAPER_KINDS.includes(kind)&&typeof document!=='undefined'){
       const url=designs.sampleImage(kind,colors,m.grid,480,Math.min(320,Math.round(480*m.height/m.width)));
       svg.append(node('image',{width:m.width,height:m.height,href:url,preserveAspectRatio:'none','data-wallpaper-kind':kind}));return accent;
@@ -177,7 +181,7 @@
     if (![rect.x,rect.y,rect.w,rect.h,actual.x,actual.y,actual.w,actual.h].every(Number.isFinite) || Math.min(rect.w,rect.h,actual.w,actual.h)<=0) return null;
     return {dx:rect.x-actual.x,dy:rect.y-actual.y,sx:rect.w/actual.w,sy:rect.h/actual.h};
   }
-  const RESPONSIVE_PANELS=new Set(['clock','cpu','ram','hwinfo']);
+  const RESPONSIVE_PANELS=new Set(['clock','cpu','gpu','ram','hwinfo']);
   function responsiveRule(rect, token) {
     if(![rect.x,rect.y,rect.w,rect.h].every(Number.isFinite)||rect.w<=0||rect.h<=0)return null;
     return `[data-settings-live-panel="${token}"]{left:${rect.x}px!important;top:${rect.y}px!important;width:${rect.w}px!important;height:${rect.h}px!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;transition:none!important;}`;
@@ -285,7 +289,7 @@
     if(GEOMETRY_PAGES.has(page))return 'geometry';
     if(['theme-library','studio-colors','studio-panels'].includes(page))return 'theme';
     if(page==='windows-style')return 'windows';
-    if(['presets','connect','performance'].includes(page))return page;
+    if(['presets','connect','performance','packs'].includes(page))return page;
     return 'status';
   }
   function attach({modal,main,state,gridSize,layoutFitScale,workspaceRect,pxFromBox,panelDisplayTitle,isPanelVisible=()=>true,centralZoneRect,translate,onPanelResize=()=>{},zonePadHosts={},onEdit=()=>{},navigate=()=>{}}) {
@@ -391,14 +395,12 @@
     const edit=document.createElement('button');edit.type='button';edit.className='settings-smart-edit';edit.textContent=translate('settings.smart.edit','Entwurf bearbeiten');edit.addEventListener('click',()=>{if(mode==='geometry')compare.checked=false;setExpanded(false);refresh();onEdit();});
     context.append(edit);toolbar.append(contextHelp);
     const empty=document.createElement('p');empty.className='settings-preview-empty';
-    const slots={};for(const key of ['theme','windows','presets','connect','performance']){const slot=document.createElement('div');slot.className='settings-preview-slot';slot.dataset.previewSlot=key;slot.hidden=true;slots[key]=slot;}
+    const slots={};for(const key of ['theme','windows','presets','connect','performance','packs']){const slot=document.createElement('div');slot.className='settings-preview-slot';slot.dataset.previewSlot=key;slot.hidden=true;slots[key]=slot;}
     host.append(toolbar,focusHint,geometry,...Object.values(slots),empty);main.append(host);
     let mode='status';
     function updateMode(){
-      const inPlace = activePage === "windows-style" && Boolean(window.BockisWindowsStyleWorkspace);
-      host.hidden = inPlace;
-      if (inPlace) setExpanded(false);
-      mode=previewMode(activePage);if(mode==='status')setExpanded(false);expand.hidden=mode==='status';const modes={geometry:t('modeGeometry','Layout · Geometrie'),theme:t('modeTheme','Theme · Simulation'),windows:t('modeWindows','Windows · Simulation'),presets:t('modePresets','Preset · Vergleich'),connect:t('modeConnect','Connect · Export'),performance:t('modePerformance','Leistung · Status'),status:t('modeStatus','Information')};modeLabel.textContent=modes[mode];activeName.textContent=activeLabel;host.dataset.previewMode=mode;host.dataset.previewPage=activePage;host.scrollTop=0;geometry.hidden=mode!=='geometry';empty.hidden=mode!=='status';
+      host.hidden = false;
+      mode=previewMode(activePage);if(mode==='status')setExpanded(false);expand.hidden=mode==='status';const modes={packs:t('modePacks','Paketinhalt'),geometry:t('modeGeometry','Layout · Geometrie'),theme:t('modeTheme','Theme · Simulation'),windows:t('modeWindows','Windows · Simulation'),presets:t('modePresets','Preset · Vergleich'),connect:t('modeConnect','Connect · Export'),performance:t('modePerformance','Leistung · Status'),status:t('modeStatus','Information')};modeLabel.textContent=modes[mode];activeName.textContent=activeLabel;host.dataset.previewMode=mode;host.dataset.previewPage=activePage;host.scrollTop=0;geometry.hidden=mode!=='geometry';empty.hidden=mode!=='status';
       for(const [key,slot] of Object.entries(slots))slot.hidden=key!==mode;
       contextHelp.textContent=translate('settings.smart.help.'+activePage,translate('settings.smart.help.default','Änderungen und Aktionen findest du im Einstellungsbereich.'));
       edit.hidden=activePage==='overview';
@@ -477,9 +479,19 @@
         const bg=backgroundModel(state.settings,{wallpaper:val('set-wall',state.settings.wallpaper),rainFont:val('set-rain-font',state.settings.rainFontSize),rainSpeed:val('set-rain-speed',state.settings.rainSpeed),windowsPath:val('set-windows-wallpaper',state.settings.windowsWallpaper)},state.displayId,compare.checked);
         const name=val('set-theme',state.themeName),theme=compare.checked?state.theme:updateBackgroundTheme(name);
         if(!compare.checked&&modal.__designHover?.id==='set-wall'&&!bg.override)modeLabel.textContent=t('modeBackground','Hintergrund · Simulation')+' / '+translate('settings.design.hover','Unverbindliche Vorschau');
-        updatePhoto(bg.windowsPath);const accent=drawWallpaper(svg,node,m,bg.wallpaper,theme);sample.style.setProperty('--rain-color',accent);sample.style.setProperty('--rain-font',bg.font+'px');sample.style.setProperty('--rain-duration',Math.max(.5,8/bg.speed)+'s');
+        const motion=checked('set-wallpaper-motion',state.settings.wallpaperMotion!==false);
+        updatePhoto(bg.windowsPath);const accent=drawWallpaper(svg,node,m,bg.wallpaper,theme,motion);sample.style.setProperty('--rain-color',accent);sample.style.setProperty('--rain-font',bg.font+'px');sample.style.setProperty('--rain-duration',Math.max(.5,8/bg.speed)+'s');
         effectMeta.textContent=`${bg.font} px · ${bg.speed.toLocaleString()} × · `+t('rainApprox','Simulierte Geschwindigkeit (nicht gemessene FPS)');
-        wallpaperNote.textContent=[bg.override?t('wallpaperOverride','Monitor-Hintergrund hat Vorrang vor der globalen Auswahl.'):null,!compare.checked&&name!==state.themeName&&!selectedTheme?(themeError?t('wallpaperThemeError','Theme konnte nicht geladen werden – aktuelle Farben.'):t('wallpaperThemeLoading','Theme-Farben werden geladen …')):null].filter(Boolean).join(' · ');
+        const scene=designs?.sceneFor(bg.wallpaper);
+        const overlayConflict=bg.override && val('set-desktop-mouse-mode',state.settings.desktopMouseMode)==='overlay'
+          && bg.wallpaper!==val('set-wall',state.settings.wallpaper);
+        const notes=[];
+        if(scene && bg.windowsPath) notes.push(t('sceneCustom','Das eigene Windows-Bild hat Vorrang. Entferne die Bildauswahl, um die Szene anzuzeigen.'));
+        else if(scene && overlayConflict) notes.push(t('sceneOverlay','Im Windows-Overlay gilt das gemeinsame Hintergrundbild. Wähle den eigenständigen Desktop für getrennte Szenen.'));
+        else if(bg.override) notes.push(t('wallpaperOverride','Monitor-Hintergrund hat Vorrang vor der globalen Auswahl.'));
+        if(!scene && !compare.checked && name!==state.themeName && !selectedTheme)
+          notes.push(themeError?t('wallpaperThemeError','Theme konnte nicht geladen werden – aktuelle Farben.'):t('wallpaperThemeLoading','Theme-Farben werden geladen …'));
+        wallpaperNote.textContent=notes.join(' · ');
       }else svg.append(node('rect',{width:m.width,height:m.height,fill:'var(--color_light_black, #080d12)'}));
       if(showZones.checked&&m.enabled){if(m.edgeEnabled)svg.append(node('path',{d:edgePath(m),'fill-rule':'evenodd',fill:'#bfa052','fill-opacity':focus.edge ? .48 : .20,'data-preview-edge':'true','data-preview-object':'edge'}));svg.append(node('rect',{x:m.zone.x,y:m.zone.y,width:m.zone.width,height:m.zone.height,fill:'#45b780','fill-opacity':focus.scale ? .42 : .16,stroke:'#45b780','stroke-width':1,'data-preview-object':'zone'}));}
       if(showGrid.checked){const defs=node('defs',{}),pattern=node('pattern',{id:'settings-draft-grid',width:m.grid,height:m.grid,patternUnits:'userSpaceOnUse'});pattern.append(node('path',{d:`M${m.grid} 0H0V${m.grid}`,fill:'none',stroke:focus.grid?FOCUS_COLOR:'currentColor','stroke-width':focus.grid?2:1,opacity:activePage==='live-grid'?clamp(numeric(val('set-live-grid-opacity',state.settings.liveGridOpacity),35),15,80)/100:focus.grid ? .85 : .32}));defs.append(pattern);svg.append(defs,node('rect',{width:m.width,height:m.height,fill:'url(#settings-draft-grid)','pointer-events':'none'}));}
@@ -696,13 +708,13 @@
         sizeChanged:validSize(currentSize)&&validSize(vp)&&(Number(vp.width)!==Number(currentSize.width)||Number(vp.height)!==Number(currentSize.height)),comparison:comparePresetPanels(saved,working)};
     });
   }
-  function attachPresetOverview({host,select,state,workspaceRect,gridSize,panelDisplayTitle,isPanelKnown,translate,inline=false}){
+  function attachPresetOverview({host,select,state,workspaceRect,gridSize,panelDisplayTitle,isPanelKnown,translate,inline=false,getPreset}){
     const t=(key,fallback)=>translate(`settings.live.${key}`,fallback);
     const open=document.createElement('button');open.type='button';open.className='settings-preset-overview-open';open.textContent=t('presetAll','Alle Monitore & Vergleich');host.append(open);
     let dialog=null,observer=null,content=null,heading=null;
     const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
     const titleFor=p=>p.id==='desktop-preview'?t('desktop','Systemdesktop'):p.id.startsWith('path-preview:')?(p.name||t('file','Dateicontainer')):(p.title||panelDisplayTitle(p.id));
-    const chosen=()=> (state.settings.presets||[]).find(p=>p.name===select.value);
+    const chosen=()=> getPreset ? getPreset() : (state.settings.presets||[]).find(p=>p.name===select.value);
     function draw(m,side,changed){
       const frame=el('section','settings-preset-compare-side');frame.append(el('h4','',side));
       if(!m)return frame;
@@ -764,7 +776,7 @@
     });
     refresh();return {refresh,dispose:close};
   }
-  function attachPresetThumbnail({host,select,state,workspaceRect,gridSize,panelDisplayTitle,isPanelKnown,translate,inline=false}){
+  function attachPresetThumbnail({host,select,state,workspaceRect,gridSize,panelDisplayTitle,isPanelKnown,translate,inline=false,getPreset}){
     const t=(key,fallback)=>translate(`settings.live.${key}`,fallback);
     const section=document.createElement('section');section.className='settings-preset-thumbnail';
     const title=document.createElement('h3');title.textContent=t('presetTitle','Gespeichertes Layout – Vorschau');
@@ -773,7 +785,9 @@
     section.append(title,info,svg);host.append(section);
     function node(tag,attrs,text){const n=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!=null)n.textContent=text;return n;}
     function refresh(){
-      const preset=(state.settings.presets||[]).find(p=>p.name===select.value);
+      const preset=getPreset ? getPreset() : (state.settings.presets||[]).find(p=>p.name===select.value);
+      title.textContent = preset?.template ? preset.name : t('presetTitle','Gespeichertes Layout – Vorschau');
+      svg.setAttribute('aria-label', title.textContent);
       const m=presetThumbnail({preset,displayId:state.displayId,primary:state.primary,workspace:workspaceRect(),currentGrid:gridSize(),isPanelKnown});
       svg.replaceChildren();svg.style.display=m?'':'none';
       if(!m){info.textContent=preset?t('presetNoMonitor','Für diesen Monitor ist kein Layout gespeichert.'):t('presetChoose','Wähle ein Preset, um dessen Layout anzusehen.');return;}
@@ -786,7 +800,7 @@
       }
       if(m.dock){const w=Math.min(m.width*.45,m.grid*18),h=Math.min(m.grid*2,m.height*.15);svg.append(node('rect',{x:(m.width-w)/2,y:m.dock==='top'?0:m.height-h,width:w,height:h,fill:'var(--panel-bg,#15222a)',stroke:'currentColor'}));}
     }
-    const overview=attachPresetOverview({host:section,select,state,workspaceRect,gridSize,panelDisplayTitle,isPanelKnown,translate,inline});
+    const overview=attachPresetOverview({host:section,select,state,workspaceRect,gridSize,panelDisplayTitle,isPanelKnown,translate,inline,getPreset});
     function refreshAll(){refresh();overview.refresh();}
     refreshAll();return {refresh:refreshAll,dispose:overview.dispose};
   }

@@ -155,11 +155,10 @@
     return best;
   }
 
-  function clampResizeNoOverlap(el, left, top, w, h, minW, minH) {
+  function clampResizeNoOverlap(el, left, top, w, h, minW, minH, others = otherCardRects(el)) {
     const g = gridSize();
     w = alignGridSpan(w, gridCells(minW || g * 2));
     h = alignGridSpan(h, gridCells(minH || g * 2));
-    const others = otherCardRects(el);
     others.forEach((o) => {
       const hitsX = left < o.x + o.w && left + w > o.x;
       const hitsY = top < o.y + o.h && top + h > o.y;
@@ -213,6 +212,7 @@
       desktopFilter: current.desktopFilter || "all",
       desktopGrouped: Boolean(current.desktopGrouped),
       desktopFavorites: [...new Set((current.desktopFavorites || []).map((path) => String(path || "").trim()).filter(Boolean))],
+      desktopSymbolStyle: current.desktopSymbolStyle || "bockis",
       desktopIconScale: Math.max(0.6, Math.min(2, Number(current.desktopIconScale) || Number(current.settings.desktopIconScale) || 1)),
       desktopFontScale: Math.max(0.7, Math.min(1.8, Number(current.desktopFontScale) || Number(current.settings.desktopFontScale) || 1)),
       desktopTabId: current.desktopTabId || "classify",
@@ -376,42 +376,39 @@
     return Math.max(g * 2, alignGridSpan(px, 2));
   }
 
-  function magneticResize(el, w, h, left, top, minWPx, minHPx) {
-    const { edgesX, edgesY, gap, ws } = collectSnapTargets(el);
+  function magneticResize(el, original, delta, corner, minW, minH, previous = original) {
+    const gap = snapGap();
+    const ws = workspaceRect();
     const zone = panelZoneRect(el);
     const g = gridSize();
-    const threshold = g * 0.55;
-    const minW = gridMinSize(minWPx || g * 2);
-    const minH = gridMinSize(minHPx || g * 2);
-    let right = left + w;
-    let bottom = top + h;
-    const guides = [...referenceGuides(ws)];
-    for (const edge of edgesX) {
-      const dockToLeft = edge.left - gap;
-      if (Math.abs(right - dockToLeft) <= threshold) {
-        right = dockToLeft;
-        guides.push({ type: "v", pos: dockToLeft, match: true });
-      }
-    }
-    for (const edge of edgesY) {
-      const dockAbove = edge.top - gap;
-      if (Math.abs(bottom - dockAbove) <= threshold) {
-        bottom = dockAbove;
-        guides.push({ type: "h", pos: dockAbove, match: true });
-      }
-    }
-    right = snapExclusiveEdge(right);
-    bottom = snapExclusiveEdge(bottom);
-    let nextW = alignGridSpan(Math.max(minW, right - left), gridCells(minW));
-    let nextH = alignGridSpan(Math.max(minH, bottom - top), gridCells(minH));
-    const maxW = alignGridSpan(Math.max(minW, snapExclusiveEdge(zone.x + zone.width) - left), gridCells(minW));
-    const maxH = alignGridSpan(Math.max(minH, snapExclusiveEdge(zone.y + zone.height) - top), gridCells(minH));
-    nextW = Math.min(maxW, nextW);
-    nextH = Math.min(maxH, nextH);
-    const clamped = clampResizeNoOverlap(el, left, top, nextW, nextH, minW, minH);
-    guides.push({ type: "v", pos: left + clamped.w, match: true });
-    guides.push({ type: "h", pos: top + clamped.h, match: true });
-    return { w: clamped.w, h: clamped.h, guides };
+    const west = corner.endsWith("w");
+    const north = corner.startsWith("n");
+    // Reflect the moving axes so the existing overlap limiter always resizes
+    // towards the right and bottom while keeping the opposite corner anchored.
+    const left = west ? -(original.x + original.w) : original.x;
+    const top = north ? -(original.y + original.h) : original.y;
+    const others = otherCardRects(el).map(box => ({
+      ...box, x: west ? -(box.x + box.w) : box.x, y: north ? -(box.y + box.h) : box.y
+    }));
+    const maxRight = west ? -zone.x : zone.x + zone.width;
+    const maxBottom = north ? -zone.y : zone.y + zone.height;
+    const snapEdge = (desired, targets, limit, anchor, minimum) => {
+      const snapped = targets.reduce((best, target) =>
+        Math.abs(target - desired) < Math.abs(best - desired) ? target : best, Infinity);
+      const edge = Math.abs(snapped - desired) <= g * .55 ? snapped : desired;
+      return Math.max(anchor + minimum, Math.min(Math.floor(limit / g) * g, snapExclusiveEdge(edge)));
+    };
+    const right = snapEdge(left + original.w + (west ? -delta.x : delta.x), others.map(box => box.x - gap), maxRight, left, minW);
+    const bottom = snapEdge(top + original.h + (north ? -delta.y : delta.y), others.map(box => box.y - gap), maxBottom, top, minH);
+    const size = clampResizeNoOverlap(el, left, top, right - left, bottom - top, minW, minH, others);
+    const next = overlapsAny({ x: left, y: top, ...size }, others) ? previous : {
+      x: west ? -left - size.w : left, y: north ? -top - size.h : top, ...size
+    };
+    return { ...next, guides: [
+      ...referenceGuides(ws),
+      { type: "v", pos: west ? next.x : next.x + next.w, match: true },
+      { type: "h", pos: north ? next.y : next.y + next.h, match: true }
+    ] };
   }
 
   function neighborDisplay(direction) {
@@ -707,13 +704,17 @@
 
   async function renderDesktopFolderTab(stage, folderTab, view, arrange) {
     stage.classList.remove("view-grouped");
-    if (!folderTab.listing) {
+    const symbolStyle = state().desktopSymbolStyle;
+    const iconMode = symbolStyle === "bockis" ? false : "originals";
+    if (!folderTab.listing || folderTab.listingIconMode !== iconMode) {
       stage.innerHTML = `<p class="path-empty">${escapeHtml(window.edexI18n?.translateDynamic?.("讀取中…") || "Loading …")}</p>`;
-      await loadFolderTabListing(folderTab);
+      await loadFolderTabListing(folderTab, iconMode);
+      if (state().desktopSymbolStyle !== symbolStyle || activeDesktopFolderTab() !== folderTab) return;
     }
     const fileOpts = {
       destDir: folderTab.path || "",
       desktopActions: true,
+      symbolStyle,
       onRefresh: async () => {
         folderTab.listing = null;
         await arrange();
@@ -817,6 +818,7 @@
       `desktop-shell wp-${wp} icon-pack-${current.settings.desktopIconPack || "standard"} cursor-pack-${current.settings.desktopCursorPack || "system"} contrast-${current.settings.contrastMode || "standard"} panel-style-${theme.panelStyle || "square"}${wallpaperClass}${nativeGridClass}`,
       ...interactionClasses
     ].join(" ");
+    window.edexScenes?.sync?.(current.settings, wp);
     if (!options.preview) {
       const windowsThemeSync = window.edex?.applyWindowsTheme?.({
         action: "sync",

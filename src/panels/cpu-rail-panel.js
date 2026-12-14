@@ -908,9 +908,15 @@
     state.cpuRailRaf = requestAnimationFrame(fxTick);
     syncPause();
 
+    let cpuRequestPending = false;
+    let cpuTicks = Infinity;
     const refresh = async () => {
-      if (!document.getElementById("mod_cpu_rail") || !window.edex?.getCpuMetrics) return;
-      const cpu = await window.edex.getCpuMetrics();
+      if (cpuRequestPending || document.visibilityState === "hidden" ||
+          !window.edexEffects?.isPanelVisible(root) || !window.edex?.getCpuMetrics) return;
+      cpuRequestPending = true;
+      cpuTicks = 0;
+      const cpu = await window.edex.getCpuMetrics().catch(() => null).finally(() => { cpuRequestPending = false; });
+      if (!cpu || !root.isConnected) return;
       latestCpu = cpu || {};
       const full = cpu.fullName || cpu.name || "CPU";
       const brand = detectBrand(full);
@@ -1020,9 +1026,9 @@
     refresh();
     if (state.cpuRailTimer) clearInterval(state.cpuRailTimer);
     state.cpuRailTimer = setInterval(() => {
-      if (document.visibilityState === "hidden") return;
-      if (!document.getElementById("mod_cpu_rail")) return;
-      refresh();
+      const profile = window.edexPerformanceProfile?.effective(state.settings, state.displayId);
+      cpuTicks += 1;
+      if (cpuTicks >= (profile?.telemetryFactor ?? 1)) refresh();
     }, 1000);
   }
 

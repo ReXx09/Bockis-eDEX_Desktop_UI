@@ -57,6 +57,23 @@ window.edexPanelTourProfiles = Object.freeze({
       }
     ]
   },
+  "gpu": {
+    "version": 1,
+    "steps": [
+      {
+        "id": "usage",
+        "titleKey": "panelGuide.gpu.usage.title",
+        "descriptionKey": "panelGuide.gpu.usage.body",
+        "target": "panel"
+      },
+      {
+        "id": "views",
+        "titleKey": "panelGuide.gpu.views.title",
+        "descriptionKey": "panelGuide.gpu.views.body",
+        "target": "panel"
+      }
+    ]
+  },
   "ram": {
     "version": 1,
     "steps": [

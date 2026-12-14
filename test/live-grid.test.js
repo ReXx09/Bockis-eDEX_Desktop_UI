@@ -190,3 +190,95 @@ test('panel drag guidance is attached without restoring the native title tooltip
  events.focusout({relatedTarget:null});assert.equal(hidden.length,1);
  events.pointerdown();assert.equal(hidden.length,2);
 });
+
+test('monitor drop chooses the nearest legal anchor in the destination grid', () => {
+ const { nearestMonitorTarget } = require('../src/renderer/live-grid');
+ const destination = { ...base, g: 25, ws: { width: 750, height: 1000 }, protectedZone: false };
+ const occupied = [{ x: 350, y: 450, w: 200, h: 200 }];
+ const candidates = plan({ ...destination, occupied });
+ const point = { x: .5, y: .5 };
+ const selected = nearestMonitorTarget(candidates, destination.ws, point);
+ assert.ok(selected);
+ assert.equal(selected.x % 25, 0);
+ assert.equal(selected.y % 25, 0);
+ assert.ok(!intersects(selected, occupied[0]));
+ const distance = item => Math.hypot(item.x - 375, item.y - 500);
+ assert.ok(candidates.every(item => distance(item) >= distance(selected)));
+ assert.equal(nearestMonitorTarget([], destination.ws, point), null);
+ assert.equal(nearestMonitorTarget(candidates, destination.ws, { x: NaN, y: .5 }), null);
+});
+
+test('monitor transfer saves the destination before removing the source and rolls back a failed source save', async () => {
+ const fs = require('node:fs');
+ const vm = require('node:vm');
+ const js = fs.readFileSync(require.resolve('../src/renderer.js'), 'utf8');
+ const start = js.indexOf('async function moveLiveGridPanel(');
+ const end = js.indexOf('\nfunction openLiveGridMonitors(', start);
+ for (const saveSucceeds of [true, false]) {
+   const original = {};
+   const state = { displayId: 1, displays: [{ id: 2 }], layout: { clock: original } };
+   const calls = [];
+   const sandbox = {
+     state, liveGridSaving: false, liveGridMonitorUndo: new Map(),
+     canMoveLiveGridPanel: () => true,
+     workspaceRect: () => ({ width: 100, height: 100 }),
+     pxFromBox: () => ({ x: 10, y: 20, w: 30, h: 40 }),
+     liveGridText: (_, fallback) => fallback,
+     persistLayout: async () => { calls.push('saveSource'); assert.equal(state.layout.clock, undefined); return saveSucceeds; },
+     toast: () => {}, closeLiveGrid: () => {}, rebuildWorkspace: () => {},
+     window: { edex: {
+       transferWidget: async (_, widget, options) => {
+         calls.push('saveTarget');
+         assert.equal(state.layout.clock, original);
+         assert.equal(options.confirmReceipt, true);
+         assert.equal(widget.data.liveGridUndo.displayId, 1);
+         return { ok: true, transferId: 'transfer' };
+       },
+       markWidgetTransferSourceCommitted: async () => calls.push('commit'),
+       completeWidgetTransfer: async () => calls.push('complete'),
+       cancelWidgetTransfer: async () => calls.push('cancelTarget')
+     } }
+   };
+   vm.runInNewContext(js.slice(start, end), sandbox);
+   assert.equal(await sandbox.moveLiveGridPanel('clock', 2, { x: .5, y: .5 }), saveSucceeds);
+   assert.deepEqual(calls, saveSucceeds
+     ? ['saveTarget', 'saveSource', 'commit', 'complete']
+     : ['saveTarget', 'saveSource', 'cancelTarget']);
+   assert.equal(state.layout.clock, saveSucceeds ? undefined : original);
+ }
+});
+
+test('native window placement checks the live identity and avoids occupied windows', async () => {
+ const fs = require('node:fs');
+ const vm = require('node:vm');
+ const js = fs.readFileSync(require.resolve('../src/renderer.js'), 'utf8');
+ const start = js.indexOf('async function receiveNativeGridWindow(');
+ const end = js.indexOf('\nfunction openLiveGrid(', start);
+ const physical = { x: -300, y: 0, w: 160, h: 120 };
+ const current = { hwnd: '123', pid: 44, normal: true, x: -300, y: 0, w: 160, h: 120, physical };
+ const occupied = { hwnd: '456', pid: 55, x: 300, y: 300, w: 250, h: 250 };
+ let actual;
+ const sandbox = {
+   document: { getElementById: () => ({}) }, state: { settings: {} },
+   workspaceRect: () => ({ width: 800, height: 800 }),
+   gridSize: () => 25, centralZoneRect: () => ({ x: 25, y: 25, width: 750, height: 750 }),
+   liveGridOccupied: () => [], liveGridText: (_, fallback) => fallback,
+   window: {
+     edexLiveGrid: require('../src/renderer/live-grid'), edexMonitorLayout: { edgeAvailable: () => false },
+     edex: {
+       nativeGridWindows: async () => [current, occupied],
+       nativeGridMove: async item => { actual = item; return { ok: true }; }
+     }
+   }
+ };
+ vm.runInNewContext(js.slice(start, end), sandbox);
+ const widget = { data: { hwnd: '123', pid: 44, point: { x: .5, y: .5 } } };
+ assert.equal((await sandbox.receiveNativeGridWindow(widget)).ok, true);
+ assert.equal(actual.expected, physical);
+ assert.equal(actual.bounds.x % 25, 0);
+ assert.ok(!intersects(actual.bounds, occupied));
+ current.normal = false;
+ actual = null;
+ assert.equal((await sandbox.receiveNativeGridWindow(widget)).ok, false);
+ assert.equal(actual, null);
+});

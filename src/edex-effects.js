@@ -19,6 +19,7 @@
   let sysTimer = null;
   let hwTimer = null;
   let hardwareSensorTimer = null;
+  let sensorReadPending = false;
   let topTimer = null;
   const performancePolicy = window.edexPerformanceProfile;
   let profile = performancePolicy.normalize();
@@ -27,6 +28,9 @@
   let topSort = "cpu";
   let trafficHistory = { up: [], down: [] };
   let cpuHistory = [];
+  const gpuHistories = new WeakMap();
+  const chipModes = { cpu: "overview", gpu: "overview" };
+  const chipReadings = new WeakMap();
   let memHistory = [];
   let memAnim = 0;
   let rainRaf = null;
@@ -51,6 +55,11 @@
 
   function pageActive() {
     return document.visibilityState !== "hidden";
+  }
+
+  function isPanelVisible(element) {
+    return Boolean(element?.isConnected && !element.closest("[hidden], .minimized")
+      && element.getClientRects().length && getComputedStyle(element).visibility === "visible");
   }
 
   function stopGlobe() {
@@ -300,7 +309,7 @@
   /** Build a fine column-flow point grid once (cols × rows). */
   function ensurePointmap(host, cols, rows) {
     if (!host) return null;
-    const c = Math.max(8, cols | 0);
+    const c = Math.max(1, cols | 0);
     const r = Math.max(4, rows | 0);
     const need = c * r;
     if (host.dataset.pmCols === String(c) && host.dataset.pmRows === String(r) && host.childElementCount === need) {
@@ -487,6 +496,14 @@
   async function refreshCpu() {
     if (!document.getElementById("mod_cpuinfo") || !window.edex?.getCpuMetrics) return;
     const cpu = await window.edex.getCpuMetrics();
+    const root = document.getElementById("mod_cpuinfo");
+    if (!root || !cpu) return;
+    const metrics = chipReadings.get(root) || {};
+    metrics.load = Number.isFinite(cpu.avg) ? cpu.avg : null;
+    metrics.loads = (cpu.percents || []).map((value, index) => ({ label: `#${index + 1}`, value }));
+    metrics.cpuFallbackTemperature = Number.isFinite(cpu.temperature) ? cpu.temperature : null;
+    chipReadings.set(root, metrics);
+    renderChipView(root);
     const cores = Math.max(1, cpu.cores || cpu.percents?.length || 1);
     const totalPct = Math.max(0, Math.min(100, Number(cpu.avg) || 0));
 
@@ -501,7 +518,7 @@
     if (name) name.textContent = cpu.name || "CPU";
 
     const totalEl = document.getElementById("mod_cpuinfo_total");
-    const loadBox = document.querySelector(".cpu-total-load");
+    const loadBox = document.querySelector("#mod_cpuinfo .cpu-total-load");
     const pal = cpuLoadColor(totalPct);
     if (totalEl) totalEl.textContent = `${totalPct.toFixed(0)}%`;
     if (loadBox) {
@@ -509,7 +526,7 @@
       loadBox.style.setProperty("--cpu-load-color", pal.stroke);
     }
 
-    paintSeriesPointmap(document.getElementById("mod_cpuinfo_pointmap"), cpuHistory[0], {
+    if (chipModes.cpu === "overview") paintSeriesPointmap(document.getElementById("mod_cpuinfo_pointmap"), cpuHistory[0], {
       cols: 48, rows: 12, asPercent: true, cpuTone: true
     });
 
@@ -644,16 +661,147 @@
     set("mod_hardwareInspector_chassis", info.chassis);
   }
 
+  function chipDotCount(value) {
+    if (!Number.isFinite(value) || value <= 0) return 0;
+    return Math.max(1, Math.min(10, Math.round(value / 10)));
+  }
+
+  function renderChipView(root) {
+    const kind = root.dataset.chipPanel;
+    const mode = chipModes[kind];
+    const overview = root.querySelector("[data-chip-overview]");
+    const detail = root.querySelector("[data-chip-detail]");
+    if (!detail || !overview) return;
+    overview.hidden = mode !== "overview";
+    detail.hidden = mode === "overview";
+    for (const button of root.querySelectorAll("[data-chip-view]")) {
+      const active = button.dataset.chipView === mode;
+      button.setAttribute("aria-pressed", String(active));
+      button.classList.toggle("on", active);
+    }
+    if (detail.hidden) return;
+    const values = chipReadings.get(root) || {};
+    const t = (key, fallback) => window.edexI18n?.t?.(key) || fallback;
+    if (mode === "gauges") {
+      const gauge = window.edexHardwareDashboard.gauge;
+      const temperature = values.temperature ?? values.cpuFallbackTemperature;
+      const markup = `<div class="chip-gauges">
+        ${gauge(t("hardwareDashboard.load", "Auslastung"), values.load)}
+        ${gauge(t("hardwareDashboard.temperature", "Temperatur"), temperature, "°C", 100, "temperature")}</div>`;
+      if (detail.dataset.gauges !== markup || !detail.querySelector(".chip-gauges")) {
+        detail.innerHTML = markup;
+        detail.dataset.gauges = markup;
+      }
+      return;
+    }
+    const temperatures = mode === "temperature";
+    const readings = (temperatures ? values.temperatures : values.loads) || [];
+    if (!readings.some(reading => Number.isFinite(reading.value))) {
+      detail.textContent = t("chipViews.unavailable", "Keine Einzelwerte verfügbar.");
+      return;
+    }
+    const unit = temperatures ? "°C" : "%";
+    const structure = JSON.stringify([mode, readings.map(reading => reading.label)]);
+    let chart = detail.querySelector(".chip-pointmap");
+    if (!chart || chart.dataset.structure !== structure) {
+      chart = document.createElement("div");
+      chart.className = "chip-pointmap";
+      chart.dataset.structure = structure;
+      chart.dataset.chipKind = kind;
+      const totals = new Map();
+      const occurrences = new Map();
+      for (const { label } of readings) totals.set(label, (totals.get(label) || 0) + 1);
+      for (const { label } of readings) {
+        const card = document.createElement("div");
+        card.className = "chip-reading";
+        const title = document.createElement("span");
+        title.className = "chip-reading-name";
+        const count = (occurrences.get(label) || 0) + 1;
+        occurrences.set(label, count);
+        title.textContent = totals.get(label) > 1 ? `${label} (${count})` : label;
+        const value = document.createElement("strong");
+        value.className = "chip-reading-value";
+        const dots = document.createElement("div");
+        dots.className = "chip-reading-dots";
+        dots.setAttribute("aria-hidden", "true");
+        for (let dot = 0; dot < 10; dot++) dots.append(document.createElement("i"));
+        card.append(title, value, dots);
+        chart.append(card);
+      }
+      detail.replaceChildren(chart);
+    }
+    [...chart.children].forEach((card, index) => {
+      const reading = readings[index];
+      const count = chipDotCount(reading.value);
+      card.style.setProperty("--chip-reading-tone", cpuLoadColor(Math.max(0, reading.value || 0)).stroke);
+      const value = card.querySelector(".chip-reading-value");
+      const text = Number.isFinite(reading.value) ? `${Math.round(reading.value)} ${unit}` : "—";
+      if (value.textContent !== text) value.textContent = text;
+      [...card.lastElementChild.children].forEach((dot, i) => dot.classList.toggle("on", i < count));
+    });
+  }
+
+  function renderGpuPointmap(root, snapshot, model) {
+    const { gpu, vram, gpuId } = model;
+    const availableLoad = Number.isFinite(gpu.load);
+    const load = availableLoad ? Math.max(0, Math.min(100, gpu.load)) : null;
+    let history = gpuHistories.get(root);
+    if (!history || history.device !== gpuId) {
+      history = { device: gpuId, sampleAt: null, samples: [] };
+      gpuHistories.set(root, history);
+    }
+    if (!snapshot.sampleAt || snapshot.sampleAt !== history.sampleAt) {
+      history.samples.push(load);
+      if (history.samples.length > 48) history.samples.shift();
+      history.sampleAt = snapshot.sampleAt;
+    }
+    const format = (value, units, digits = 0) => Number.isFinite(value) ? `${value.toFixed(digits)} ${units}` : "—";
+    const values = {
+      name: gpuId ? gpu.name : "—", load: format(load, "%"),
+      temperature: format(gpu.temperature, "°C"), clock: format(Number.isFinite(gpu.clock) ? gpu.clock / 1000 : null, "GHz", 2),
+      power: format(gpu.power, "W"), vram: format(vram.used, "GB", 1)
+    };
+    if (Number.isFinite(vram.used) && Number.isFinite(vram.total)) values.vram = `${vram.used.toFixed(1)} / ${vram.total.toFixed(1)} GB`;
+    for (const [field, value] of Object.entries(values)) {
+      const node = root.querySelector(`[data-gpu-value="${field}"]`);
+      if (node) node.textContent = value;
+    }
+    const loadBox = root.querySelector(".cpu-total-load");
+    if (loadBox) {
+      const tone = cpuLoadColor(load ?? 0);
+      loadBox.dataset.cpuLevel = tone.level;
+      loadBox.style.setProperty("--cpu-load-color", tone.stroke);
+    }
+    chipReadings.set(root, { load, temperature: gpu.temperature, loads: model.gpuLoads, temperatures: model.gpuTemperatures });
+    renderChipView(root);
+    if (chipModes.gpu === "overview") paintSeriesPointmap(root.querySelector("#mod_gpuinfo_pointmap"), history.samples, {
+      cols: 48, rows: 12, asPercent: true, cpuTone: true
+    });
+  }
+
   async function refreshHardwareSensors(scanPrerequisites = false) {
-    const statuses = [...document.querySelectorAll("[data-hardware-status]")];
-    const lists = [...document.querySelectorAll("[data-hardware-sensors]")];
-    const dashboards = [...document.querySelectorAll("[data-hardware-panel]")];
-    if (!statuses.length) return;
+    if (!scanPrerequisites && (!pageActive() || sensorReadPending)) return;
+    const visible = element => scanPrerequisites || isPanelVisible(element.closest("[data-hardware-panel]") || element);
+    const statuses = [...document.querySelectorAll("[data-hardware-status]")].filter(visible);
+    const lists = [...document.querySelectorAll("[data-hardware-sensors]")].filter(visible);
+    const dashboards = [...document.querySelectorAll("[data-hardware-panel]")].filter(visible);
+    const gpu = document.getElementById("mod_gpuinfo");
+    const cpu = document.getElementById("mod_cpuinfo");
+    const needsCpuSensors = () => isPanelVisible(cpu) && ["temperature", "gauges"].includes(chipModes.cpu);
+    if (!statuses.length && !isPanelVisible(gpu) && !needsCpuSensors()) return;
     const setStatus = (state, text) => statuses.forEach((status) => {
       status.dataset.state = state;
       status.textContent = text;
     });
-    const renderDashboards = (snapshot) => dashboards.forEach((root) => window.edexHardwareDashboard.render(root, snapshot));
+    const renderDashboards = snapshot => {
+      const model = (isPanelVisible(gpu) || needsCpuSensors()) && window.edexHardwareDashboard?.buildCurrentModel(snapshot);
+      dashboards.filter(visible).forEach(root => window.edexHardwareDashboard.render(root, snapshot, model || undefined));
+      if (model && needsCpuSensors()) {
+        chipReadings.set(cpu, { ...chipReadings.get(cpu), temperature: model.cpu.temperature, temperatures: model.cpuTemperatures });
+        renderChipView(cpu);
+      }
+      if (model && isPanelVisible(gpu)) renderGpuPointmap(gpu, snapshot, model);
+    };
     const clearLists = () => {
       lists.forEach((list) => list.replaceChildren());
       renderDashboards({ state: "error", sensors: [] });
@@ -668,6 +816,7 @@
     }
 
     if (scanPrerequisites) setStatus("checking", "Hardware-Sensoren werden geprüft …");
+    if (!scanPrerequisites) sensorReadPending = true;
     try {
       const result = await readSensors();
       const version = result.pawnIoVersion ? ` v${result.pawnIoVersion}` : "";
@@ -708,6 +857,8 @@
     } catch (error) {
       setStatus("error", `Sensorzugriff fehlgeschlagen: ${error.message || String(error)}`);
       clearLists();
+    } finally {
+      if (!scanPrerequisites) sensorReadPending = false;
     }
   }
 
@@ -796,6 +947,16 @@
         document.querySelectorAll("[data-conn-view]").forEach((item) => item.classList.toggle("on", item === button));
       });
     });
+    document.querySelectorAll("[data-chip-panel]").forEach(root => {
+      root.querySelectorAll("[data-chip-view]").forEach(button => {
+        button.onclick = () => {
+          chipModes[root.dataset.chipPanel] = button.dataset.chipView;
+          renderChipView(root);
+          if (root.dataset.chipPanel === "cpu" && ["temperature", "gauges"].includes(button.dataset.chipView)) refreshHardwareSensors();
+        };
+      });
+      renderChipView(root);
+    });
     document.querySelectorAll("[data-ram-gauge]").forEach((button) => {
       button.addEventListener("click", async () => {
         const mode = button.dataset.ramGauge || "used";
@@ -849,14 +1010,16 @@
     }
     const workspace = document.getElementById("workspace") || document;
     const hasHardwareInfo = Boolean(workspace.querySelector("#mod_hardwareInspector"));
-    const hasHardwarePanel = Boolean(workspace.querySelector("[data-hardware-status], [data-hardware-sensors]"));
-    if (immediate && hasHardwareInfo) refreshHardware();
+    const hasHardwarePanel = Boolean(workspace.querySelector("[data-hardware-status], [data-hardware-sensors], #mod_gpuinfo, #mod_cpuinfo"));
+    if (hasHardwareInfo) {
+      const refreshVisibleHardware = () => {
+        if (pageActive() && isPanelVisible(document.getElementById("mod_hardwareInspector"))) refreshHardware();
+      };
+      if (immediate) refreshVisibleHardware();
+      hwTimer = setInterval(refreshVisibleHardware, timings.hw);
+    }
     if (hasHardwarePanel) {
       if (immediate) refreshHardwareSensors();
-      hwTimer = setInterval(() => {
-        if (!pageActive()) return;
-        refreshHardware();
-      }, timings.hw);
       hardwareSensorTimer = setInterval(() => {
         if (pageActive()) refreshHardwareSensors();
       }, timings.sensor);
@@ -1012,5 +1175,5 @@
     stopGlobe();
   }
 
-  window.edexEffects = { start, stop, setPerformanceProfile, performanceStatus, initGlobe, refreshNetstat, refreshMem, setRainOptions, refreshHardwareSensors };
+  window.edexEffects = { start, stop, isPanelVisible, setPerformanceProfile, performanceStatus, initGlobe, refreshNetstat, refreshMem, setRainOptions, refreshHardwareSensors };
 })();

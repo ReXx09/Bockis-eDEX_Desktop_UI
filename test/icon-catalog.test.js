@@ -14,7 +14,7 @@ const previewDir = path.join(root, "assets", "panel-previews");
 
 const assets = {
   desktop: "desktop.png", calendar: "kalender.png", calculator: "taschenrechner.png",
-  clock: "uhr.png", cpu: "cpu.png", ram: "ram.png", network: "network.png",
+  clock: "uhr.png", cpu: "cpu.png", gpu: "gpu.png", ram: "ram.png", network: "network.png",
   world: "world-view.png", drive: "lokale-laufwerke.png", directories: "verzeichnisse.png",
   folders: "ordner.png", search: "suche.png", browser: "browser.png", cloud: "cloud.png",
   terminal: "terminal.png", log: "log.png", weather: "wetter.png", processes: "prozesse.png",
@@ -78,6 +78,23 @@ test("each panel has a distinct default and a saved user choice takes precedence
 
 test("the panel catalog loads before the renderer", () => {
   assert.ok(index.indexOf('src="renderer/panel-catalog.js"') < index.indexOf('src="renderer.js"'));
+});
+
+test("the Task Panel title and its preview use the shared icon size at every tile size", () => {
+  const organizer = fs.readFileSync(path.join(root, "src", "organizer.css"), "utf8");
+  const titleRule = organizer.match(/\.dock-item-icon\.panel-title-icon[^}]+}/)?.[0] || "";
+  const programRule = dockCss.match(/\.task-dock-panel \.dock-item > \.dock-item-icon\s*\{[^}]+}/)?.[0] || "";
+  assert.ok(titleRule.includes(".panel-setup-preview-title .dock-item-icon"));
+  for (const dimension of ["width", "height"]) {
+    assert.ok(titleRule.includes(`${dimension}: var(--ui-card-title-icon-size)`));
+    assert.ok(programRule.includes(`${dimension}: var(--task-icon-size)`));
+  }
+  for (const size of ["compact", "large"]) {
+    const tile = `#card_taskdock[data-taskdock-tile-size="${size}"]`;
+    const tileRule = dockCss.split(`${tile} .dock-item {`)[1]?.split("}")[0];
+    assert.ok(tileRule?.includes("--task-icon-size:"));
+    assert.ok(!dockCss.includes(`${tile} .dock-item-icon`), `The ${size} rule would resize the title icon`);
+  }
 });
 
 test("supplied static panel previews map to known panels and stay compact", () => {

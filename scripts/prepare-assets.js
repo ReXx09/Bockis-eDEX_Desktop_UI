@@ -12,6 +12,8 @@ const required = [
   "misc/boot_log.txt",
   "misc/grid.json",
   "themes/tron.json",
+  ...require("../src/renderer/background-designs").WALLPAPERS
+    .filter(w => w.image).map(w => "wallpapers/" + w.image),
   "vendor/encom-globe.js"
 ];
 

@@ -131,6 +131,7 @@ test("panel and desktop actions are categorized without removing snap-layout cho
     liveGridText: (_key, fallback) => fallback,
     liveGridUndoKey: () => "panel",
     liveGridUndo: { has: () => false },
+    liveGridMonitorUndo: new Map(),
     isEdgeZonePanel: () => false,
     loadTaskbarDockItems() {}
   };

@@ -264,6 +264,7 @@
     const centralPages = new Set(["preview", "windowsPreview"]);
     const pageSections = { library: "edex", colors: "edex", panels: "edex", preview: "edex", windows: "windows", windowsPreview: "windows", desktop: "desktop", profiles: "profiles" };
     const pageAliases = { windhawk: "windows" };
+    if (central) centralWindows.classList.add("bockis-studio", "settings-central-studio");
     const showPage = (pageName) => {
       root.__bockisClearDesignHover?.();
       const requestedPage = pageAliases[pageName] || pageName;
@@ -511,6 +512,7 @@
     const windhawkDraft = persistedStyleDraft() || {};
     let windhawkSaved = stylePreferencesFromStatus(null);
     const windhawkWorkspace = window.BockisWindowsStyleWorkspace?.mount(get('[data-id="style3-main"]'), {
+      previewHost: centralWindows,
       choice: (id, view) => (view === "draft" && windhawkDraft[id]) || windhawkSaved[id],
       defaults(id) {
         const colors = (currentRuntimeTheme || originalTheme).colors;
@@ -521,6 +523,7 @@
         };
       },
       modStatus: id => windhawkModStatus(windowsStyleIntegration, id),
+      modStage: id => windowsStyleIntegration ? window.BockisWindowsStyleFlow.plan(windowsStyleIntegration, id).stage : null,
       onSelect: id => { windhawkArea = id; },
       onEdit(id, field, value) {
         windhawkDraft[id] = { ...(windhawkDraft[id] || windhawkSaved[id]), [field]: value };
@@ -899,11 +902,13 @@
       for (const wallpaper of studioBootstrap?.wallpapers || []) {
         const option = document.createElement("option");
         option.value = wallpaper.id;
-        option.textContent = wallpaper.label;
+        option.textContent = wallpaper.pack ? wallpaper.label : window.edexI18n?.t?.(`settings.design.wallpaper.${wallpaper.id}`) || wallpaper.label;
+        if(wallpaper.pack)option.dataset.pack="true";
         wallpaperSelect.append(option);
       }
       get('[data-id="desktop-sync"]').checked = desktopSettings.desktopSyncAcrossDisplays !== false;
       get('[data-id="desktop-grid"]').value = String(desktopSettings.gridSize || 32);
+      window.edexPackManager?.replaceOptions(get('[data-id="desktop-icons"]'),window.edexPacks?.data.icons);
       get('[data-id="desktop-icons"]').value = desktopSettings.desktopIconPack || "standard";
       get('[data-id="desktop-cursor"]').value = desktopSettings.desktopCursorPack || "system";
       get('[data-id="panel-opacity"]').value = String(desktopSettings.panelOpacity || 100);
@@ -911,6 +916,12 @@
       get('[data-id="contrast-mode"]').value = desktopSettings.contrastMode || "standard";
       updateSelectedWallpaper();
     }
+    root.__refreshPackOptions = data => {
+      if(!studioBootstrap)return;
+      studioBootstrap.wallpapers=window.edexBackgroundDesigns.allWallpapers();
+      window.edexPackManager.replaceOptions(get('[data-id="desktop-icons"]'),data.icons);
+      window.edexPackManager.replaceOptions(get('[data-id="desktop-wallpaper"]'),data.wallpapers);
+    };
     function updateSelectedWallpaper() {
       const displayId = get('[data-id="desktop-display"]').value;
       const sync = get('[data-id="desktop-sync"]').checked;
@@ -1288,8 +1299,8 @@
         if (windhawkGatePlan?.stage !== "apply") {
           throw new Error(`Die Erweiterung wurde bearbeitet, ist aber noch nicht einsatzbereit: ${windhawkGatePlan?.reason || "Bitte den Windhawk-Status prüfen."}`);
         }
-        closeStyleGate(true);
-        status(styleFallback("modReady", "Erweiterung eingerichtet. Du kannst die Farben jetzt anwenden."));
+        setGateFeedback(styleFallback("modReady", "Erweiterung eingerichtet. Du kannst die Farben jetzt anwenden."));
+        gateElement("consent").focus();
         return;
       }
       if (stage === "incompatible") {
@@ -1445,7 +1456,8 @@
       }
       const gridValue = Number(get('[data-id="desktop-grid"]').value);
       const patch = {
-        wallpaper,
+        // A monitor-specific selection must not replace the global fallback.
+        ...(sync ? { wallpaper } : {}),
         displayWallpapers,
         desktopSyncAcrossDisplays: sync,
         gridSize: Number.isFinite(gridValue) ? Math.max(12, Math.min(96, Math.round(gridValue))) : 32,
@@ -1612,9 +1624,7 @@
         const knownCustom = themeCatalog.custom.filter((name) => themes.includes(name));
         themeCatalog = {
           all: themes,
-          builtin: themeCatalog.builtin.filter((name) => themes.includes(name)).length
-            ? themeCatalog.builtin.filter((name) => themes.includes(name))
-            : themes.filter((name) => !knownCustom.includes(name)),
+          builtin: themes.filter((name) => !knownCustom.includes(name)),
           custom: knownCustom
         };
         void renderThemeLibrary(filteredThemeNames()).catch((error) => status(errorMessage(error), true));
@@ -1750,7 +1760,7 @@
       if (importedDesktop) {
         const patch = {};
         for (const key of [
-          "wallpaper", "displayWallpapers", "desktopSyncAcrossDisplays", "gridSize",
+          "wallpaper", "wallpaperMotion", "displayWallpapers", "desktopSyncAcrossDisplays", "gridSize",
           "desktopIconPack", "desktopCursorPack", "panelOpacity", "contrastMode",
           "windowsThemeFeatures", "windowsTaskbarAlignment", "windowsTaskbarSize"
         ]) {
@@ -2165,7 +2175,7 @@
     }));
     });
     if(central){
-      centralTheme.classList.add("bockis-studio","settings-central-studio");centralWindows.classList.add("bockis-studio","settings-central-studio");
+      centralTheme.classList.add("bockis-studio","settings-central-studio");
       previewPage.classList.remove("studio-preview-drawer");
       centralTheme.append(previewPage);
       if (windhawkWorkspace && nativeWindows) nativeWindows.append(windowsPreviewPage);

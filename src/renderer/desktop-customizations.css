@@ -24,3 +24,25 @@
 
 #desk-filter-bar button[style*="--bockis-filter-color"] { border-color: var(--bockis-filter-color); }
 #desk-filter-bar button[style*="--bockis-filter-color"].on { box-shadow: inset 0 -2px 0 var(--bockis-filter-color); }
+
+div.modal_popup.desktop-custom-editor {
+  display:block;
+  width:min(760px, 92vw);
+  min-width:0;
+}
+div.modal_popup.desktop-custom-editor > .bockis-custom-body {
+  display:grid !important;
+  position:static;
+  margin:0;
+  padding:0;
+  background:none;
+  grid-template-columns:minmax(0, 1fr);
+}
+.bockis-custom-nav {display:flex;flex-wrap:wrap;gap:.45rem;}
+.bockis-custom-nav button[aria-pressed="true"] {outline:1px solid currentColor;outline-offset:-3px;}
+.bockis-custom-section {display:grid;gap:.7rem;min-width:0;}
+.bockis-custom-section[hidden] {display:none;}
+.bockis-custom-section p {margin:0;}
+.bockis-custom-tile-picker {display:grid;gap:.3rem;min-width:0;}
+.bockis-custom-tile-picker select {width:100%;text-overflow:ellipsis;}
+.bockis-custom-tile-status:empty {display:none;}
