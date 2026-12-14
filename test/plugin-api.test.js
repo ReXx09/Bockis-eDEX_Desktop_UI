@@ -66,3 +66,38 @@ test("loopback plugin API isolates keys, checks commands, survives restart and r
   assert.equal((await call(owner)).code,401);
   assert.equal((await call(viewer)).code,200);
 });
+
+test("Connect UI requires manifest review before granting and exposes revocation",async()=>{
+  const example=require("../examples/plugin-api/manifest.json");
+  const calls=[];
+  const window={edex:{pluginAccess:async(action,value)=>{
+    calls.push(action);
+    if(action==="review")return manifest(JSON.parse(value));
+    if(action==="grant"){assert.equal(value.id,example.id);return [example];}
+    return [];
+  }}};
+  const document={createTextNode:text=>({textContent:text}),addEventListener(){},removeEventListener(){},createElement(tag){
+    return {tag,children:[],append(...items){this.children.push(...items);},
+      replaceChildren(...items){this.children=items;},setAttribute(){},removeAttribute(){},style:{},
+      addEventListener(name,fn){this[name]=fn;}};
+  }};
+  const host=document.createElement("main");
+  const strings=require("../src/locales/de.json");
+  const script=fs.readFileSync(require.resolve("../src/renderer/connect-manager"),"utf8");
+  require("node:vm").runInNewContext(script,{window,document,setTimeout,clearTimeout});
+  const manager=window.edexConnectManager.attach({host,translate:(key,fallback)=>strings[key]||fallback,read:async()=>({}),preview:async()=>null});
+  function all(node){return [node,...(node.children||[]).flatMap(all)];}
+  const find=name=>all(host).find(n=>n.textContent===name);
+  manager.show(true);
+  try{
+    await new Promise(resolve=>setImmediate(resolve));
+    const input=all(host).find(n=>n.tag==="textarea");
+    input.value=JSON.stringify(example);
+    assert.ok(!find("Freigeben und Schlüssel kopieren"));
+    await find("Rechte prüfen").click();
+    assert.ok(find("CPU-, GPU- und Speicherdaten lesen"));
+    await find("Freigeben und Schlüssel kopieren").click();
+    await find("Zugang widerrufen").click();
+    assert.deepEqual(calls,["list","review","grant","revoke"]);
+  }finally{manager.dispose();}
+});
