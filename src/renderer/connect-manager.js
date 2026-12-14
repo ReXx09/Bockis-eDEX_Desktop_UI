@@ -24,7 +24,7 @@
     const tokenStatus=el('p',null,'settings-view-help');tokenStatus.setAttribute('role','status');
     const token=button(t('copy','Connect-Token kopieren'),()=>act(async()=>{try{await copy();tokenStatus.textContent=t('copied','Token in die Zwischenablage kopiert.');}catch{tokenStatus.textContent=t('readError','Connect-Aktion fehlgeschlagen.');}}));security.append(token,tokenStatus);
     const plugins = section(t("pluginTitle","Plugin API v1"));
-    const help = el("p",t("pluginHelp"),"settings-view-help");
+    const pluginHelp = el("p",t("pluginHelp"),"settings-view-help");
     const input = el("textarea");
     input.rows = 4;
     input.maxLength = 4096;
@@ -72,7 +72,7 @@
     }
     input.oninput = () => { review.replaceChildren(); feedback.textContent = ""; };
     controls.append(button(t("pluginReview"),()=>manage("review",input.value)));
-    plugins.append(help,input,controls,review,feedback,accessList);
+    plugins.append(pluginHelp,input,controls,review,feedback,accessList);
     const sample=section(t('hardware','Letzte über die API bereitgestellte Hardware-Daten'));
     sample.append(el('p',t('sampleHelp','Nur die letzte erfolgreiche API-Abfrage (auch eigener Test), keine zusätzliche Sensorabfrage. Keine Empfangsbestätigung des Tablets.'),'settings-view-help'));
     const data=el('div',null,'settings-performance-helper');sample.append(data);

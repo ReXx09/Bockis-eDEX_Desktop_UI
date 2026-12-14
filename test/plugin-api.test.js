@@ -32,6 +32,13 @@ test("loopback plugin API isolates keys, checks commands, survives restart and r
   const viewer=api.issue(plugin);
   assert.throws(()=>api.issue(plugin));
   const owner=api.issue({...plugin,id:"owner",permissions});
+  const {connect} = await import("../examples/plugin-api/client.mjs");
+  const demo = connect(api.issue(require("../examples/plugin-api/manifest.json")), Number(new URL(base).port));
+  assert.equal((await demo.info()).id,"bockis-status");
+  assert.equal((await demo.themes()).active,"tron");
+  assert.equal((await demo.panels())[0].id,"media");
+  assert.equal((await demo.hardware()).state,"ready");
+  await assert.rejects(demo.activate("ice"),/403/);
   const stored=fs.readFileSync(path.join(directory,"plugin-access-v1.json"),"utf8");
   assert.ok(!stored.includes(viewer) && !stored.includes(owner));
   api=createPluginApi(opts);

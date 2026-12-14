@@ -13,6 +13,10 @@ Mehrmonitor-Ansicht.
 
 **[▶ Release-Trailer v1.2.8.2 ansehen](BOCKIS-v1.2.8.2-Release-Trailer.mp4)** (MP4, ca. 23 MB)
 
+## Plugin-API v1 · Entwicklervorschau
+
+[Lokale Plugins freigeben, Rechte verwalten und den Node.js-Beispielclient testen](examples/plugin-api/README.md)
+
 ## Version 1.2.10.1 - Stabilisierung
 
 Die Paketverwaltung liest den Katalog aus `ReXx09/Bockis-Package-Source` unter `main/packages/`. Panel-Vorlagen reservieren Platz für das Dock und den Systemdesktop. Windows verwendet unveränderte Hintergrundbilder weiter. Der lokale Installer-Build protokolliert Tests in `build-tests.log`.
