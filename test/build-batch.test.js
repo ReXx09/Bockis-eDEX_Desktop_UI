@@ -38,3 +38,9 @@ test('Windows batch build is documented for non-developers', () => {
   assert.match(readme, /Build-BOCKIS\.bat/);
   assert.match(readme, /BUILD-WINDOWS-ANLEITUNG\.md/);
 });
+
+test('batch captures both output streams and stops on a failed test before packaging', () => {
+  const block = script.slice(script.indexOf('call npm test'), script.indexOf('node scripts/build-windows-local.js'));
+  assert.match(block, /^call npm test >"BOCKIS-Tests\.log" 2>&1\r\nif errorlevel 1 \(/);
+  assert.match(block, /type "BOCKIS-Tests\.log"[\s\S]+goto :failed/);
+});

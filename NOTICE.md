@@ -53,13 +53,14 @@ Die Namen eDEX-UI, eDEX Desktop Organizer und Bockis-eDEX Desktop UI werden hier
 
 BOCKIS stellt nur einen optionalen Downloadmechanismus bereit. Er lädt bei ausdrücklicher Ausführung von `npm run fonts:install` SIL-OFL-Schriften aus dem offiziellen Google Fonts Repository. Die für die heruntergeladenen Fonts geltenden Lizenztexte werden in `assets/fonts/optional/licenses` abgelegt und müssen bei jeder Weitergabe entsprechender Schriftdateien erhalten bleiben.
 
-## Required open-license fonts fetched during building
+## Included open-license fonts
 
-When a source checkout omits the five BOCKIS base font binaries, the interactive
-builder can obtain Press Start 2P, Rajdhani (Medium/SemiBold/Bold), and Share
-Tech Mono from the pinned google/fonts repository. Each binary and its per-family
-SIL Open Font License are verified against the upstream Git object hash before
-being placed in `assets/fonts/` and `assets/fonts/licenses/`. These font files
-are not included in this source ZIP and are never installed into Windows.
+The source tree includes Press Start 2P, Rajdhani (Medium/SemiBold/Bold)
+and Share Tech Mono from google/fonts at commit
+`5026800714d07231937d92eb4cceabf06e05d74e`. The unmodified fonts in
+`assets/fonts/` are distributed with their copyright notices and SIL Open
+Font Licenses in `assets/fonts/licenses/`. Keep the corresponding licenses
+with the fonts. The builder checks the upstream Git object IDs offline
+and can restore missing assets. It does not install fonts in Windows.
 See `scripts/core-fonts.js`, `scripts/ensure-core-fonts.js` and
 `BUILD-WINDOWS-ANLEITUNG.md`.

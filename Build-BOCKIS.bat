@@ -130,8 +130,13 @@ if errorlevel 1 goto :failed
 set "STEP=Automatische Tests"
 echo.
 echo [3/5] Projekt- und Sprachtests ausfuehren ...
-call npm test
-if errorlevel 1 goto :failed
+call npm test >"BOCKIS-Tests.log" 2>&1
+if errorlevel 1 (
+    type "BOCKIS-Tests.log"
+    echo Testprotokoll: "%CD%\BOCKIS-Tests.log"
+    goto :failed
+)
+type "BOCKIS-Tests.log"
 
 set "STEP=Windows EXE erstellen"
 echo.

@@ -1,0 +1,23 @@
+name: Desktop checks on Windows
+on:
+  pull_request:
+  push:
+    branches:
+      - 'fix/**'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check bundled fonts, licenses and installer sources without restoration
+        run: npm run release:preflight
+      - name: Run translation, tour and desktop tests
+        run: npm test

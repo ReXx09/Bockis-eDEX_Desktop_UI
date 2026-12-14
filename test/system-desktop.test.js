@@ -276,3 +276,56 @@ test('visual wallpaper writes the real BMP with the shared pattern rather than g
   assert.deepEqual([bmp[offset+2],bmp[offset+1],bmp[offset]],paintFor('energy',colors)(x,y,2560,1440));
   assert.notDeepEqual([bmp[offset+2],bmp[offset+1],bmp[offset]],[8,13,18]);
 });
+
+function wallpaperChanges() {
+  return commands.filter(command => command.includes("Set-ItemProperty") && command.includes("-Name Wallpaper -Value"));
+}
+
+test("a custom image is backed up and set only once, without an intermediate BMP", async t => {
+  const dir = directory(t);
+  const image = path.join(dir, "selected.png");
+  fs.writeFileSync(image, "image");
+  snapshot = JSON.stringify({ Wallpaper: "" });
+  const apply = (style, cell) => applyAppWallpaper(dir, {}, style, cell, { windowsWallpaper: image });
+  assert.equal(await apply("grid", 32), image);
+  assert.equal(await apply("energy", 40), image);
+  assert.equal(wallpaperChanges().length, 1);
+  assert.ok(wallpaperChanges()[0].includes(image));
+  assert.equal(fs.existsSync(path.join(dir, "edex-desktop-wallpaper.bmp")), false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "wallpaper-backup.json"))).Wallpaper, "");
+  fs.appendFileSync(image, "-changed");
+  await apply("energy", 40);
+  assert.equal(wallpaperChanges().length, 2);
+  await restoreWallpaper(dir);
+  await apply("energy", 40);
+  assert.equal(wallpaperChanges().length, 4);
+});
+
+test("a failed Windows change is retried and an invalid backup blocks a custom image", async t => {
+  const dir = directory(t);
+  const image = path.join(dir, "custom.png");
+  fs.writeFileSync(image, "image");
+  const apply = () => applyAppWallpaper(dir, {}, "grid", 32, { windowsWallpaper: image });
+  snapshot = "{invalid";
+  await assert.rejects(apply(), /Hintergrund konnte nicht gesichert werden/);
+  assert.equal(wallpaperChanges().length, 0);
+  snapshot = JSON.stringify({ Wallpaper: "" });
+  failRegistryWrite = true;
+  await assert.rejects(apply(), /registry failure/);
+  failRegistryWrite = false;
+  await apply();
+  await apply();
+  assert.equal(wallpaperChanges().length, 2);
+});
+
+test("missing custom files fall back to the design, which changes only with its inputs", async t => {
+  const dir = directory(t);
+  snapshot = JSON.stringify({ Wallpaper: "" });
+  const apply = (black, cell) => applyAppWallpaper(dir, { colors: { black } }, "solid", cell,
+    { windowsWallpaper: path.join(dir, "missing.png") });
+  assert.equal(await apply("#111111", 24), path.join(dir, "edex-desktop-wallpaper.bmp"));
+  await apply("#111111", 32);
+  assert.equal(wallpaperChanges().length, 1);
+  await apply("#222222", 32);
+  assert.equal(wallpaperChanges().length, 2);
+});

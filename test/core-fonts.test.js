@@ -127,3 +127,11 @@ test("batch build offers font restoration before release preflight, CI restores 
     assert.deepEqual(calls,["OFL.txt"]);assert.equal(result.installed,0);assert.deepEqual(ensure.missingLicenses(root,manifest.licenses),[]);
   } finally {fs.rmSync(root,{recursive:true,force:true});}
  });
+
+test("the source checkout contains the verified base fonts and licenses for offline builds", async () => {
+  const root = path.resolve(__dirname, "..");
+  assert.deepEqual(ensure.missingFonts(root), []);
+  assert.deepEqual(ensure.missingLicenses(root), []);
+  const result = await ensure.installCoreFonts(root, async () => assert.fail("unexpected font download"));
+  assert.deepEqual(result, { installed: 0, required: 5 });
+});

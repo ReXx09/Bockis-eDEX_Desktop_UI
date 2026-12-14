@@ -44,7 +44,12 @@ Windhawk, Rainmeter und HWiNFO bleiben optional. Kein automatischer Kernel-Treib
 3. Die Konsolenausgabe beobachten; sie bleibt bei Erfolg oder Fehler bis zum Tastendruck offen.
 4. Bei Erfolg oeffnet sich `dist/` mit `Bockis-eDEX-Desktop-UI-Setup-<version>.exe`, `latest.yml` und `SHA256SUMS.txt`.
 
-Wichtig: In manchen Quellcode-ZIPs fehlen die fuenf benoetigten Basisfonts.
+Die fuenf Basisschriften und die drei OFL-Lizenzen liegen in `assets/fonts/`.
+Die Vorabpruefung dieser Dateien funktioniert offline. Fuer weitere
+Abhaengigkeiten braucht der erste Build weiterhin eine Internetverbindung.
+Die Batch-Datei speichert die Ausgabe des letzten Testlaufs einschliesslich
+aller Fehlermeldungen im Projektordner unter `BOCKIS-Tests.log`.
+
 `Install-Theme-Fonts.bat` kann alternativ die **Basis- und optionalen** Zusatzschriften
 nach Zustimmung zusammen laden. Der normale BOCKIS-Build prueft die Basisfonts separat und fragt
 bei fehlenden Dateien nach einem Download. Die Quelle ist `google/fonts` unter
