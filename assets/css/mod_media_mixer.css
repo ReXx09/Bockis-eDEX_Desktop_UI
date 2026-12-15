@@ -1,21 +1,35 @@
 .media-mixer-panel { display:flex; flex-direction:column; gap:.65rem; height:100%; min-height:0; padding:.65rem; box-sizing:border-box; }
+.media-mixer-head { display:flex; align-items:center; gap:.55rem; color:rgb(var(--color_text_r, var(--color_r)),var(--color_text_g, var(--color_g)),var(--color_text_b, var(--color_b))); font:600 .72rem/1 "Fira Code",monospace; letter-spacing:.08em; }
+.media-mixer-head i { flex:1; height:1px; background:repeating-linear-gradient(90deg,rgba(var(--color_r),var(--color_g),var(--color_b),.7) 0 3px,transparent 3px 8px); }
+.media-mixer-head [data-mixer-status] { color:rgb(var(--color_r),var(--color_g),var(--color_b)); white-space:nowrap; }
 .media-mixer-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; }
-.media-mixer-toolbar [data-mixer-status] { margin-left:auto; color:#8dddeb; }
-.media-mixer-now-playing { display:flex; gap:.8rem; align-items:center; min-height:5rem; }
-.media-mixer-cover { width:4.5rem; height:4.5rem; border:1px solid #65d8e8; background:linear-gradient(135deg,#102b3c,#05080b); }
+.media-mixer-toolbar button:not([data-mixer-refresh]) { min-width:2.2rem; font:700 1rem/1 "Fira Code",monospace; }
+.media-mixer-now-playing { display:flex; gap:.8rem; align-items:center; min-height:5.5rem; }
+.media-mixer-now-playing > div:last-child { min-width:0; flex:1; }
+.media-mixer-cover { position:relative; width:4.8rem; height:4.8rem; flex:0 0 auto; border:1px solid rgb(var(--color_r),var(--color_g),var(--color_b)); background:repeating-linear-gradient(0deg,rgba(var(--color_r),var(--color_g),var(--color_b),.12) 0 1px,transparent 1px 5px),linear-gradient(135deg,rgba(var(--color_r),var(--color_g),var(--color_b),.22),#05080b); }
+.media-mixer-cover::after { content:""; position:absolute; inset:.28rem; border:1px solid rgba(var(--color_r),var(--color_g),var(--color_b),.55); clip-path:polygon(0 0,100% 0,100% 10%,96% 10%,96% 90%,100% 90%,100% 100%,0 100%,0 90%,4% 90%,4% 10%,0 10%); }
 .media-mixer-now-playing strong,.media-mixer-now-playing span { display:block; }
 .media-mixer-now-playing span { opacity:.7; margin-top:.3rem; }
-.media-mixer-spectrum { display:flex; align-items:end; gap:2px; height:5rem; border-bottom:1px solid #65d8e8; }
-.media-mixer-spectrum i { display:block; flex:1; min-width:2px; background:linear-gradient(to top,#35e06c 0 65%,#f2d13d 65% 85%,#f45c5c 85%); }
+.media-mixer-now-playing small { display:block; color:rgba(var(--color_text_r,var(--color_r)),var(--color_text_g,var(--color_g)),var(--color_text_b),.65); font: .7rem "Fira Code",monospace; }
+.media-mixer-seek { margin-top:.55rem; }
+.media-mixer-seek-track { position:relative; height:1rem; border-bottom:1px solid rgba(var(--color_r),var(--color_g),var(--color_b),.35); background:repeating-linear-gradient(90deg,rgba(var(--color_r),var(--color_g),var(--color_b),.14) 0 1px,transparent 1px 8px); }
+.media-mixer-seek-track i { position:absolute; left:0; bottom:0; width:0; height:3px; background:rgb(var(--color_r),var(--color_g),var(--color_b)); box-shadow:0 0 7px rgba(var(--color_r),var(--color_g),var(--color_b),.8); }
+.media-mixer-seek input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.media-mixer-seek > small { text-align:right; }
+.media-mixer-spectrum { display:block; width:100%; height:5rem; border-bottom:1px solid rgb(var(--color_r),var(--color_g),var(--color_b)); }
 .media-mixer-channels { display:flex; gap:.65rem; flex:1 1 12rem; min-height:0; overflow:auto; }
 .media-mixer-channel { min-width:7rem; flex:1 1 8rem; padding:.45rem; border:1px solid #245565; }
 .media-mixer-channel header { display:flex; justify-content:space-between; gap:.4rem; }
 .media-mixer-channel header strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .media-mixer-channel header small { opacity:.65; }
-.media-mixer-meter { position:relative; height:7rem; margin:.5rem auto; width:1rem; background:#07151b; display:flex; align-items:end; }
-.media-mixer-meter i { display:block; width:100%; background:linear-gradient(to top,#35e06c 0 65%,#f2d13d 65% 85%,#f45c5c 85%); }
-.media-mixer-channel label { display:flex; flex-direction:column; gap:.25rem; font-size:.8rem; }
-.media-mixer-channel button { width:100%; margin-top:.45rem; }
+.media-mixer-channel-body { display:grid; grid-template-columns:minmax(1.3rem,1fr) 1.5rem; grid-template-rows:1fr auto; gap:.35rem .55rem; align-items:end; height:7.5rem; margin-top:.5rem; }
+.media-mixer-meter { position:relative; height:100%; width:100%; background:repeating-linear-gradient(to top,rgba(var(--color_r),var(--color_g),var(--color_b),.1) 0 2px,transparent 2px 6px); display:flex; align-items:end; mask-image:repeating-linear-gradient(to top,#000 0 3px,transparent 3px 6px); }
+.media-mixer-meter i { display:block; width:100%; background:linear-gradient(to top,rgba(53,224,108,.72) 0 62%,rgba(242,209,61,.72) 62% 84%,rgba(244,92,92,.72) 84%); }
+.media-mixer-channel-body > input { writing-mode:vertical-lr; direction:rtl; height:100%; width:1.5rem; accent-color:rgb(var(--color_r),var(--color_g),var(--color_b)); }
+.media-mixer-channel-tools { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:.35rem; }
+.media-mixer-channel-tools output { font: .7rem "Fira Code",monospace; }
+.media-mixer-channel-tools button { width:1.6rem; height:1.35rem; padding:0; font:700 .7rem "Fira Code",monospace; }
+.media-mixer-channel-tools button[data-muted="true"] { color:var(--color_red); border-color:var(--color_red); }
 .media-server-connection form { display:flex; gap:.4rem; margin:.5rem 0; }
 .media-server-connection input { flex:1; min-width:0; }
 .media-server-connection [data-mixer-server-status] { opacity:.7; }

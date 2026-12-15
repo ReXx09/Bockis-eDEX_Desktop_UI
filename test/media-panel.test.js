@@ -16,9 +16,9 @@ test("link player explicitly permits media autoplay", () => {
   assert.match(source, /frame\.allow\s*=\s*"autoplay;/);
 });
 
-test("native YouTube pane is hidden for modal dialogs as well as modal panels", () => {
-  const source = require("node:fs").readFileSync(require.resolve("../src/panels/media-panel"), "utf8");
-  assert.match(source, /querySelectorAll\("\.modal_popup, dialog\[open\]"\)/);
+test("invalid video input keeps the current media view", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../src/panels/media-panel"),"utf8");
+  assert.ok(source.indexOf('if (!id)') < source.indexOf('setMode("link")'));
 });
 
 test("media panel setup offers persistent YouTube account connection", () => {
@@ -33,8 +33,25 @@ test("mixer polling prevents overlapping loads and does not flicker the status",
     "utf8"
   );
   assert.match(source, /let loading = false/);
-  assert.match(source, /if \(!active \|\| loading\) return/);
+  assert.match(source, /if \(paused\(\) \|\| loading\) return/);
   assert.match(source, /setInterval\(\(\) => load\(\{ silent: true \}\), 1500\)/);
+});
+
+test("mixer uses a segmented channel layout, canvas spectrum and stateful transport", () => {
+  const source = require("node:fs").readFileSync(
+    require("node:path").join(__dirname, "../src/panels/media-mixer-panel.js"),
+    "utf8"
+  );
+  const css = require("node:fs").readFileSync(
+    require("node:path").join(__dirname, "../assets/css/mod_media_mixer.css"),
+    "utf8"
+  );
+  assert.match(source, /<canvas class="media-mixer-spectrum"/);
+  assert.match(source, /data-mixer-toggle/);
+  assert.match(source, /nowPlayingControls\.toggle\.textContent = playing \? "❚❚" : "▶"/);
+  assert.match(source, /data-mixer-position/);
+  assert.match(css, /mask-image:repeating-linear-gradient/);
+  assert.match(css, /writing-mode:vertical-lr/);
 });
 
 test("mixer sends only a session hash and typed bounded commands to the helper", () => {
@@ -78,9 +95,24 @@ test("media IPC requires a trusted desktop and encodes searches as a single para
   assert.deepEqual([...url.searchParams],[["search_query",query]]);
 });
 
-test("media mixer coalesces overlapping requests per window", () => {
-  const source = require("node:fs").readFileSync(require.resolve("../lib/media-panel"), "utf8");
-  assert.match(source, /const running = new WeakMap\(\)/);
-  assert.match(source, /const active = running\.get\(win\)/);
-  assert.match(source, /if \(active\) return active/);
+test("overlapping mixer reads share work while writes execute in order after failures", async () => {
+  const handlers = {}, calls = [], win = {};
+  let finish;
+  registerMedia({ipcMain:{handle:(id,fn)=>handlers[id]=fn}, requireTrustedWindow:()=>win,
+    helperPath:()=>"mock", executeMixer:async (_, command) => {
+      calls.push(command?.action || "read");
+      if (!command) return new Promise(resolve=>{finish=resolve;});
+      if (command.action === "mute") throw Error("offline");
+      return [command.value];
+    }});
+  const send = command => handlers["media-mixer"]({}, command);
+  const a = send(), b = send(), id = "A".repeat(64);
+  const muted = assert.rejects(send({id,action:"mute",value:true}), /offline/);
+  const volume = send({id,action:"volume",value:52});
+  assert.deepEqual(calls,["read"]);
+  finish([1]);
+  assert.deepEqual(await Promise.all([a,b]),[[1],[1]]);
+  await muted;
+  assert.deepEqual(await volume,[52]);
+  assert.deepEqual(calls,["read","mute","volume"]);
 });

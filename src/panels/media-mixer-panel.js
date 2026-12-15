@@ -5,26 +5,30 @@
 
   function bodyHtml() {
     return `<div class="media-mixer-panel">
+      <div class="media-mixer-head">
+        <strong>MIXER // 4 CHANNELS</strong><i aria-hidden="true"></i><span data-mixer-status role="status">[ ${t("loading").toUpperCase()} ]</span>
+      </div>
       <div class="media-mixer-toolbar">
         <button type="button" data-mixer-refresh>${t("refresh")}</button>
-        <button type="button" data-mixer-play disabled>${t("play")}</button>
-        <button type="button" data-mixer-pause disabled>${t("pause")}</button>
-        <button type="button" data-mixer-previous disabled>${t("previous")}</button>
-        <button type="button" data-mixer-next disabled>${t("next")}</button>
-        <span data-mixer-status role="status">${t("loading")}</span>
+        <button type="button" data-mixer-toggle disabled aria-label="${t("play")}">▶</button>
+        <button type="button" data-mixer-previous disabled aria-label="${t("previous")}">⏮</button>
+        <button type="button" data-mixer-next disabled aria-label="${t("next")}">⏭</button>
       </div>
       <div class="media-mixer-now-playing">
         <div class="media-mixer-cover" data-mixer-cover aria-hidden="true"></div>
         <div><strong data-mixer-title>${t("noTrack")}</strong><span data-mixer-artist>${t("noArtist")}</span><small data-mixer-album></small>
-          <input type="range" min="0" max="0" step="1" value="0" data-mixer-seek aria-label="${t("position")}" disabled>
+          <div class="media-mixer-seek">
+            <div class="media-mixer-seek-track"><i data-mixer-seek-fill></i><input type="range" min="0" max="0" step="1" value="0" data-mixer-seek aria-label="${t("position")}" disabled></div>
+            <small><span data-mixer-position>00:00</span> / <span data-mixer-duration>00:00</span></small>
+          </div>
         </div>
       </div>
-      <div class="media-mixer-spectrum" data-mixer-spectrum aria-label="${t("spectrum")}"></div>
+      <canvas class="media-mixer-spectrum" data-mixer-spectrum aria-label="${t("spectrum")}"></canvas>
       <div class="media-mixer-channels" data-mixer-channels></div>
       <details class="media-server-connection">
         <summary>${t("serverConnection")}</summary>
         <form data-mixer-server-form>
-          <input type="url" data-mixer-server-url placeholder="https://media.example/api" maxlength="2048">
+          <input type="url" data-mixer-server-url placeholder="https://music.example.org" maxlength="2048">
           <button type="submit">${t("connect")}</button>
         </form>
         <span data-mixer-server-status>${t("serverDisconnected")}</span>
@@ -39,13 +43,16 @@
     const channels = host.querySelector("[data-mixer-channels]");
     const spectrum = host.querySelector("[data-mixer-spectrum]");
     const status = host.querySelector("[data-mixer-status]");
+    const setMixerStatus = key => { status.textContent = `[ ${t(key).toUpperCase()} ]`; };
     const nowPlayingStatus = host.querySelector("[data-mixer-title]");
     const nowPlayingArtist = host.querySelector("[data-mixer-artist]");
     const nowPlayingAlbum = host.querySelector("[data-mixer-album]");
     const nowPlayingSeek = host.querySelector("[data-mixer-seek]");
+    const nowPlayingSeekFill = host.querySelector("[data-mixer-seek-fill]");
+    const nowPlayingPosition = host.querySelector("[data-mixer-position]");
+    const nowPlayingDuration = host.querySelector("[data-mixer-duration]");
     const nowPlayingControls = {
-      play: host.querySelector("[data-mixer-play]"),
-      pause: host.querySelector("[data-mixer-pause]"),
+      toggle: host.querySelector("[data-mixer-toggle]"),
       previous: host.querySelector("[data-mixer-previous]"),
       next: host.querySelector("[data-mixer-next]")
     };
@@ -53,42 +60,84 @@
     const refresh = host.querySelector("[data-mixer-refresh]");
     const instance = "media-mixer-" + (++sequence);
     let active = true;
+    const interacting = () => !!host.querySelector("input[type=range]:active, button:active");
+    const paused = () => !active || document.hidden || !host.isConnected || host.hidden || !!host.closest(".minimized") || interacting();
     let timer;
     let loading = false;
     let actionBusy = false;
     let hasLoaded = false;
+    let spectrumPeaks = [];
     const savedUrl = localStorage.getItem("bockis.mediaServer.url") || "";
     host.querySelector("[data-mixer-server-url]").value = savedUrl;
 
+    if (savedUrl) serverStatus.textContent = t("serverConnected");
     const render = rows => {
-      channels.replaceChildren();
+      const stale = new Map(Array.from(channels.children, node => [node.dataset.session, node]));
       for (const row of rows) {
-        const channel = document.createElement("article");
+        const channel = stale.get(row.id) || document.createElement("article");
+        stale.delete(row.id);
+        channel.dataset.session = row.id;
         channel.className = "media-mixer-channel";
         const peak = Math.max(0, Math.min(1, Number(row.peak) || 0));
-        channel.innerHTML = `<header><strong></strong><small></small></header>
-          <div class="media-mixer-meter"><i style="height:${Math.round(peak * 100)}%"></i></div>
-          <label>${t("volume")} <input type="range" min="0" max="100" value="${row.volume}"></label>
-          <button type="button" data-mute>${row.mute ? t("unmute") : t("mute")}</button>`;
+        if (!channel.parentElement) channel.innerHTML = `<header><strong></strong><small></small></header>
+          <div class="media-mixer-channel-body">
+            <div class="media-mixer-meter" aria-hidden="true"><i></i></div>
+            <input type="range" min="0" max="100" orient="vertical" aria-label="${t("volume")}">
+            <div class="media-mixer-channel-tools"><output>0%</output><button type="button" data-mute aria-label="${t("mute")}">M</button></div>
+          </div>`;
         channel.querySelector("strong").textContent = row.name;
         channel.querySelector("small").textContent = row.pid ? "PID " + row.pid : t("system");
         const slider = channel.querySelector("input");
+        const volume = Math.max(0, Math.min(100, Number(row.volume) || 0));
+        slider.value = String(volume);
+        channel.querySelector("output").value = volume + "%";
+        channel.querySelector("i").style.height = Math.round(peak * 100) + "%";
+        channel.querySelector("[data-mute]").dataset.muted = String(row.mute === true);
+        slider.oninput = () => { channel.querySelector("output").value = slider.value + "%"; };
         slider.onchange = () => root.edex.mediaMixer({ id: row.id, action: "volume", value: Number(slider.value) }).then(load).catch(() => {
-          status.textContent = t("error");
+          setMixerStatus("error");
         });
         channel.querySelector("[data-mute]").onclick = () => root.edex.mediaMixer({ id: row.id, action: "mute", value: !row.mute }).then(load).catch(() => {
-          status.textContent = t("error");
+          setMixerStatus("error");
         });
-        channels.append(channel);
+        if (!channel.parentElement) channels.append(channel);
       }
+      for (const obsolete of stale.values()) obsolete.remove();
     };
     const renderSpectrum = values => {
-      spectrum.replaceChildren();
-      for (const value of values) {
-        const bar = document.createElement("i");
-        bar.style.height = Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100) + "%";
-        spectrum.append(bar);
+      const rect = spectrum.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const width = Math.max(1, Math.round(rect.width * dpr));
+      const height = Math.max(1, Math.round(rect.height * dpr));
+      if (spectrum.width !== width || spectrum.height !== height) {
+        spectrum.width = width;
+        spectrum.height = height;
       }
+      const context = spectrum.getContext("2d");
+      if (!context) return;
+      const css = getComputedStyle(host);
+      const accent = `rgb(${css.getPropertyValue("--color_r") || "101"},${css.getPropertyValue("--color_g") || "216"},${css.getPropertyValue("--color_b") || "232"})`;
+      const count = Math.max(1, values.length);
+      const gap = 3 * dpr;
+      const barWidth = Math.max(1, (width - gap * (count - 1)) / count);
+      context.clearRect(0, 0, width, height);
+      context.strokeStyle = "rgba(141,221,235,.16)";
+      context.lineWidth = dpr;
+      for (let y = height - dpr; y > 0; y -= 10 * dpr) {
+        context.beginPath(); context.moveTo(0, y); context.lineTo(width, y); context.stroke();
+      }
+      values.forEach((value, index) => {
+        const level = Math.max(0, Math.min(1, Number(value) || 0));
+        spectrumPeaks[index] = Math.max(level, (spectrumPeaks[index] || 0) - 0.035);
+        const x = index * (barWidth + gap);
+        const barHeight = level * height;
+        context.fillStyle = accent;
+        context.globalAlpha = .68;
+        context.fillRect(x, height - barHeight, barWidth, barHeight);
+        context.globalAlpha = 1;
+        context.fillRect(x, height - spectrumPeaks[index] * height - dpr, barWidth, dpr);
+      });
+      spectrumPeaks.length = values.length;
     };
     const renderNowPlaying = reading => {
       const session = reading?.session;
@@ -98,12 +147,21 @@
       const start = Number(session?.start) || 0;
       const end = Number(session?.end) || 0;
       const position = Math.max(start, Math.min(end, Number(session?.position) || start));
+      const formatTime = seconds => {
+        const total = Math.max(0, Math.floor(Number(seconds) || 0));
+        return String(Math.floor(total / 60)).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
+      };
       nowPlayingSeek.min = String(start);
       nowPlayingSeek.max = String(Math.max(start, end));
       nowPlayingSeek.value = String(position);
       nowPlayingSeek.disabled = !session?.seek || end <= start;
-      nowPlayingControls.play.disabled = !session?.playPause;
-      nowPlayingControls.pause.disabled = !session?.playPause;
+      nowPlayingSeekFill.style.width = end > start ? `${((position - start) / (end - start)) * 100}%` : "0%";
+      nowPlayingPosition.textContent = formatTime(position - start);
+      nowPlayingDuration.textContent = formatTime(end - start);
+      const playing = session?.status === "Playing";
+      nowPlayingControls.toggle.textContent = playing ? "❚❚" : "▶";
+      nowPlayingControls.toggle.setAttribute("aria-label", playing ? t("pause") : t("play"));
+      nowPlayingControls.toggle.disabled = !session?.playPause;
       nowPlayingControls.previous.disabled = !session?.previous;
       nowPlayingControls.next.disabled = !session?.next;
     };
@@ -114,30 +172,35 @@
       if (actionBusy || !active) return;
       actionBusy = true;
       setControlsDisabled(true);
-      status.textContent = t("loading");
+      setMixerStatus("loading");
       try {
         await root.edex.mediaNowPlayingControl(action);
         await load();
       } catch {
-        status.textContent = t("error");
+        setMixerStatus("error");
       } finally {
         actionBusy = false;
         if (active) await load({ silent: true });
       }
     };
     const load = async ({ silent = false } = {}) => {
-      if (!active || loading) return;
+      if (paused() || loading) return;
+      if (silent && !root.edexSurfaces.measure(host)) return;
       loading = true;
       refresh.disabled = true;
-      if (!silent) status.textContent = t("loading");
+      if (!silent) setMixerStatus("loading");
       try {
-        render(await root.edex.mediaMixer());
-        renderNowPlaying(await root.edex.mediaNowPlaying());
+        const rows = await root.edex.mediaMixer();
+        if (paused()) return;
+        render(rows);
+        const reading = await root.edex.mediaNowPlaying();
+        if (paused()) return;
+        renderNowPlaying(reading);
         try { renderSpectrum(await root.edex.mediaSpectrum()); } catch { renderSpectrum([]); }
-        status.textContent = t("ready");
+        setMixerStatus("ready");
         hasLoaded = true;
       } catch {
-        if (!silent || !hasLoaded) status.textContent = t("error");
+        if (!silent || !hasLoaded) setMixerStatus("error");
       } finally {
         loading = false;
         refresh.disabled = false;
@@ -147,13 +210,16 @@
     form.onsubmit = event => {
       event.preventDefault();
       const url = host.querySelector("[data-mixer-server-url]").value.trim();
-      try { new URL(url); } catch { serverStatus.textContent = t("serverInvalid"); return; }
+      try {
+        const address = new URL(url);
+        if (!["http:", "https:"].includes(address.protocol) || address.username || address.password ||
+            address.search || address.hash) throw Error();
+      } catch { serverStatus.textContent = t("serverInvalid"); return; }
       localStorage.setItem("bockis.mediaServer.url", url);
       serverStatus.textContent = t("serverConnected");
     };
     refresh.onclick = load;
-    nowPlayingControls.play.onclick = () => runNowPlayingAction("playPause");
-    nowPlayingControls.pause.onclick = () => runNowPlayingAction("playPause");
+    nowPlayingControls.toggle.onclick = () => runNowPlayingAction("playPause");
     nowPlayingControls.previous.onclick = () => runNowPlayingAction("previous");
     nowPlayingControls.next.onclick = () => runNowPlayingAction("next");
     nowPlayingSeek.onchange = () => runNowPlayingAction("seek:" + nowPlayingSeek.value);

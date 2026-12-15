@@ -13,6 +13,10 @@ Mehrmonitor-Ansicht.
 
 **[▶ Release-Trailer v1.2.8.2 auf YouTube ansehen](https://www.youtube.com/watch?v=cxLP28Qogw8)**
 
+## Medien-Center im Entwicklungsstand
+
+[Navidrome einrichten, Musik abspielen und Discord-Geräte freigeben](docs/Medien-Center.md)
+
 ## Plugin-API v1 · Entwicklervorschau
 
 [Lokale Plugins freigeben, Rechte verwalten und den Node.js-Beispielclient testen](examples/plugin-api/README.md)

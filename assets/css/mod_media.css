@@ -66,3 +66,22 @@
 .media-server-connection form { display: flex; gap: .4rem; margin: .5em 0; }
 .media-server-connection input { flex: 1; min-width: 0; }
 .media-server-connection [data-media-server-status] { opacity: .7; }
+
+.media-center [hidden] { display:none !important; }
+.navidrome { display:grid; gap:.65rem; min-width:0; flex:1 0 auto; align-content:start; }
+.navidrome [data-nav-login], .navidrome [data-nav-library] { display:grid; gap:.55rem; min-width:0; }
+.navidrome [data-nav-login] label { display:grid; gap:.3rem; }
+.navidrome [data-nav-login] [data-nav-http] { display:flex; align-items:center; }
+.navidrome small, .navidrome [role=status] { line-height:1.45; }
+.navidrome input:not([type=checkbox]) {
+  font:inherit; border:1px solid currentColor; padding:.45em; background:#0005; color:inherit; min-width:0;
+}
+.navidrome [data-nav-search], .navidrome-pages { display:flex; gap:.45rem; flex-wrap:wrap; align-items:center; }
+.navidrome [data-nav-search] input { flex:1 1 11rem; }
+.navidrome-pages { justify-content:space-between; }
+.navidrome-list { display:grid; max-height:clamp(9rem,33vh,24rem); overflow:auto; gap:.25rem; }
+.navidrome-list button { display:grid; gap:.22rem; text-align:left; overflow-wrap:anywhere; }
+.navidrome-list button[aria-current=true] { background:#ffffff22; border-left:4px solid currentColor; }
+.navidrome-list small { opacity:.85; }
+.navidrome audio { width:100%; min-width:0; height:36px; }
+.navidrome [data-nav-playing] { overflow-wrap:anywhere; }

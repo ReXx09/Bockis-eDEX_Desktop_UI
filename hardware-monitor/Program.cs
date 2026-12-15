@@ -17,6 +17,7 @@ internal static class Program
             return 1;
         }
 
+        if (args.Length == 1 && args[0] == "--audio-pipe") return AudioMixer.Serve();
         if (args.Length > 0 && args[0] == "--mixer") return AudioMixer.Run(args);
         if (args.Length > 0 && args[0] == "--spectrum")
         {

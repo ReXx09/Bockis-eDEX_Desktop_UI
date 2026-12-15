@@ -23,3 +23,32 @@ test("Discord panel uses a native isolated web pane", () => {
     global.edexI18n = previous;
   }
 });
+
+test("a settings window only hides Discord when it overlaps the web view", () => {
+  let mutate;
+  const visibility = [];
+  const controls = {};
+  const pane = {append(){},isConnected:true, getBoundingClientRect:()=>({left:10,top:10,right:210,bottom:160,width:200,height:150})};
+  const host = {dataset:{},closest:()=>null,querySelector:key=>key.includes("web-pane") ? pane : controls};
+  let left = 300;
+  const modal = {getBoundingClientRect:()=>({left,right:left+250,top:20,bottom:210})};
+  const events = {addEventListener(){},removeEventListener(){}};
+  class Observer { observe(){} disconnect(){} }
+  const context = {
+    window:events,document:{...events,createElement:()=>({append(){},remove(){}}),querySelectorAll:()=>[modal]},getComputedStyle:()=>({}),
+    ResizeObserver:Observer,
+    MutationObserver:class extends Observer { constructor(fn){super();mutate=fn;} },
+    edexI18n:{t:key=>key},
+    edex:{webPaneSync:async (id,url,bounds,visible)=>visibility.push(visible)}
+  };
+  Object.assign(context,{setTimeout,clearTimeout,innerWidth:1000,innerHeight:800,requestAnimationFrame:fn=>{fn();}});
+  require("node:vm").runInNewContext(require("node:fs").readFileSync(require.resolve("../src/renderer/native-surfaces"),"utf8"),context);
+  require("node:vm").runInNewContext(require("node:fs").readFileSync(require.resolve("../src/panels/discord-panel"),"utf8"),context);
+  context.discordPanel.bind({querySelector:()=>host});
+  left=190;
+  mutate();
+  mutate();
+  left=210;
+  mutate();
+  assert.deepEqual(visibility,[true,false,true]);
+});

@@ -1,4 +1,8 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, screen, Tray, Menu, nativeImage, clipboard, desktopCapturer, systemPreferences, nativeTheme, powerMonitor, powerSaveBlocker } = require("electron");
+const { app, BrowserWindow, protocol, ipcMain, dialog, shell, screen, Tray, Menu, nativeImage, clipboard, systemPreferences, nativeTheme, powerMonitor, powerSaveBlocker } = require("electron");
+const navidrome = require("./lib/navidrome");
+protocol.registerSchemesAsPrivileged([{
+  scheme:navidrome.SCHEME, privileges:{standard:true, secure:true, stream:true}
+}]);
 const SAFE_GPU_ARGUMENT = "--bockis-safe-gpu";
 const safeGpuMode = process.argv.includes(SAFE_GPU_ARGUMENT);
 if (safeGpuMode) app.disableHardwareAcceleration();
@@ -86,7 +90,12 @@ const hardwareMonitor = createHardwareMonitor({
   resourcesPath: process.resourcesPath
 });
 useWindowsPerformance(hardwareMonitor.getPerformance);
-require("./lib/media-panel").registerMedia({ ipcMain, requireTrustedWindow, shell, helperPath: () => hardwareMonitor.status().helperPath });
+const media = require("./lib/media-panel");
+const audioHelperPath = () => hardwareMonitor.status().helperPath;
+const audioWorker = require("./lib/audio-worker").createAudioWorker(audioHelperPath);
+const mixerCommand = command => audioWorker.request(media.mixerArgs(command));
+media.registerMedia({ ipcMain, requireTrustedWindow, shell, helperPath:audioHelperPath,
+  executeMixer:(_file, command) => mixerCommand(command), readSpectrum:audioWorker.spectrum });
 const nowPlaying = require("./lib/now-playing").registerNowPlaying({ ipcMain, requireTrustedWindow });
 const awake = require("./lib/awake-manager").registerAwake({ ipcMain, requireTrustedWindow, powerSaveBlocker });
 const webPaneManager = require("./lib/web-pane-manager").register({ ipcMain, requireTrustedWindow, shell, mediaBlocklist });
@@ -105,7 +114,7 @@ function getPluginAccess() {
     panels: () => require("./lib/touch-portal-connect").activePanelsForSettings(settings),
     themes: () => ({ active: resolveDisplayedThemeName(settings), available: listThemes() }),
     activate: name => activateDesktopTheme(name),
-    audio: command => require("./lib/media-panel").runMixer(hardwareMonitor.status().helperPath, command)
+    audio: mixerCommand
   });
 }
 const connectManager = require("./lib/connect-manager").createManager({
@@ -1162,6 +1171,7 @@ if (!gotLock) {
   });
 
   startupTask = app.whenReady().then(async () => {
+    navidrome.register({protocol, ipcMain, requireTrustedWindow});
     if (quitting) return;
     appLog.init(app.getPath("userData"));
     appLog.info("desktop.graphics-mode", "Grafikmodus beim Start", { safeGpuMode, electron: process.versions.electron });
@@ -1369,6 +1379,7 @@ if (!gotLock) {
       try { await stopAllTerminalSessions(); } catch (error) {
         console.error("stop terminal sessions", error);
       }
+      audioWorker.stop();
       try { nowPlaying.close(); } catch (error) {
         console.error("stop Now-Playing reader", error);
       }
@@ -4056,6 +4067,9 @@ ipcMain.handle("embed-visible", async (event, payload = {}) => {
   requireTrustedWindow(event);
   const hwnd = String(payload?.hwnd || "").trim();
   if (!hwnd) return { ok: false };
+  if (payload.visible === false && payload.preview === true) {
+    return win32Embed.hideBraveWithPreview(hwnd, parentHwndOf(event), payload.w, payload.h);
+  }
   return { ok: await win32Embed.setWindowVisible(hwnd, payload.visible !== false) };
 });
 
@@ -4066,6 +4080,7 @@ function parentHwndOf(event) {
 }
 
 function resolveEmbedZone(payload = {}) {
+  if (payload.zone === "panel") return "panel";
   return payload.zone === "edge" ? "edge" : "workspace";
 }
 
@@ -4089,7 +4104,7 @@ function mapCssBoundsToScreen(event, bounds = {}, zone = "workspace") {
   let cssW = Math.max(40, Number(bounds.w) || 400);
   let cssH = Math.max(40, Number(bounds.h) || 300);
   const localSettings = monitorLayout.effective(settings, getWindowDisplayId(win));
-  if ((zone === "workspace" || !monitorLayout.edgeAvailable(localSettings)) && localSettings.windowZoneEnabled !== false) {
+  if (zone !== "panel" && (zone === "workspace" || !monitorLayout.edgeAvailable(localSettings)) && localSettings.windowZoneEnabled !== false) {
     const margins = localSettings.windowZoneMargins || {};
     const physicalSize = (item) => ({
       width: Math.round(item.bounds.width * (item.scaleFactor || 1)),
@@ -4139,7 +4154,7 @@ function mapCssBoundsToScreen(event, bounds = {}, zone = "workspace") {
     height: Math.max(40, Math.round(cssH * zoom))
   };
   try {
-    const physical = screen.dipToScreenRect(display, dipRect);
+    const physical = screen.dipToScreenRect(win, dipRect);
     return {
       x: Math.round(physical.x),
       y: Math.round(physical.y),
@@ -4202,12 +4217,18 @@ ipcMain.handle("brave-launch", async (event, payload = {}) => {
   requireTrustedWindow(event);
   const brave = findBraveExecutable();
   if (!brave) throw new Error("Brave Browser wurde nicht gefunden.");
-  const screenBounds = mapCssBoundsToScreen(event, payload.bounds || {}, resolveEmbedZone(payload));
+  const screenBounds = mapCssBoundsToScreen(event, payload.bounds || {}, "panel");
   const profileDir = path.join(app.getPath("userData"), "brave-panel-profile");
+  const initial = screen.screenToDipRect(getSenderWindow(event), {
+    x: screenBounds.x, y: screenBounds.y, width: screenBounds.w, height: screenBounds.h
+  });
   return win32Embed.launchAndDock(brave, screenBounds, {
     timeoutMs: 20000,
     hostHwnd: parentHwndOf(event),
-    args: [`--user-data-dir=${profileDir}`, "--new-window", "about:blank"],
+    args: [`--user-data-dir=${profileDir}`, "--no-first-run", "--no-default-browser-check",
+      `--window-position=${initial.x},${initial.y}`, `--window-size=${initial.width},${initial.height}`,
+      "--new-window", "about:blank"],
+    requireNewWindow: true,
     processName: "brave.exe"
   });
 });
@@ -4313,34 +4334,6 @@ ipcMain.handle("embed-focus", async (event, payload = {}) => {
   if (!childHwnd) return { ok: false };
   const ok = await win32Embed.focusDock(childHwnd);
   return { ok };
-});
-
-ipcMain.handle("embed-capture", async (event, payload = {}) => {
-  requireTrustedWindow(event);
-  const childHwnd = String(payload?.hwnd || "").trim();
-  if (!childHwnd) return { ok: false, dataUrl: "" };
-  const w = Math.max(80, Math.min(1400, Math.round(Number(payload.w) || 640)));
-  const h = Math.max(60, Math.min(1000, Math.round(Number(payload.h) || 420)));
-  try {
-    const sources = await desktopCapturer.getSources({
-      types: ["window"],
-      thumbnailSize: { width: w, height: h },
-      fetchWindowIcons: false
-    });
-    const match = sources.find((src) => {
-      const id = String(src.id || "");
-      return id === `window:${childHwnd}:0`
-        || id.startsWith(`window:${childHwnd}:`)
-        || id.includes(`:${childHwnd}:`);
-    });
-    const thumb = match?.thumbnail;
-    if (thumb && !thumb.isEmpty()) {
-      const dataUrl = thumb.toDataURL();
-      if (dataUrl && dataUrl.length > 64) return { ok: true, dataUrl };
-    }
-  } catch { /* fallback below */ }
-  const dataUrl = await win32Embed.captureWindowPng(childHwnd, w, h);
-  return { ok: Boolean(dataUrl), dataUrl: dataUrl || "" };
 });
 
 ipcMain.handle("refit-display", (event) => {

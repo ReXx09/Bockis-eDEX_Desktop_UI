@@ -14,6 +14,7 @@ const launchScale = Number(argValue("--edex-scale=") || 1);
 
 contextBridge.exposeInMainWorld("edex", {
   mediaMixer: command => ipcRenderer.invoke("media-mixer", command),
+  navidrome: payload => ipcRenderer.invoke("navidrome",payload),
   mediaSpectrum: () => ipcRenderer.invoke("media-spectrum"),
   mediaNowPlaying: () => ipcRenderer.invoke("media-now-playing"),
   mediaNowPlayingControl: action => ipcRenderer.invoke("media-now-playing-control", action),
@@ -21,10 +22,15 @@ contextBridge.exposeInMainWorld("edex", {
   awakeSet: payload => ipcRenderer.invoke("awake-set", payload),
   mediaSearch: query => ipcRenderer.invoke("media-search", query),
   openExternal: url => ipcRenderer.invoke("open-external", url),
+  discordMediaAccess: (payload) => ipcRenderer.invoke("discord-media-access", payload),
   webPaneSync: (id, url, bounds, visible, instance) => ipcRenderer.invoke("web-pane-sync", { id, url, bounds, visible, instance }),
   webPaneDispose: (id, instance) => ipcRenderer.invoke("web-pane-dispose", { id, instance }),
   webPaneCommand: (id, action, url) => ipcRenderer.invoke("web-pane-command", { id, action, url }),
-  onWebPaneEvent: (fn) => ipcRenderer.on("web-pane-event", (_event, data) => fn(data)),
+  onWebPaneEvent: (fn) => {
+    const listener = (_event, data) => fn(data);
+    ipcRenderer.on("web-pane-event", listener);
+    return () => ipcRenderer.removeListener("web-pane-event", listener);
+  },
   displayId,
   displayIndex,
   isPrimary,
@@ -195,7 +201,6 @@ contextBridge.exposeInMainWorld("edex", {
   embedBounds: (payload) => ipcRenderer.invoke("embed-bounds", payload),
   embedRelease: (payload) => ipcRenderer.invoke("embed-release", payload),
   embedFocus: (payload) => ipcRenderer.invoke("embed-focus", payload),
-  embedCapture: (payload) => ipcRenderer.invoke("embed-capture", payload),
   braveLaunch: (payload) => ipcRenderer.invoke("brave-launch", payload || {}),
   mediaBlocklistStatus: () => ipcRenderer.invoke("media-blocklist-status"),
   mediaBlocklistUpdate: () => ipcRenderer.invoke("media-blocklist-update"),

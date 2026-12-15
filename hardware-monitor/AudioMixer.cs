@@ -8,7 +8,30 @@ using NAudio.CoreAudioApi.Interfaces;
 
 internal static class AudioMixer
 {
-    // One user request per process. Never start the hardware sensors for audio.
+    // One JSON line per request and response. Audio never starts hardware sensors.
+    internal static int Serve()
+    {
+        while (Console.ReadLine() is { } line)
+        {
+            try
+            {
+                string[]? command = JsonSerializer.Deserialize<string[]>(line);
+                if (command is ["--spectrum"])
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(AudioSpectrum.Read()));
+                    continue;
+                }
+                if (command is ["--mixer"] or ["--mixer", _, _, _])
+                {
+                    if (Run(command) == 0) continue;
+                }
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); }
+            Console.WriteLine("null");
+        }
+        return 0;
+    }
+
     internal static int Run(string[] args)
     {
         try

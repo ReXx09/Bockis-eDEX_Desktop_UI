@@ -38,54 +38,20 @@
     const pane = host?.querySelector("[data-web-pane='discord']");
     if (!host || !pane || host.dataset.bound) return;
     host.dataset.bound = "true";
-    const instance = "discord-" + (++bindSequence);
+    const instance = "discord-" + (root.crypto?.randomUUID?.() || ++bindSequence);
+    host.discordMedia = {instance, audio:false, video:false};
     const status = host.querySelector("[data-discord-status]");
     const setStatus = key => { status.textContent = t(key); };
 
-    const sync = () => {
-      if (!pane.isConnected) return;
-      const rect = pane.getBoundingClientRect();
-      const modalOpen = [...document.querySelectorAll(".modal_popup, dialog[open]")].some(modal => {
-        const style = getComputedStyle(modal);
-        return !modal.hidden && style.display !== "none" && style.visibility !== "hidden";
-      });
-      const visible = rect.width >= 1 && rect.height >= 1
-        && !modalOpen
-        && !host.closest(".minimized")
-        && !host.hidden;
-      root.edex?.webPaneSync?.("discord", discordUrl, {
-        x: rect.left, y: rect.top, width: rect.width, height: rect.height
-      }, visible, instance);
-    };
-    const observer = new ResizeObserver(sync);
-    observer.observe(pane);
-    const onResize = sync;
-    window.addEventListener("resize", onResize);
-    const dispose = () => {
-      window.removeEventListener("resize", onResize);
-      observer.disconnect();
-      root.edex?.webPaneDispose?.("discord", instance);
-    };
-    const lifecycleObserver = new MutationObserver(() => {
-      if (!pane.isConnected) {
-        dispose();
-        lifecycleObserver.disconnect();
-      } else {
-        sync();
-      }
-    });
-    lifecycleObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["hidden", "class", "style"]
-    });
-    root.edex?.onWebPaneEvent?.(event => {
+    const sync = root.edexSurfaces.bindWeb(pane, "discord", discordUrl, instance,
+      () => setStatus("failed"), () => unsubscribe?.());
+    const unsubscribe = root.edex?.onWebPaneEvent?.(event => {
       if (event?.id !== "discord") return;
       setStatus(event.type === "loading" ? "loading" : event.type === "ready" ? "ready" : "failed");
     });
     sync();
     host.querySelector("[data-discord-reload]").onclick = () => {
+      sync(true);
       setStatus("loading");
       root.edex?.webPaneCommand?.("discord", "reload").catch(() => setStatus("failed"));
     };

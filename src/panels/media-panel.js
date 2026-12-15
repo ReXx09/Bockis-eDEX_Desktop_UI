@@ -27,6 +27,8 @@
       <div class="media-mode-tools" role="tablist" aria-label="Media">
         <button type="button" data-media-mode="youtube" aria-selected="true">${t("youtube")}</button>
         <button type="button" data-media-mode="link" aria-selected="false">${t("linkPlayer")}</button>
+        <button type="button" data-media-mode="navidrome" aria-selected="false">Navidrome</button>
+        <button type="button" data-youtube-reload>YouTube · ${t("refresh")}</button>
         <button type="button" data-youtube-nav="subscriptions">${t("subscriptions")}</button>
         <button type="button" data-youtube-nav="library">${t("library")}</button>
         <button type="button" data-blocklist-update>${t("blocklistCheck")}</button>
@@ -34,19 +36,12 @@
       </div>
       <div class="media-web-pane" data-web-pane="youtube" role="application" aria-label="YouTube"></div>
       <div class="media-player"><p>${t("notice")}</p></div>
+      ${root.edexNavidrome.html()}
       <div role="status" data-info></div>
       <details class="media-mixer">
         <summary>Windows · ${t("mixer")}</summary>
         <button type="button" data-refresh>${t("refresh")}</button>
         <div data-sessions></div>
-      </details>
-      <details class="media-server-connection">
-        <summary>Media-Server</summary>
-        <form data-media-server-form>
-          <input type="url" data-media-server-url placeholder="https://media.example/api" maxlength="2048">
-          <button type="submit">Verbinden</button>
-        </form>
-        <span data-media-server-status>Nicht verbunden</span>
       </details>
     </div>`;
   }
@@ -59,10 +54,14 @@
     const input = get("input");
     const player = get(".media-player");
     const youtubePane = get("[data-web-pane='youtube']");
-    const instance = "youtube-" + (++bindSequence);
+    const instance = "youtube-" + (root.crypto?.randomUUID?.() || ++bindSequence);
     const info = get("[data-info]");
     const stop = get("[data-stop]");
-    const mixer = get("details");
+    const nav = root.edexNavidrome.bind(get(".navidrome"), instance, () => {
+      if (!stop.disabled) stop.click();
+      root.edex.webPaneCommand("youtube","pause").catch(() => {});
+    });
+    const mixer = get("details.media-mixer");
     const sessions = get("[data-sessions]");
     const refresh = get("[data-refresh]");
     const blocklistUpdate = get("[data-blocklist-update]");
@@ -70,7 +69,13 @@
     const setMode = mode => {
       const youtube = mode === "youtube";
       youtubePane.hidden = !youtube;
-      player.hidden = youtube;
+      player.hidden = mode !== "link";
+      nav.show(mode === "navidrome");
+      get(".media-tools").hidden = mode === "navidrome";
+      info.hidden = mode === "navidrome";
+      for (const tool of host.querySelectorAll("[data-youtube-nav],[data-youtube-reload],[data-blocklist-update],[data-blocklist-status]")) {
+        tool.hidden = mode === "navidrome";
+      }
       host.querySelectorAll("[data-media-mode]").forEach(button => {
         button.setAttribute("aria-selected", String(button.dataset.mediaMode === mode));
       });
@@ -99,51 +104,19 @@
     host.querySelectorAll("[data-media-mode]").forEach(button => {
       button.onclick = () => setMode(button.dataset.mediaMode);
     });
-    const syncYoutube = () => {
-      if (!youtubePane.isConnected) return;
-      const rect = youtubePane.getBoundingClientRect();
-      const modalOpen = [...document.querySelectorAll(".modal_popup, dialog[open]")].some(modal => {
-        const style = getComputedStyle(modal);
-        return !modal.hidden && style.display !== "none" && style.visibility !== "hidden";
-      });
-      const visible = rect.width >= 1 && rect.height >= 1
-        && !modalOpen
-        && !host.closest(".minimized")
-        && !host.hidden
-        && !youtubePane.hidden;
-      root.edex?.webPaneSync?.("youtube", "https://www.youtube.com/tv", {
-        x: rect.left, y: rect.top, width: rect.width, height: rect.height
-      }, visible, instance);
+    get("[data-youtube-reload]").onclick = async () => {
+      setMode("youtube");
+      syncYoutube(true);
+      try { await root.edex.webPaneCommand("youtube", "reload"); }
+      catch { info.textContent = t("failed"); }
     };
-    const youtubeObserver = new ResizeObserver(syncYoutube);
-    youtubeObserver.observe(youtubePane);
-    const onResize = syncYoutube;
-    window.addEventListener("resize", onResize);
-    const dispose = () => {
-      window.removeEventListener("resize", onResize);
-      youtubeObserver.disconnect();
-      root.edex?.webPaneDispose?.("youtube", instance);
-    };
-    const lifecycleObserver = new MutationObserver(() => {
-      if (!youtubePane.isConnected) {
-        dispose();
-        lifecycleObserver.disconnect();
-      } else {
-        syncYoutube();
-      }
-    });
-    lifecycleObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["hidden", "class", "style"]
-    });
-    syncYoutube();
+    const syncYoutube = root.edexSurfaces.bindWeb(youtubePane, "youtube", "https://www.youtube.com/", instance,
+      () => { info.textContent = t("failed"); }, () => { unsubscribe?.(); nav.dispose(); });
     get("form").onsubmit = event => {
       event.preventDefault();
-      setMode("link");
       const id = videoId(input.value);
       if (!id) { info.textContent = t("invalid"); return; }
+      setMode("link");
       const frame = document.createElement("iframe");
       frame.title = "YouTube";
       frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
@@ -229,7 +202,7 @@
         } catch { info.textContent = t("error"); }
       };
     });
-    root.edex?.onWebPaneEvent?.(event => {
+    const unsubscribe = root.edex?.onWebPaneEvent?.(event => {
       if (event?.id !== "youtube") return;
       info.textContent = event.type === "loading" ? t("loading")
         : event.type === "ready" ? t("ready")
@@ -238,17 +211,6 @@
     setMode("youtube");
     refresh.onclick = () => update();
     mixer.ontoggle = () => { if (mixer.open) update(); };
-    const serverForm = get("[data-media-server-form]");
-    const serverUrl = get("[data-media-server-url]");
-    const serverStatus = get("[data-media-server-status]");
-    serverUrl.value = localStorage.getItem("bockis.mediaServer.url") || "";
-    serverForm.onsubmit = event => {
-      event.preventDefault();
-      const value = serverUrl.value.trim();
-      try { new URL(value); } catch { serverStatus.textContent = "Ungültige Server-URL"; return; }
-      localStorage.setItem("bockis.mediaServer.url", value);
-      serverStatus.textContent = "Server-Session gespeichert";
-    };
   }
 
   const api = { bind, bodyHtml, videoId };

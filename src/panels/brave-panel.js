@@ -33,33 +33,67 @@
       const rect = surface.getBoundingClientRect();
       return { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
     };
-    const modalOpen = () => [...document.querySelectorAll(".modal_popup")].some(modal => {
-      const style = getComputedStyle(modal);
-      return !modal.hidden && style.display !== "none" && style.visibility !== "hidden";
-    });
-    const visible = () => !modalOpen() && !host.closest(".minimized") && !host.hidden;
-    const setStatus = key => { status.textContent = t(key); };
-    const sync = () => {
-      if (!hwnd || !surface.isConnected) return;
-      root.edex?.embedBounds?.({ hwnd, bounds: bounds() }).catch?.(() => {});
-      root.edex?.embedSetVisible?.({ hwnd, visible: visible() }).catch?.(() => {});
+    const preview = root.edexSurfaces.createPreview(surface);
+    const visible = info => {
+      const clip = root.edexSurfaces.measure(surface, info);
+      const rect = bounds();
+      return !!clip && clip.width >= rect.w - 1 && clip.height >= rect.h - 1;
     };
-    const observer = new ResizeObserver(sync);
-    observer.observe(surface);
-    window.addEventListener("resize", sync);
+    const setStatus = key => { status.textContent = t(key); };
+    let lastSync = "";
+    let released = false;
+    const offerRestart = () => {
+      released = true;
+      focus.textContent = t("start");
+      focus.disabled = false;
+      release.disabled = true;
+    };
+    let syncing = null;
+    let dirty = false;
+    const detach = async () => {
+      released = true;
+      preview.clear();
+      const current = hwnd;
+      hwnd = "";
+      await syncing;
+      if (current) await root.edex.embedRelease({ hwnd: current });
+    };
+    const sync = () => {
+      if (!hwnd || released || !surface.isConnected) return;
+      if (syncing) { dirty = true; return; }
+      const rect = bounds();
+      const info = {};
+      const show = visible(info) && rect.w >= 1 && rect.h >= 1;
+      const geometry = show ? JSON.stringify(rect) : info.covered ? "covered" : "hidden";
+      if (geometry === lastSync) return;
+      const wasVisible = !!lastSync && lastSync !== "hidden" && lastSync !== "covered";
+      const toggle = !lastSync || wasVisible !== show;
+      lastSync = geometry;
+      const tasks = [];
+      if (show) tasks.push(root.edex.embedBounds({ hwnd, bounds: rect, zone: "panel" }));
+      const visibility = toggle && root.edex.embedSetVisible({
+        hwnd, visible:show, preview:!!info.covered && wasVisible, w:rect.w, h:rect.h
+      });
+      if (visibility) tasks.push(visibility);
+      if (info.covered) preview.show(visibility);
+      else preview.clear();
+      syncing = Promise.allSettled(tasks).then(results => {
+        if (results.some(r => r.status === "rejected" || r.value?.ok === false)) {
+          lastSync = "";
+          if (hwnd) {
+            setStatus("focusFailed");
+            offerRestart();
+          }
+        }
+        syncing = null;
+        if (dirty) { dirty = false; sync(); }
+      });
+    };
     let visibilityObserver;
-    const lifecycle = new MutationObserver(() => {
-      if (!surface.isConnected) {
-        if (hwnd) root.edex?.embedRelease?.({ hwnd }).catch?.(() => {});
-        observer.disconnect();
-        visibilityObserver?.disconnect();
-        window.removeEventListener("resize", sync);
-        lifecycle.disconnect();
-      } else {
-        sync();
-      }
+    root.edexSurfaces.watch(surface, () => hwnd ? sync() : launchWhenMeasured(), () => {
+      visibilityObserver?.disconnect();
+      void detach().catch(console.warn);
     });
-    lifecycle.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class", "style"] });
 
     const launch = async () => {
       if (hwnd) return;
@@ -67,35 +101,53 @@
       try {
         const result = await root.edex.braveLaunch({ bounds: bounds() });
         if (!result?.ok || !result.hwnd) throw new Error(result?.message || t("startFailed"));
+        if (!surface.isConnected) {
+          await root.edex.embedRelease({ hwnd: String(result.hwnd) });
+          return;
+        }
         hwnd = String(result.hwnd);
+        focus.textContent = t("focus");
+        status.title = "";
         focus.disabled = false;
         release.disabled = false;
         host.querySelector("[data-brave-placeholder]")?.remove();
         setStatus("ready");
         sync();
       } catch (error) {
+        offerRestart();
         setStatus("startFailed");
         status.title = error.message || String(error);
       }
     };
-    focus.onclick = () => {
-      if (hwnd) root.edex?.embedFocus?.({ hwnd }).catch?.(() => setStatus("focusFailed"));
+    focus.onclick = async () => {
+      try {
+        if (released) {
+          focus.disabled = true;
+          await detach();
+          lastSync = "";
+          released = false;
+          launchWhenMeasured();
+        } else if (hwnd && !(await root.edex.embedFocus({hwnd}))?.ok) {
+          setStatus("focusFailed");
+          lastSync = "";
+          sync();
+        }
+      } catch {
+        setStatus("focusFailed");
+        offerRestart();
+      }
     };
     release.onclick = async () => {
       if (!hwnd) return;
-      const current = hwnd;
-      hwnd = "";
-      await root.edex?.embedRelease?.({ hwnd: current }).catch?.(() => {});
-      focus.disabled = true;
-      release.disabled = true;
-      setStatus("notRunning");
+      try { await detach(); setStatus("notRunning"); }
+      catch { setStatus("focusFailed"); }
+      offerRestart();
     };
 
     const launchWhenMeasured = () => {
-      if (hwnd || launchPromise) return;
+      if (!surface.isConnected || released || hwnd || launchPromise) return;
       const rect = surface.getBoundingClientRect();
       if (!visible() || rect.width <= 0 || rect.height <= 0) {
-        requestAnimationFrame(launchWhenMeasured);
         return;
       }
       launchPromise = launch().finally(() => { launchPromise = null; });

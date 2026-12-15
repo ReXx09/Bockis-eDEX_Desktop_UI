@@ -4849,6 +4849,15 @@ function openPanelSetup(el) {
   const accountSetup = id === "media" || id === "discord"
     ? `<tr><td data-i18n="panelSetup.${id}Account">${id === "media" ? "YouTube-Konto" : "Discord-Konto"}</td><td><button type="button" id="panel-${id}-account-connect" data-i18n="panelSetup.accountConnect">Konto verbinden</button><small class="settings-inline-help" data-i18n="panelSetup.accountHelp">Die Anmeldung wird in der persistenten Panel-Session gespeichert. BOCKIS speichert kein Passwort.</small></td></tr>`
     : "";
+  const discordHost = id === "discord" ? el.querySelector(".discord-panel") : null;
+  const discordAccess = discordHost?.discordMedia;
+  const discordSetup = discordAccess ? `<tr>
+    <td data-i18n="discord.devices">Gerätezugriff</td>
+    <td>
+      <label class="panel-setup-check"><input type="checkbox" id="discord-allow-audio" ${discordAccess.audio ? "checked" : ""}><span data-i18n="discord.microphone">Mikrofon</span></label>
+      <label class="panel-setup-check"><input type="checkbox" id="discord-allow-video" ${discordAccess.video ? "checked" : ""}><span data-i18n="discord.camera">Kamera</span></label>
+      <small class="settings-inline-help" data-i18n="discord.devicesHelp">Zugriff nur für discord.com bis zum Schließen des Panels. Beim Entziehen wird Discord neu geladen.</small>
+    </td></tr>` : "";
   const clockFrameSetup = id === "clock"
     ? `<tr><td data-i18n="panelSetup.clockPanelFrame">Als Panel anzeigen</td><td><label class="panel-setup-check"><input id="panel-clock-panel" type="checkbox" ${state.settings.clockPanelFrame === true ? "checked" : ""}> <span data-i18n="panelSetup.clockPanelFrameHelp">Uhr mit Rahmen und Titelleiste als verschiebbares Panel anzeigen</span></label></td></tr>`
     : "";
@@ -4857,7 +4866,7 @@ function openPanelSetup(el) {
     : "";
   const fontScaleSetup = `<tr><td data-i18n="panelSetup.panelFontSize">Panel-Schriftgröße</td><td><input id="panel-font-scale" type="number" min="0.7" max="1.8" step="0.1"></td></tr>`;
   const setupSections = [
-    { key: "general", i18n: "panelSetup.sectionGeneral", label: "Allgemein", rows: `${versionSetup}${nameSetup}${zoneSetup}${iconSetup}${accountSetup}` },
+    { key: "general", i18n: "panelSetup.sectionGeneral", label: "Allgemein", rows: `${versionSetup}${nameSetup}${zoneSetup}${iconSetup}${accountSetup}${discordSetup}` },
     { key: "appearance", i18n: "panelSetup.sectionAppearance", label: "Darstellung", rows: `${clockFrameSetup}${backgroundSetup}${desktopSymbolSetup}${fontScaleSetup}` },
     { key: "options", i18n: "panelSetup.sectionOptions", label: "Panel-Optionen", rows: body },
     { key: "help", i18n: "panelGuide.section.title", label: "Hilfe & Einführung", rows: tourSetup }
@@ -4999,14 +5008,28 @@ function openPanelSetup(el) {
   const closeButton = modal.querySelector("#panel-setup-close");
   let saving = false;
   let completedTransferId = "";
+  async function applyDiscordAccess() {
+    const audio = modal.querySelector("#discord-allow-audio")?.checked === true;
+    const video = modal.querySelector("#discord-allow-video")?.checked === true;
+    if (audio === discordAccess.audio && video === discordAccess.video) return true;
+    const updated = await window.edex.discordMediaAccess({instance:discordAccess.instance, audio, video}).catch(() => false);
+    if (!updated) {
+      modal.dispatchEvent(new Event("edex:panel-setup-error"));
+      toast(window.edexI18n.t("discord.devicesFailed"));
+      return false;
+    }
+    Object.assign(discordAccess, {audio, video});
+    return true;
+  }
   modal.querySelector(`#panel-${id}-account-connect`)?.addEventListener("click", async (event) => {
     if (saving) return;
     const button = event.currentTarget;
     button.disabled = true;
     try {
-      const paneId = id;
+      const paneId = id === "media" ? "youtube" : id;
+      if (id === "media") el.querySelector('[data-media-mode="youtube"]')?.click();
       const loginUrl = id === "media"
-        ? "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Ftv"
+        ? "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F"
         : "https://discord.com/login";
       const opened = await window.edex?.webPaneCommand?.(paneId, "navigate", loginUrl);
       if (opened !== true) throw new Error(`${id}-Web-Pane ist nicht aktiv.`);
@@ -5234,6 +5257,7 @@ function openPanelSetup(el) {
       }
       const desktopChanged = id === "desktop";
       if (!Object.keys(patch).length && !zoneChanged && !backgroundChanged && !panelIconChanged && !panelNameChanged && !pathAppearanceChanged && !panelFontScaleChanged && !desktopChanged && !globeOptionsChanged) {
+        if (discordAccess && !moveTarget && !await applyDiscordAccess()) return;
         modal.dispatchEvent(new Event("edex:panel-setup-saved"));
         modal.remove();
         return;
@@ -5295,6 +5319,7 @@ function openPanelSetup(el) {
         await window.edex.markWidgetTransferSourceCommitted?.(completedTransferId);
         await window.edex.completeWidgetTransfer?.(completedTransferId);
       }
+      if (discordAccess && !moveTarget && !await applyDiscordAccess()) return;
       modal.dispatchEvent(new Event("edex:panel-setup-saved"));
       modal.remove();
       rebuildWorkspace();
@@ -5564,7 +5589,7 @@ function closePanel(id) {
     }
   }
   delete state.layout[id];
-  document.querySelectorAll(`#card_${id}, [data-panel-id="${id}"]`).forEach((el) => el.remove());
+  document.querySelectorAll(`#card_${id}, [data-panel-id="${id}"], [data-surface-parking="${id}"]`).forEach((el) => el.remove());
   // Closing a panel affects this monitor only. Other monitors can show the same panel type.
   Promise.resolve(persistLayout()).catch(error => toast(error.message));
   toast(`已關閉「${PANEL_META[id]?.title || id}」`);
@@ -6694,7 +6719,7 @@ function buildLayout() {
         ${cardResizeHandles()}
       </section>`;
 
-  document.body.innerHTML = `
+  window.edexSurfaces.replaceWorkspace(`
     <div id="workspace">
       <div id="zone-overlay" aria-hidden="true"></div>
       <div id="snap-guides"></div>
@@ -6703,7 +6728,7 @@ function buildLayout() {
     </div>
     <div id="fab-bar">${fabBarHtml()}</div>
     <div id="app-version-badge" title="Installierte App-Version">v${escapeHtml(state.appVersion || "unbekannt")}</div>
-  `;
+  `, id => !!state.layout[id] && panelEnabled(id));
   window.edexScenes?.sync?.(state.settings);
   // A workspace rebuild must not discard the open settings draft or orphan its managers.
   if (settingsModal) document.body.append(settingsModal);
@@ -11174,6 +11199,7 @@ function settingsNavigationTree(includeOther = false) {
     { id: "general", label: "Allgemein", icon: "⚙", children: [
       { id: "language", label: "Sprache", panel: "language" },
       { id: "interface", label: "Bedienoberfläche", panel: "interface", key: "interface" },
+      { id: "shortcuts", label: "Tastenkürzel", panel: "shortcuts", key: "shortcuts" },
       { id: "startup", label: "Start & Updates", panel: "startup" }
     ] },
     { id: "display", label: "Anzeige & Monitore", icon: "▣", children: [

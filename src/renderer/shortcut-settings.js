@@ -46,7 +46,11 @@
         select.append(option);
       }
       if (Array.from(select.options).some(option=>option.value===before)) select.value = before;
-      if (!select.value) select.append(el("option",t("empty"))).value = "";
+      if (!select.value) {
+        const empty = el("option", t("empty"));
+        empty.value = "";
+        select.append(empty);
+      }
       update();
     }
     function update() {
@@ -90,6 +94,11 @@
     }
     async function commit(next) {
       if (busy) return;
+      if (JSON.stringify(bindings) !== JSON.stringify(keys.load(state.settings.keyboardShortcuts))) {
+        refresh();
+        message.textContent = t("failed");
+        return;
+      }
       if (!Object.values(next).includes("settings")) { message.textContent=t("keep"); return; }
       busy = true;
       section.inert = true;
