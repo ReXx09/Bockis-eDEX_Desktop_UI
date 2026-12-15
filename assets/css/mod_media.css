@@ -23,6 +23,14 @@
   align-items: center;
   gap: .4rem;
 }
+.media-mode-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.media-mode-tools button[aria-selected="true"] {
+  background: #ffffff20;
+}
 .media-tools input { flex: 1 1 14em; min-width: 7em; }
 .media-center button, .media-tools input {
   font: inherit;

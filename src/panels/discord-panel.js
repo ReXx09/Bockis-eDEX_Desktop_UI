@@ -17,6 +17,7 @@
   }
 
   const t = key => root.edexI18n.t("discord." + key);
+  let bindSequence = 0;
 
   function bodyHtml() {
     return `<div class="discord-panel">
@@ -36,28 +37,37 @@
     const pane = host?.querySelector("[data-web-pane='discord']");
     if (!host || !pane || host.dataset.bound) return;
     host.dataset.bound = "true";
+    const instance = "discord-" + (++bindSequence);
     const status = host.querySelector("[data-discord-status]");
     const setStatus = key => { status.textContent = t(key); };
 
     const sync = () => {
       if (!pane.isConnected) return;
       const rect = pane.getBoundingClientRect();
-      const request = root.edex?.webPaneSync?.("discord", "https://discord.com/app", {
+      root.edex?.webPaneSync?.("discord", "https://discord.com/app", {
         x: rect.left, y: rect.top, width: rect.width, height: rect.height
-      }, !host.closest(".minimized") && !host.hidden);
-      request?.then?.(() => setStatus("ready")).catch?.(() => setStatus("failed"));
+      }, !host.closest(".minimized") && !host.hidden, instance);
     };
     const observer = new ResizeObserver(sync);
     observer.observe(pane);
-    window.addEventListener("resize", sync);
-    const heartbeat = setInterval(() => {
+    const onResize = sync;
+    window.addEventListener("resize", onResize);
+    const dispose = () => {
+      window.removeEventListener("resize", onResize);
+      observer.disconnect();
+      root.edex?.webPaneDispose?.("discord", instance);
+    };
+    const lifecycleObserver = new MutationObserver(() => {
       if (!pane.isConnected) {
-        clearInterval(heartbeat);
-        observer.disconnect();
-        return;
+        dispose();
+        lifecycleObserver.disconnect();
       }
-      sync();
-    }, 250);
+    });
+    lifecycleObserver.observe(document.body, { childList: true, subtree: true });
+    root.edex?.onWebPaneEvent?.(event => {
+      if (event?.id !== "discord") return;
+      setStatus(event.type === "loading" ? "loading" : event.type === "ready" ? "ready" : "failed");
+    });
     sync();
     host.querySelector("[data-discord-reload]").onclick = () => {
       setStatus("loading");
@@ -66,7 +76,6 @@
     host.querySelector("[data-discord-open]").onclick = () => {
       root.edex?.webPaneCommand?.("discord", "open-external").catch(() => setStatus("failed"));
     };
-    pane.addEventListener("web-pane-ready", () => setStatus("ready"));
     setStatus("loading");
   }
 

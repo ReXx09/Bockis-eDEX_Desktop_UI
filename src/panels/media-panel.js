@@ -15,6 +15,7 @@
   }
 
   const t = key => root.edexI18n.t("media." + key);
+  let bindSequence = 0;
   function bodyHtml() {
     return `<div class="media-center">
       <form class="media-tools">
@@ -23,6 +24,12 @@
         <button type="button" data-search>${t("search")}</button>
         <button type="button" data-stop disabled>${t("stop")}</button>
       </form>
+      <div class="media-mode-tools" role="tablist" aria-label="Media">
+        <button type="button" data-media-mode="youtube" aria-selected="true">${t("youtube")}</button>
+        <button type="button" data-media-mode="link" aria-selected="false">${t("linkPlayer")}</button>
+        <button type="button" data-youtube-nav="subscriptions">${t("subscriptions")}</button>
+        <button type="button" data-youtube-nav="library">${t("library")}</button>
+      </div>
       <div class="media-web-pane" data-web-pane="youtube" role="application" aria-label="YouTube"></div>
       <div class="media-player"><p>${t("notice")}</p></div>
       <div role="status" data-info></div>
@@ -42,32 +49,51 @@
     const input = get("input");
     const player = get(".media-player");
     const youtubePane = get("[data-web-pane='youtube']");
+    const instance = "youtube-" + (++bindSequence);
     const info = get("[data-info]");
     const stop = get("[data-stop]");
     const mixer = get("details");
     const sessions = get("[data-sessions]");
     const refresh = get("[data-refresh]");
+    const setMode = mode => {
+      const youtube = mode === "youtube";
+      youtubePane.hidden = !youtube;
+      player.hidden = youtube;
+      host.querySelectorAll("[data-media-mode]").forEach(button => {
+        button.setAttribute("aria-selected", String(button.dataset.mediaMode === mode));
+      });
+      syncYoutube();
+    };
+    host.querySelectorAll("[data-media-mode]").forEach(button => {
+      button.onclick = () => setMode(button.dataset.mediaMode);
+    });
     const syncYoutube = () => {
       if (!youtubePane.isConnected) return;
       const rect = youtubePane.getBoundingClientRect();
       root.edex?.webPaneSync?.("youtube", "https://www.youtube.com/tv", {
         x: rect.left, y: rect.top, width: rect.width, height: rect.height
-      }, !host.closest(".minimized") && !host.hidden);
+      }, !host.closest(".minimized") && !host.hidden, instance);
     };
     const youtubeObserver = new ResizeObserver(syncYoutube);
     youtubeObserver.observe(youtubePane);
-    window.addEventListener("resize", syncYoutube);
-    const youtubeHeartbeat = setInterval(() => {
+    const onResize = syncYoutube;
+    window.addEventListener("resize", onResize);
+    const dispose = () => {
+      window.removeEventListener("resize", onResize);
+      youtubeObserver.disconnect();
+      root.edex?.webPaneDispose?.("youtube", instance);
+    };
+    const lifecycleObserver = new MutationObserver(() => {
       if (!youtubePane.isConnected) {
-        clearInterval(youtubeHeartbeat);
-        youtubeObserver.disconnect();
-        return;
+        dispose();
+        lifecycleObserver.disconnect();
       }
-      syncYoutube();
-    }, 250);
+    });
+    lifecycleObserver.observe(document.body, { childList: true, subtree: true });
     syncYoutube();
     get("form").onsubmit = event => {
       event.preventDefault();
+      setMode("link");
       const id = videoId(input.value);
       if (!id) { info.textContent = t("invalid"); return; }
       const frame = document.createElement("iframe");
@@ -90,6 +116,7 @@
       const query = input.value.trim();
       if (!query || query.length > 200) { info.textContent = t("query"); return; }
       try {
+        setMode("youtube");
         const url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
         await root.edex?.webPaneCommand?.("youtube", "navigate", url);
         info.textContent = "";
@@ -138,6 +165,25 @@
         if (document.activeElement === document.body) nextFocus?.focus({preventScroll:true});
       }
     }
+    host.querySelectorAll("[data-youtube-nav]").forEach(button => {
+      button.onclick = async () => {
+        setMode("youtube");
+        const path = button.dataset.youtubeNav === "subscriptions"
+          ? "/feed/subscriptions"
+          : "/feed/library";
+        try {
+          await root.edex?.webPaneCommand?.("youtube", "navigate", "https://www.youtube.com" + path);
+          info.textContent = "";
+        } catch { info.textContent = t("error"); }
+      };
+    });
+    root.edex?.onWebPaneEvent?.(event => {
+      if (event?.id !== "youtube") return;
+      info.textContent = event.type === "loading" ? t("loading")
+        : event.type === "ready" ? t("ready")
+          : event.type === "failed" ? t("failed") : info.textContent;
+    });
+    setMode("youtube");
     refresh.onclick = () => update();
     mixer.ontoggle = () => { if (mixer.open) update(); };
   }
