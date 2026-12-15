@@ -18,7 +18,15 @@
   background: #05080b;
   border: 1px solid rgba(125, 220, 255, .35);
 }
+.media-browser-pane {
+  flex: 1 1 200px;
+  min-height: 220px;
+  width: 100%;
+  background: #05080b;
+  border: 1px solid rgba(125, 220, 255, .35);
+}
 .media-web-pane[hidden],
+.media-browser-pane[hidden],
 .media-player[hidden] { display: none !important; }
 .media-tools, .media-mixer [data-sessions] > div {
   display: flex;

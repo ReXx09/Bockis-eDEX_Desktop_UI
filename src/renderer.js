@@ -4849,6 +4849,9 @@ function openPanelSetup(el) {
   const accountSetup = id === "media" || id === "discord"
     ? `<tr><td data-i18n="panelSetup.${id}Account">${id === "media" ? "YouTube-Konto" : "Discord-Konto"}</td><td><button type="button" id="panel-${id}-account-connect" data-i18n="panelSetup.accountConnect">Konto verbinden</button><small class="settings-inline-help" data-i18n="panelSetup.accountHelp">Die Anmeldung wird in der persistenten Panel-Session gespeichert. BOCKIS speichert kein Passwort.</small></td></tr>`
     : "";
+  const browserSetup = id === "brave"
+    ? `<tr><td data-i18n="panelSetup.browser">Browser</td><td><select id="panel-browser-select"><option data-i18n="panelSetup.browserLoading">Browser werden geladen …</option></select><small class="settings-inline-help" id="panel-browser-status" data-i18n="panelSetup.browserHelp">Installierte Browser können für dieses Panel ausgewählt werden.</small></td></tr>`
+    : "";
   const discordHost = id === "discord" ? el.querySelector(".discord-panel") : null;
   const discordAccess = discordHost?.discordMedia;
   const discordSetup = discordAccess ? `<tr>
@@ -4866,7 +4869,7 @@ function openPanelSetup(el) {
     : "";
   const fontScaleSetup = `<tr><td data-i18n="panelSetup.panelFontSize">Panel-Schriftgröße</td><td><input id="panel-font-scale" type="number" min="0.7" max="1.8" step="0.1"></td></tr>`;
   const setupSections = [
-    { key: "general", i18n: "panelSetup.sectionGeneral", label: "Allgemein", rows: `${versionSetup}${nameSetup}${zoneSetup}${iconSetup}${accountSetup}${discordSetup}` },
+    { key: "general", i18n: "panelSetup.sectionGeneral", label: "Allgemein", rows: `${versionSetup}${nameSetup}${zoneSetup}${iconSetup}${accountSetup}${browserSetup}${discordSetup}` },
     { key: "appearance", i18n: "panelSetup.sectionAppearance", label: "Darstellung", rows: `${clockFrameSetup}${backgroundSetup}${desktopSymbolSetup}${fontScaleSetup}` },
     { key: "options", i18n: "panelSetup.sectionOptions", label: "Panel-Optionen", rows: body },
     { key: "help", i18n: "panelGuide.section.title", label: "Hilfe & Einführung", rows: tourSetup }
@@ -5006,8 +5009,54 @@ function openPanelSetup(el) {
   const panelBgCustom = modal.querySelector("#panel-bg-custom");
   const saveButton = modal.querySelector("#panel-setup-save");
   const closeButton = modal.querySelector("#panel-setup-close");
+  const browserSelect = modal.querySelector("#panel-browser-select");
+  const browserStatus = modal.querySelector("#panel-browser-status");
   let saving = false;
   let completedTransferId = "";
+  if (browserSelect) {
+    window.edex?.browserList?.().then(data => {
+      browserSelect.replaceChildren();
+      for (const browser of data.browsers || []) {
+        const option = document.createElement("option");
+        option.value = browser.id;
+        option.textContent = `${browser.label}${browser.shields ? " · Shields" : ""}${browser.installed ? "" : " · nicht installiert"}`;
+        option.disabled = !browser.installed;
+        browserSelect.append(option);
+      }
+      if ([...browserSelect.options].some(option => option.value === data.selected && !option.disabled)) {
+        browserSelect.value = data.selected;
+      }
+      browserSelect.onchange = async () => {
+        browserSelect.disabled = true;
+        try {
+          await window.edex.browserSelect(browserSelect.value);
+          browserStatus.textContent = window.edexI18n?.t?.("panelSetup.browserSaved") || "Browserauswahl gespeichert.";
+        } catch (error) {
+          browserStatus.textContent = error.message || window.edexI18n?.t?.("panelSetup.browserFailed") || "Browserauswahl konnte nicht gespeichert werden.";
+          browserSelect.value = data.selected;
+        } finally {
+          browserSelect.disabled = false;
+        }
+      };
+      browserStatus.replaceChildren();
+      for (const browser of data.browsers || []) {
+        if (browser.installed) continue;
+        const link = document.createElement("a");
+        link.href = browser.installUrl;
+        link.textContent = `${browser.label} installieren`;
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        link.addEventListener("click", event => {
+          event.preventDefault();
+          window.edex?.openExternal?.(browser.installUrl);
+        });
+        browserStatus.append(document.createTextNode(" "));
+        browserStatus.append(link);
+      }
+    }).catch(error => {
+      browserStatus.textContent = error.message || window.edexI18n?.t?.("panelSetup.browserFailed") || "Browserliste konnte nicht geladen werden.";
+    });
+  }
   async function applyDiscordAccess() {
     const audio = modal.querySelector("#discord-allow-audio")?.checked === true;
     const video = modal.querySelector("#discord-allow-video")?.checked === true;

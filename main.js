@@ -31,6 +31,7 @@ const { scanRoot, listFolder, importFiles, buildPlan, executePlan, undoLast, pen
 const { dirIcon } = require("./lib/icons");
 const monitorLayout = require("./src/renderer/monitor-layout-settings");
 const { loadSettings, saveSettings, backupPresetState, panelTypeExists } = require("./lib/settings-store");
+const browserRegistry = require("./lib/browser-registry");
 const presetModel = require("./src/renderer/preset-model");
 const releaseOnboarding = require("./lib/release-onboarding");
 const desktopCustomStore = require("./lib/desktop-customization-store");
@@ -4203,35 +4204,61 @@ ipcMain.handle("embed-file-browser", async (event, payload = {}) => {
   });
 });
 
-function findBraveExecutable() {
-  if (process.platform !== "win32") return "";
-  const candidates = [
-    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
-    process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
-    process.env["PROGRAMFILES(X86)"] && path.join(process.env["PROGRAMFILES(X86)"], "BraveSoftware", "Brave-Browser", "Application", "brave.exe")
-  ].filter(Boolean);
-  return candidates.find(file => fs.existsSync(file)) || "";
-}
-
-ipcMain.handle("brave-launch", async (event, payload = {}) => {
+ipcMain.handle("browser-list", event => {
   requireTrustedWindow(event);
-  const brave = findBraveExecutable();
-  if (!brave) throw new Error("Brave Browser wurde nicht gefunden.");
+  const selected = browserRegistry.browserById(settings?.browserId || browserRegistry.DEFAULT_BROWSER).id;
+  return {
+    selected,
+    browsers: browserRegistry.listBrowsers().map(browser => ({
+      id: browser.id,
+      label: browser.label,
+      processName: browser.processName,
+      shields: browser.shields,
+      installUrl: browser.installUrl,
+      installed: Boolean(browser.executable)
+    }))
+  };
+});
+
+ipcMain.handle("browser-select", (event, payload = {}) => {
+  requireTrustedWindow(event);
+  const browser = browserRegistry.resolveBrowser(payload.id);
+  if (!browser.executable) throw new Error(`${browser.label} wurde nicht gefunden.`);
+  settings = saveSettings(app.getPath("userData"), { browserId: browser.id });
+  broadcast("settings-updated", { settings, panelPreferencesChanged: true });
+  return { id: browser.id };
+});
+
+async function launchRegisteredBrowser(event, payload = {}) {
+  requireTrustedWindow(event);
+  const browser = browserRegistry.resolveBrowser(settings?.browserId || browserRegistry.DEFAULT_BROWSER);
+  if (!browser.executable) throw new Error(`${browser.label} wurde nicht gefunden. Bitte im Panel-Setup installieren.`);
   const screenBounds = mapCssBoundsToScreen(event, payload.bounds || {}, "panel");
-  const profileDir = path.join(app.getPath("userData"), "brave-panel-profile");
+  const scope = payload.scope === "media" ? "media" : "panel";
+  const url = String(payload.url || "https://www.youtube.com/tv");
+  let parsedUrl;
+  try { parsedUrl = new URL(url); } catch { throw new Error("Ungültige Browser-Adresse."); }
+  if (parsedUrl.protocol !== "https:" ||
+      !["youtube.com", "youtube-nocookie.com"].some(host => parsedUrl.hostname === host || parsedUrl.hostname.endsWith(`.${host}`))) {
+    throw new Error("Browser darf nur eine freigegebene YouTube-Adresse öffnen.");
+  }
+  const profileDir = browserRegistry.profilePath(app.getPath("userData"), browser.id, scope);
   const initial = screen.screenToDipRect(getSenderWindow(event), {
     x: screenBounds.x, y: screenBounds.y, width: screenBounds.w, height: screenBounds.h
   });
-  return win32Embed.launchAndDock(brave, screenBounds, {
+  return win32Embed.launchAndDock(browser.executable, screenBounds, {
     timeoutMs: 20000,
     hostHwnd: parentHwndOf(event),
     args: [`--user-data-dir=${profileDir}`, "--no-first-run", "--no-default-browser-check",
       `--window-position=${initial.x},${initial.y}`, `--window-size=${initial.width},${initial.height}`,
-      "--new-window", "about:blank"],
+      "--new-window", url],
     requireNewWindow: true,
-    processName: "brave.exe"
+    processName: browser.processName
   });
-});
+}
+
+ipcMain.handle("browser-launch", (event, payload = {}) => launchRegisteredBrowser(event, payload));
+ipcMain.handle("brave-launch", (event, payload = {}) => launchRegisteredBrowser(event, { ...payload, scope: "panel" }));
 
 const nativeGridUndo = new Map();
 

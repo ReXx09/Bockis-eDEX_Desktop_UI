@@ -21,6 +21,14 @@ test("invalid video input keeps the current media view", () => {
   assert.ok(source.indexOf('if (!id)') < source.indexOf('setMode("link")'));
 });
 
+test("media center offers a browser mode backed by the registered browser launcher", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../src/panels/media-panel"), "utf8");
+  assert.match(source, /data-media-mode="browser"/);
+  assert.match(source, /root\.edex\?\.browserLaunch/);
+  assert.match(source, /scope: "media"/);
+  assert.match(source, /browser-media-profile|scope: "media"/);
+});
+
 test("media panel setup offers persistent YouTube account connection", () => {
   const source = require("node:fs").readFileSync(require.resolve("../src/renderer.js"), "utf8");
   assert.match(source, /id === "media" \|\| id === "discord"[\s\S]{0,500}panel-\$\{id\}-account-connect/);

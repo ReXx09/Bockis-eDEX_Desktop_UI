@@ -26,6 +26,7 @@
       </form>
       <div class="media-mode-tools" role="tablist" aria-label="Media">
         <button type="button" data-media-mode="youtube" aria-selected="true">${t("youtube")}</button>
+        <button type="button" data-media-mode="browser" aria-selected="false">Browser</button>
         <button type="button" data-media-mode="link" aria-selected="false">${t("linkPlayer")}</button>
         <button type="button" data-media-mode="navidrome" aria-selected="false">Navidrome</button>
         <button type="button" data-youtube-reload>YouTube · ${t("refresh")}</button>
@@ -35,6 +36,7 @@
         <span data-blocklist-status role="status"></span>
       </div>
       <div class="media-web-pane" data-web-pane="youtube" role="application" aria-label="YouTube"></div>
+      <div class="media-browser-pane" data-media-browser role="application" aria-label="Browser"></div>
       <div class="media-player"><p>${t("notice")}</p></div>
       ${root.edexNavidrome.html()}
       <div role="status" data-info></div>
@@ -54,7 +56,11 @@
     const input = get("input");
     const player = get(".media-player");
     const youtubePane = get("[data-web-pane='youtube']");
+    const browserPane = get("[data-media-browser]");
     const instance = "youtube-" + (root.crypto?.randomUUID?.() || ++bindSequence);
+    let browserHwnd = "";
+    let browserLaunchPromise = null;
+    let browserObserver;
     const info = get("[data-info]");
     const stop = get("[data-stop]");
     const nav = root.edexNavidrome.bind(get(".navidrome"), instance, () => {
@@ -69,17 +75,19 @@
     const setMode = mode => {
       const youtube = mode === "youtube";
       youtubePane.hidden = !youtube;
+      browserPane.hidden = mode !== "browser";
       player.hidden = mode !== "link";
       nav.show(mode === "navidrome");
       get(".media-tools").hidden = mode === "navidrome";
       info.hidden = mode === "navidrome";
       for (const tool of host.querySelectorAll("[data-youtube-nav],[data-youtube-reload],[data-blocklist-update],[data-blocklist-status]")) {
-        tool.hidden = mode === "navidrome";
+        tool.hidden = mode === "navidrome" || mode === "browser";
       }
       host.querySelectorAll("[data-media-mode]").forEach(button => {
         button.setAttribute("aria-selected", String(button.dataset.mediaMode === mode));
       });
       syncYoutube();
+      syncBrowser();
     };
     const showBlocklistStatus = data => {
       if (!blocklistStatus) return;
@@ -111,7 +119,39 @@
       catch { info.textContent = t("failed"); }
     };
     const syncYoutube = root.edexSurfaces.bindWeb(youtubePane, "youtube", "https://www.youtube.com/", instance,
-      () => { info.textContent = t("failed"); }, () => { unsubscribe?.(); nav.dispose(); });
+      () => { info.textContent = t("failed"); }, () => {
+        if (browserHwnd) root.edex?.embedRelease?.({ hwnd: browserHwnd }).catch?.(() => {});
+        browserHwnd = "";
+        browserObserver.disconnect();
+        unsubscribe?.();
+        nav.dispose();
+      });
+    const syncBrowser = () => {
+      if (!browserPane.isConnected) return;
+      const rect = browserPane.getBoundingClientRect();
+      const visible = rect.width >= 1 && rect.height >= 1 && !browserPane.hidden
+        && !host.closest(".minimized") && !host.hidden
+        && !document.querySelector(".modal_popup");
+      if (browserHwnd) {
+        root.edex?.embedBounds?.({ hwnd: browserHwnd, bounds: { x: rect.left, y: rect.top, w: rect.width, h: rect.height } }).catch?.(() => {});
+        root.edex?.embedSetVisible?.({ hwnd: browserHwnd, visible }).catch?.(() => {});
+      } else if (visible && !browserLaunchPromise) {
+        browserLaunchPromise = root.edex?.browserLaunch?.({
+          scope: "media",
+          url: "https://www.youtube.com/tv",
+          bounds: { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
+        }).then(result => {
+          if (!result?.ok || !result.hwnd) throw new Error("Browser konnte nicht im Media Center gestartet werden.");
+          browserHwnd = String(result.hwnd);
+          browserPane.classList.add("is-active");
+          syncBrowser();
+        }).catch(error => {
+          info.textContent = error.message || t("error");
+        }).finally(() => { browserLaunchPromise = null; });
+      }
+    };
+    browserObserver = new ResizeObserver(syncBrowser);
+    browserObserver.observe(browserPane);
     get("form").onsubmit = event => {
       event.preventDefault();
       const id = videoId(input.value);
