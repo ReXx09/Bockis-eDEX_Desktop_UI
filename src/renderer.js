@@ -10040,7 +10040,7 @@ function openSettings(focusPanel = "") {
     modal.__performanceManager = performanceManager;
     modal.__shortcutSettings = window.edexShortcutSettings?.attach({
       host: shortcutBody, state, actions: shortcutActions,
-      confirm: showThemedConfirmDialog
+      confirmDialog: showThemedConfirmDialog
     });
     const connectManager = window.edexConnectManager?.attach?.({ host: connectBody, previewHost: livePreview?.slots?.connect, translate: translated,
       read: () => window.edex.getConnectManagerStatus(), enable: value => window.edex.setConnectManagerEnabled(value),

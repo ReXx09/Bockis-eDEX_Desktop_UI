@@ -57,6 +57,14 @@
     const youtubeObserver = new ResizeObserver(syncYoutube);
     youtubeObserver.observe(youtubePane);
     window.addEventListener("resize", syncYoutube);
+    const youtubeHeartbeat = setInterval(() => {
+      if (!youtubePane.isConnected) {
+        clearInterval(youtubeHeartbeat);
+        youtubeObserver.disconnect();
+        return;
+      }
+      syncYoutube();
+    }, 250);
     syncYoutube();
     get("form").onsubmit = event => {
       event.preventDefault();

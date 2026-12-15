@@ -691,8 +691,11 @@ internal static class TronBootstrap
             using (Process installer = Process.Start(new ProcessStartInfo
             {
                 FileName = payloadPath,
-                Arguments = "/S /LOG=" + logPath + " /D=" + installPath,
-                UseShellExecute = true,
+                // NSIS requires /D to be the final argument and parses the
+                // unquoted value itself, including paths containing spaces.
+                Arguments = "/S /LOG=\"" + logPath + "\" /D=" + installPath,
+                UseShellExecute = false,
+                CreateNoWindow = true,
                 WorkingDirectory = Path.GetTempPath()
             }))
             {

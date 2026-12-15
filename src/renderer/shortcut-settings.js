@@ -1,6 +1,6 @@
 "use strict";
 (function(root) {
-  function attach({host, state, actions, confirm}) {
+  function attach({host, state, actions, confirmDialog}) {
     const keys = root.edexShortcuts;
     const t = key => root.edexI18n.t("shortcuts." + key);
     const el = (tag,text) => {
@@ -136,7 +136,7 @@
     });
     const cancel = btn(t("cancel"),clear);
     const reset = btn(t("reset"),async()=>{
-      if (await confirm({ title:t("reset"),message:t("resetQuestion"),confirmLabel:t("reset") })) commit({...keys.defaults});
+      if (await confirmDialog({ title:t("reset"),message:t("resetQuestion"),confirmLabel:t("reset") })) commit({...keys.defaults});
     });
     search.oninput = filter;
     select.onchange = update;

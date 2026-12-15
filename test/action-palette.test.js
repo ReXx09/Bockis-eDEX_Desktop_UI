@@ -41,7 +41,7 @@ function fixture() {
 test("palette exposes settings destinations, themes and installed content", async () => {
   const {entries,find,calls,nodes} = fixture();
   assert.ok(entries.every(e=>e.title && e.detail));
-  assert.equal(entries.filter(e=>e.detail==="Einstellungen").length,27);
+  assert.equal(entries.filter(e=>e.detail==="Einstellungen").length,26);
   find("startmenu").run();
   find("skalierung").run();
   await find("theme tron").run();

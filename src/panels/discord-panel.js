@@ -50,6 +50,14 @@
     const observer = new ResizeObserver(sync);
     observer.observe(pane);
     window.addEventListener("resize", sync);
+    const heartbeat = setInterval(() => {
+      if (!pane.isConnected) {
+        clearInterval(heartbeat);
+        observer.disconnect();
+        return;
+      }
+      sync();
+    }, 250);
     sync();
     host.querySelector("[data-discord-reload]").onclick = () => {
       setStatus("loading");
