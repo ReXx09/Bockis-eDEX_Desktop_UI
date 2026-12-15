@@ -4846,6 +4846,9 @@ function openPanelSetup(el) {
   const versionSetup = PANEL_META[id]
     ? `<tr><td data-i18n="panelSetup.version">Panel-Version</td><td><strong>${escapeHtml(PANEL_META[id].version)}</strong></td></tr>`
     : "";
+  const accountSetup = id === "media" || id === "discord"
+    ? `<tr><td data-i18n="panelSetup.${id}Account">${id === "media" ? "YouTube-Konto" : "Discord-Konto"}</td><td><button type="button" id="panel-${id}-account-connect" data-i18n="panelSetup.accountConnect">Konto verbinden</button><small class="settings-inline-help" data-i18n="panelSetup.accountHelp">Die Anmeldung wird in der persistenten Panel-Session gespeichert. BOCKIS speichert kein Passwort.</small></td></tr>`
+    : "";
   const clockFrameSetup = id === "clock"
     ? `<tr><td data-i18n="panelSetup.clockPanelFrame">Als Panel anzeigen</td><td><label class="panel-setup-check"><input id="panel-clock-panel" type="checkbox" ${state.settings.clockPanelFrame === true ? "checked" : ""}> <span data-i18n="panelSetup.clockPanelFrameHelp">Uhr mit Rahmen und Titelleiste als verschiebbares Panel anzeigen</span></label></td></tr>`
     : "";
@@ -4854,7 +4857,7 @@ function openPanelSetup(el) {
     : "";
   const fontScaleSetup = `<tr><td data-i18n="panelSetup.panelFontSize">Panel-Schriftgröße</td><td><input id="panel-font-scale" type="number" min="0.7" max="1.8" step="0.1"></td></tr>`;
   const setupSections = [
-    { key: "general", i18n: "panelSetup.sectionGeneral", label: "Allgemein", rows: `${versionSetup}${nameSetup}${zoneSetup}${iconSetup}` },
+    { key: "general", i18n: "panelSetup.sectionGeneral", label: "Allgemein", rows: `${versionSetup}${nameSetup}${zoneSetup}${iconSetup}${accountSetup}` },
     { key: "appearance", i18n: "panelSetup.sectionAppearance", label: "Darstellung", rows: `${clockFrameSetup}${backgroundSetup}${desktopSymbolSetup}${fontScaleSetup}` },
     { key: "options", i18n: "panelSetup.sectionOptions", label: "Panel-Optionen", rows: body },
     { key: "help", i18n: "panelGuide.section.title", label: "Hilfe & Einführung", rows: tourSetup }
@@ -4996,6 +4999,24 @@ function openPanelSetup(el) {
   const closeButton = modal.querySelector("#panel-setup-close");
   let saving = false;
   let completedTransferId = "";
+  modal.querySelector(`#panel-${id}-account-connect`)?.addEventListener("click", async (event) => {
+    if (saving) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const paneId = id;
+      const loginUrl = id === "media"
+        ? "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Ftv"
+        : "https://discord.com/login";
+      const opened = await window.edex?.webPaneCommand?.(paneId, "navigate", loginUrl);
+      if (opened !== true) throw new Error(`${id}-Web-Pane ist nicht aktiv.`);
+      modal.remove();
+    } catch (error) {
+      button.disabled = false;
+      console.error(`${id} account connection could not be opened:`, error);
+      toast(window.edexI18n?.t?.("panelSetup.accountFailed") || "Die Konto-Anmeldung konnte nicht geöffnet werden.");
+    }
+  });
   if (panelNameInput) panelNameInput.value = panelDisplayTitle(id);
   if (typeof attachPanelSetupWorkspace === "function") attachPanelSetupWorkspace(modal, id, title);
   panelBgCustom?.addEventListener("input", () => {

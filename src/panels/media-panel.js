@@ -102,7 +102,7 @@
     const syncYoutube = () => {
       if (!youtubePane.isConnected) return;
       const rect = youtubePane.getBoundingClientRect();
-      const modalOpen = [...document.querySelectorAll(".modal_popup")].some(modal => {
+      const modalOpen = [...document.querySelectorAll(".modal_popup, dialog[open]")].some(modal => {
         const style = getComputedStyle(modal);
         return !modal.hidden && style.display !== "none" && style.visibility !== "hidden";
       });
@@ -132,7 +132,12 @@
         syncYoutube();
       }
     });
-    lifecycleObserver.observe(document.body, { childList: true, subtree: true });
+    lifecycleObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["hidden", "class", "style"]
+    });
     syncYoutube();
     get("form").onsubmit = event => {
       event.preventDefault();
@@ -142,7 +147,7 @@
       const frame = document.createElement("iframe");
       frame.title = "YouTube";
       frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
-      frame.allow = "encrypted-media; picture-in-picture; fullscreen";
+      frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
       frame.src = "https://www.youtube-nocookie.com/embed/" + id + "?playsinline=1&controls=1";
       info.textContent = "";
       player.replaceChildren(frame);

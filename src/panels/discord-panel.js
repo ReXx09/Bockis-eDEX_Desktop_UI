@@ -24,7 +24,6 @@
     return `<div class="discord-panel">
       <div class="discord-toolbar" role="toolbar" aria-label="${t("toolbar")}">
         <button type="button" data-discord-reload>${t("reload")}</button>
-        <button type="button" data-discord-login>${t("login")}</button>
         <button type="button" data-discord-open>${t("open")}</button>
         <span data-discord-status role="status">${t("loading")}</span>
       </div>
@@ -46,7 +45,7 @@
     const sync = () => {
       if (!pane.isConnected) return;
       const rect = pane.getBoundingClientRect();
-      const modalOpen = [...document.querySelectorAll(".modal_popup")].some(modal => {
+      const modalOpen = [...document.querySelectorAll(".modal_popup, dialog[open]")].some(modal => {
         const style = getComputedStyle(modal);
         return !modal.hidden && style.display !== "none" && style.visibility !== "hidden";
       });
@@ -75,7 +74,12 @@
         sync();
       }
     });
-    lifecycleObserver.observe(document.body, { childList: true, subtree: true });
+    lifecycleObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["hidden", "class", "style"]
+    });
     root.edex?.onWebPaneEvent?.(event => {
       if (event?.id !== "discord") return;
       setStatus(event.type === "loading" ? "loading" : event.type === "ready" ? "ready" : "failed");
@@ -84,12 +88,6 @@
     host.querySelector("[data-discord-reload]").onclick = () => {
       setStatus("loading");
       root.edex?.webPaneCommand?.("discord", "reload").catch(() => setStatus("failed"));
-    };
-    host.querySelector("[data-discord-login]").onclick = () => {
-      setStatus("loading");
-      discordUrl = "https://discord.com/login";
-      root.edex?.webPaneCommand?.("discord", "navigate", "https://discord.com/login")
-        .catch(() => setStatus("failed"));
     };
     host.querySelector("[data-discord-open]").onclick = () => {
       root.edex?.webPaneCommand?.("discord", "open-external").catch(() => setStatus("failed"));

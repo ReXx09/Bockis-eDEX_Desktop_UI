@@ -39,3 +39,9 @@ test("encodes the PowerShell reader as UTF-16LE", () => {
   assert.equal(args.at(-2), "-EncodedCommand");
   assert.equal(Buffer.from(args.at(-1), "base64").toString("utf16le"), "Write-Output 'ok'");
 });
+
+test("PowerShell reader contains the bounded seek operation", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../lib/now-playing"), "utf8");
+  assert.match(source, /TryChangePlaybackPositionAsync/);
+  assert.match(source, /seek:\(\?:\\d\+/);
+});

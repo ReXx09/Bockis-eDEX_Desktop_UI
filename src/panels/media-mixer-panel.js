@@ -15,7 +15,9 @@
       </div>
       <div class="media-mixer-now-playing">
         <div class="media-mixer-cover" data-mixer-cover aria-hidden="true"></div>
-        <div><strong data-mixer-title>${t("noTrack")}</strong><span data-mixer-artist>${t("noArtist")}</span><small data-mixer-album></small></div>
+        <div><strong data-mixer-title>${t("noTrack")}</strong><span data-mixer-artist>${t("noArtist")}</span><small data-mixer-album></small>
+          <input type="range" min="0" max="0" step="1" value="0" data-mixer-seek aria-label="${t("position")}" disabled>
+        </div>
       </div>
       <div class="media-mixer-spectrum" data-mixer-spectrum aria-label="${t("spectrum")}"></div>
       <div class="media-mixer-channels" data-mixer-channels></div>
@@ -40,6 +42,7 @@
     const nowPlayingStatus = host.querySelector("[data-mixer-title]");
     const nowPlayingArtist = host.querySelector("[data-mixer-artist]");
     const nowPlayingAlbum = host.querySelector("[data-mixer-album]");
+    const nowPlayingSeek = host.querySelector("[data-mixer-seek]");
     const nowPlayingControls = {
       play: host.querySelector("[data-mixer-play]"),
       pause: host.querySelector("[data-mixer-pause]"),
@@ -51,6 +54,9 @@
     const instance = "media-mixer-" + (++sequence);
     let active = true;
     let timer;
+    let loading = false;
+    let actionBusy = false;
+    let hasLoaded = false;
     const savedUrl = localStorage.getItem("bockis.mediaServer.url") || "";
     host.querySelector("[data-mixer-server-url]").value = savedUrl;
 
@@ -89,26 +95,51 @@
       nowPlayingStatus.textContent = session?.title || t("noTrack");
       nowPlayingArtist.textContent = session?.artist || t("noArtist");
       nowPlayingAlbum.textContent = session?.album || "";
+      const start = Number(session?.start) || 0;
+      const end = Number(session?.end) || 0;
+      const position = Math.max(start, Math.min(end, Number(session?.position) || start));
+      nowPlayingSeek.min = String(start);
+      nowPlayingSeek.max = String(Math.max(start, end));
+      nowPlayingSeek.value = String(position);
+      nowPlayingSeek.disabled = !session?.seek || end <= start;
       nowPlayingControls.play.disabled = !session?.playPause;
       nowPlayingControls.pause.disabled = !session?.playPause;
       nowPlayingControls.previous.disabled = !session?.previous;
       nowPlayingControls.next.disabled = !session?.next;
     };
-    const controlNowPlaying = action => root.edex.mediaNowPlayingControl(action).then(load).catch(() => {
-      status.textContent = t("error");
-    });
-    const load = async () => {
-      if (!active) return;
-      refresh.disabled = true;
+    const setControlsDisabled = disabled => {
+      for (const control of Object.values(nowPlayingControls)) control.disabled = disabled || control.disabled;
+    };
+    const runNowPlayingAction = async action => {
+      if (actionBusy || !active) return;
+      actionBusy = true;
+      setControlsDisabled(true);
       status.textContent = t("loading");
+      try {
+        await root.edex.mediaNowPlayingControl(action);
+        await load();
+      } catch {
+        status.textContent = t("error");
+      } finally {
+        actionBusy = false;
+        if (active) await load({ silent: true });
+      }
+    };
+    const load = async ({ silent = false } = {}) => {
+      if (!active || loading) return;
+      loading = true;
+      refresh.disabled = true;
+      if (!silent) status.textContent = t("loading");
       try {
         render(await root.edex.mediaMixer());
         renderNowPlaying(await root.edex.mediaNowPlaying());
         try { renderSpectrum(await root.edex.mediaSpectrum()); } catch { renderSpectrum([]); }
         status.textContent = t("ready");
+        hasLoaded = true;
       } catch {
-        status.textContent = t("error");
+        if (!silent || !hasLoaded) status.textContent = t("error");
       } finally {
+        loading = false;
         refresh.disabled = false;
       }
     };
@@ -121,12 +152,13 @@
       serverStatus.textContent = t("serverConnected");
     };
     refresh.onclick = load;
-    nowPlayingControls.play.onclick = () => controlNowPlaying("playPause");
-    nowPlayingControls.pause.onclick = () => controlNowPlaying("playPause");
-    nowPlayingControls.previous.onclick = () => controlNowPlaying("previous");
-    nowPlayingControls.next.onclick = () => controlNowPlaying("next");
+    nowPlayingControls.play.onclick = () => runNowPlayingAction("playPause");
+    nowPlayingControls.pause.onclick = () => runNowPlayingAction("playPause");
+    nowPlayingControls.previous.onclick = () => runNowPlayingAction("previous");
+    nowPlayingControls.next.onclick = () => runNowPlayingAction("next");
+    nowPlayingSeek.onchange = () => runNowPlayingAction("seek:" + nowPlayingSeek.value);
     load();
-    timer = setInterval(load, 1500);
+    timer = setInterval(() => load({ silent: true }), 1500);
     const observer = new MutationObserver(() => {
       if (!host.isConnected) {
         active = false;

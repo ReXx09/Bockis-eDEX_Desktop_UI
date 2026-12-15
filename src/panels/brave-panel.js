@@ -32,7 +32,7 @@
 
     const bounds = () => {
       const rect = surface.getBoundingClientRect();
-      return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+      return { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
     };
     const modalOpen = () => [...document.querySelectorAll(".modal_popup")].some(modal => {
       const style = getComputedStyle(modal);

@@ -11,6 +11,32 @@ test("media accepts video links but never arbitrary frame destinations", () => {
     "https://user@youtu.be/"+id, "https://youtu.be/"+id+"/watch","javascript:alert(1)","bad"]) assert.equal(videoId(link),null);
 });
 
+test("link player explicitly permits media autoplay", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../src/panels/media-panel"), "utf8");
+  assert.match(source, /frame\.allow\s*=\s*"autoplay;/);
+});
+
+test("native YouTube pane is hidden for modal dialogs as well as modal panels", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../src/panels/media-panel"), "utf8");
+  assert.match(source, /querySelectorAll\("\.modal_popup, dialog\[open\]"\)/);
+});
+
+test("media panel setup offers persistent YouTube account connection", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../src/renderer.js"), "utf8");
+  assert.match(source, /id === "media" \|\| id === "discord"[\s\S]{0,500}panel-\$\{id\}-account-connect/);
+  assert.match(source, /accounts\.google\.com\/ServiceLogin\?service=youtube/);
+});
+
+test("mixer polling prevents overlapping loads and does not flicker the status", () => {
+  const source = require("node:fs").readFileSync(
+    require("node:path").join(__dirname, "../src/panels/media-mixer-panel.js"),
+    "utf8"
+  );
+  assert.match(source, /let loading = false/);
+  assert.match(source, /if \(!active \|\| loading\) return/);
+  assert.match(source, /setInterval\(\(\) => load\(\{ silent: true \}\), 1500\)/);
+});
+
 test("mixer sends only a session hash and typed bounded commands to the helper", () => {
   const id = "B".repeat(64);
   assert.deepEqual(mixerArgs(),["--mixer"]);
