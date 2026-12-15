@@ -278,6 +278,23 @@ window.edexPanelTourProfiles = Object.freeze({
       }
     ]
   },
+  "discord": {
+    "version": 1,
+    "steps": [
+      {
+        "id": "webapp",
+        "titleKey": "panelGuide.discord.webapp.title",
+        "descriptionKey": "panelGuide.discord.webapp.body",
+        "target": "panel"
+      },
+      {
+        "id": "security",
+        "titleKey": "panelGuide.discord.security.title",
+        "descriptionKey": "panelGuide.discord.security.body",
+        "target": "panel"
+      }
+    ]
+  },
   "cassette": {
     "version": 1,
     "steps": [

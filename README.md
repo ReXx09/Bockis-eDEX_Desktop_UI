@@ -75,6 +75,7 @@ Dieses Projekt ist kein Terminal-Emulator wie das originale eDEX, sondern:
 - **Kalendereinträge**: Datum doppelt anklicken, um Einträge zu bearbeiten; Einträge können nach WeChat kopiert werden.
 - **Schnellsuche**: Dateinamensuche auf lokalen Laufwerken und in zusätzlichen Stammverzeichnissen.
 - **Wetter-Panel**: Ortsbasierte aktuelle Wetterdaten und 4-Tage-Prognose über Open-Meteo, ohne API-Key; der Ort kann direkt im Panel gesucht werden.
+- **Media Center und Discord-Panel**: YouTube-Videos werden datensparsam über `youtube-nocookie.com` eingebettet. Discord läuft als separate, isolierte Electron-Web-App mit persistenter Anmeldesitzung und HTTPS-Allowlist.
 - **Theme-Hintergründe**: eDEX-Theme-JSON-Dateien sowie Raster-, Scanline- und weitere Hintergrundstile.
 - **Task-Dock**: Angeheftete Windows-Taskleisten-Apps werden dynamisch mit ihren Original-Icons übernommen und können direkt aus dem Dock gestartet werden.
 - **Autostart-Panel**: Windows-Autostart-Einträge werden dynamisch aus der Startup-Konfiguration gelesen und mit Name, Quelle, Benutzer und Startbefehl angezeigt.
@@ -127,7 +128,7 @@ Installationsordner unter `resources\hardware-monitor`.
 
 ### Vertrauensgrenze und Windows-Sicherheit
 
-Das Terminal ist absichtlich eine echte interaktive PowerShell- bzw. CMD-Sitzung und kann beliebige Befehle im Benutzerkontext ausführen. Die Anwendung darf deshalb nur lokale, unveränderte Renderer-Inhalte laden; fremde Webseiten oder untrusted HTML-Dateien gehören nicht in diese Oberfläche.
+Das Terminal ist absichtlich eine echte interaktive PowerShell- bzw. CMD-Sitzung und kann beliebige Befehle im Benutzerkontext ausführen. Die Anwendung darf deshalb nur lokale, unveränderte Renderer-Inhalte laden. Das Discord-Panel ist die einzige ausdrücklich isolierte Ausnahme für fremde Web-Inhalte; es akzeptiert nur HTTPS-Adressen von Discord, nutzt eine eigene Electron-Sitzung und stellt keine Node- oder Renderer-APIs bereit.
 
 Dateioperationen werden über den Electron-Main-Prozess ausgeführt. Organizer-Verschiebungen prüfen Root-Grenzen und lehnen symbolische Pfadkomponenten ab. PowerShell-Hilfsskripte werden mit `RemoteSigned` gestartet. Die Anwendung ersetzt keine Windows-Code-Signatur; veröffentlichte Installer sollten vor dem Verteilen signiert und ihre Prüfsumme dokumentiert werden.
 

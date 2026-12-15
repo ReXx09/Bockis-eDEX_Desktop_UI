@@ -20,9 +20,10 @@
       <form class="media-tools">
         <input type="text" autocomplete="off" maxlength="2048" placeholder="${t("hint")}" aria-label="${t("hint")}">
         <button type="submit">${t("load")}</button>
-        <button type="button" data-search>${t("search")} ↗</button>
+        <button type="button" data-search>${t("search")}</button>
         <button type="button" data-stop disabled>${t("stop")}</button>
       </form>
+      <div class="media-web-pane" data-web-pane="youtube" role="application" aria-label="YouTube"></div>
       <div class="media-player"><p>${t("notice")}</p></div>
       <div role="status" data-info></div>
       <details class="media-mixer">
@@ -40,11 +41,23 @@
     const get = selector => host.querySelector(selector);
     const input = get("input");
     const player = get(".media-player");
+    const youtubePane = get("[data-web-pane='youtube']");
     const info = get("[data-info]");
     const stop = get("[data-stop]");
     const mixer = get("details");
     const sessions = get("[data-sessions]");
     const refresh = get("[data-refresh]");
+    const syncYoutube = () => {
+      if (!youtubePane.isConnected) return;
+      const rect = youtubePane.getBoundingClientRect();
+      root.edex?.webPaneSync?.("youtube", "https://www.youtube.com/tv", {
+        x: rect.left, y: rect.top, width: rect.width, height: rect.height
+      }, !host.closest(".minimized") && !host.hidden);
+    };
+    const youtubeObserver = new ResizeObserver(syncYoutube);
+    youtubeObserver.observe(youtubePane);
+    window.addEventListener("resize", syncYoutube);
+    syncYoutube();
     get("form").onsubmit = event => {
       event.preventDefault();
       const id = videoId(input.value);
@@ -68,7 +81,11 @@
     get("[data-search]").onclick = async () => {
       const query = input.value.trim();
       if (!query || query.length > 200) { info.textContent = t("query"); return; }
-      try { await root.edex.mediaSearch(query); info.textContent = ""; }
+      try {
+        const url = "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
+        await root.edex?.webPaneCommand?.("youtube", "navigate", url);
+        info.textContent = "";
+      }
       catch { info.textContent = t("error"); }
     };
 

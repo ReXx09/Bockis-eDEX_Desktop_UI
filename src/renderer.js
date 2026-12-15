@@ -6807,6 +6807,7 @@ function buildLayout() {
 /** Wire optional plugin modules after their card DOM exists. */
 function bindPluginPanels() {
   window.mediaPanel?.bind(document.getElementById("card_media"));
+  window.discordPanel?.bind(document.getElementById("card_discord"));
   if (document.getElementById("card_cockpit")) window.cockpitPanel?.bind?.(state);
   if (document.getElementById("card_cassette")) window.cassettePanel?.bind?.(state);
   if (document.getElementById("card_ddj")) window.ddjPanel?.bind?.(state);

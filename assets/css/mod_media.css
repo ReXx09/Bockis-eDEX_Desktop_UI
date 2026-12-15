@@ -10,6 +10,13 @@
   font-size: clamp(12px, .87vw, 16px);
   user-select: text;
 }
+
+.media-web-pane {
+  min-height: 220px;
+  width: 100%;
+  background: #05080b;
+  border: 1px solid rgba(125, 220, 255, .35);
+}
 .media-tools, .media-mixer [data-sessions] > div {
   display: flex;
   flex-wrap: wrap;

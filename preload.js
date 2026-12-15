@@ -15,6 +15,9 @@ const launchScale = Number(argValue("--edex-scale=") || 1);
 contextBridge.exposeInMainWorld("edex", {
   mediaMixer: command => ipcRenderer.invoke("media-mixer", command),
   mediaSearch: query => ipcRenderer.invoke("media-search", query),
+  openExternal: url => ipcRenderer.invoke("open-external", url),
+  webPaneSync: (id, url, bounds, visible) => ipcRenderer.invoke("web-pane-sync", { id, url, bounds, visible }),
+  webPaneCommand: (id, action, url) => ipcRenderer.invoke("web-pane-command", { id, action, url }),
   displayId,
   displayIndex,
   isPrimary,

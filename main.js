@@ -86,6 +86,7 @@ const hardwareMonitor = createHardwareMonitor({
 });
 useWindowsPerformance(hardwareMonitor.getPerformance);
 require("./lib/media-panel").registerMedia({ ipcMain, requireTrustedWindow, shell, helperPath: () => hardwareMonitor.status().helperPath });
+const webPaneManager = require("./lib/web-pane-manager").register({ ipcMain, requireTrustedWindow, shell });
 const { createConnect } = require("./lib/touch-portal-connect");
 const { loadConnectPreferences, saveConnectPreferences } = require("./lib/connect-preferences");
 let connectPrefs = null;
@@ -828,6 +829,7 @@ function createWindowForDisplay(display, index) {
     clearTimeout(rendererReloadTimer);
     for (const timer of win.__bockisPinTimers || []) clearTimeout(timer);
     stopWindowTerminalSessions(terminalOwnerId);
+    webPaneManager.removeWindow(win);
     if (windows.get(display.id) === win) windows.delete(display.id);
   });
 
@@ -2846,6 +2848,18 @@ ipcMain.handle("get-update-result", (event) => {
 ipcMain.handle("open-latest-release-page", async (event) => {
   requireTrustedWindow(event);
   await shell.openExternal(LATEST_RELEASE_URL);
+  return true;
+});
+
+ipcMain.handle("open-external", async (event, value) => {
+  requireTrustedWindow(event);
+  let url;
+  try { url = new URL(String(value || "")); } catch { throw Error("Ungültige externe Adresse"); }
+  if (url.protocol !== "https:" ||
+      !["discord.com", "discordapp.com"].some(host => url.hostname === host || url.hostname.endsWith(`.${host}`))) {
+    throw Error("Externe Adresse nicht freigegeben");
+  }
+  await shell.openExternal(url.toString());
   return true;
 });
 
