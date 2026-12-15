@@ -6833,6 +6833,8 @@ function bindPluginPanels() {
   window.discordPanel?.bind(document.getElementById("card_discord"));
   window.bravePanel?.bind(document.getElementById("card_brave"));
   window.mediaMixerPanel?.bind(document.getElementById("card_mediaMixer"));
+  window.awakePanel?.bind(document.getElementById("card_awake"));
+  window.networkProcessPanel?.bind(document.getElementById("card_networkProcess"));
   if (document.getElementById("card_cockpit")) window.cockpitPanel?.bind?.(state);
   if (document.getElementById("card_cassette")) window.cassettePanel?.bind?.(state);
   if (document.getElementById("card_ddj")) window.ddjPanel?.bind?.(state);

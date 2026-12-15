@@ -1,3 +1,19 @@
+# Bockis-eDEX Desktop UI v1.2.10.3 - ElecDex-Integrationen und Stabilität
+
+## Änderungen
+
+- Neues AWAKE-Panel zum Verhindern von System- und Display-Schlaf.
+- Windows Now Playing mit Medieninformationen und Transportsteuerung.
+- Netzwerkdiagnose mit aktiven TCP-Verbindungen nach Prozess und PID.
+- Plugin-Berechtigungsmodell und Layout-Preset-Vorschauen geprüft und stabilisiert.
+- Brave-Fenster werden beim Start zuverlässiger in das BOCKIS-Panel eingebettet.
+- Unsigned-Update-Fallback mit Integritäts- und Herkunftsprüfungen.
+
+## Validierung
+
+- 795 Tests, davon 794 bestanden und 1 übersprungen.
+- Locale-, Panel-Tour- und JavaScript-Syntaxprüfungen erfolgreich.
+
 # Bockis-eDEX Desktop UI v1.2.10.2 - Media Center und native Brave-Integration
 
 - Media Center mit isolierter EasyList-/EasyPrivacy-Filterung und sichtbarer Online-Updateprüfung.

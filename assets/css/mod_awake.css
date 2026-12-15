@@ -1,0 +1,6 @@
+.awake-panel{display:flex;flex-direction:column;gap:1.2rem;padding:1.2rem;color:var(--text-color,#b8f8ff);font-family:var(--font-mono,monospace)}
+.awake-status{min-height:2.5rem;border:1px solid rgba(0,234,255,.35);padding:.7rem;text-transform:uppercase;letter-spacing:.08em}
+.awake-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+.awake-panel button,.awake-panel select{background:rgba(0,30,40,.75);border:1px solid rgba(0,234,255,.5);color:inherit;padding:.55rem}
+.awake-panel button.on{background:rgba(0,234,255,.25);box-shadow:0 0 12px rgba(0,234,255,.25)}
+.awake-duration{display:flex;flex-direction:column;gap:.35rem}

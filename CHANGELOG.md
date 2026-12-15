@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.2.10.3] - ElecDex-Integrationen und Stabilität
+
+### Added
+
+- **AWAKE-Panel:** System- und Display-Schlaf verhindern, optional mit Zeitbegrenzung.
+- **Now Playing:** Windows-Medieninformationen und Play/Pause-, Next- und Previous-Steuerung.
+- **Netzwerk nach Prozess:** Aktive TCP-Verbindungen nach Prozess und PID gruppiert, mit Suche und Richtungsfiltern.
+- Plugin-Berechtigungen, Preset-Vorschauen und Mehrmonitor-Layoutvergleiche ausgebaut und validiert.
+
+### Fixed
+
+- Brave-Fenster werden beim Start zuverlässig dem Panel zugeordnet, auch wenn bereits ein externes Brave-Fenster geöffnet ist.
+- Native Fenster-Panes ignorieren vorübergehende `0 × 0`-Layoutgrenzen.
+- Unsigned-Update-Fallback prüft Host, Hash, Produkt, Version und Signaturzustand vor der Installation.
+
+### Validation
+
+- 795 Tests: 794 bestanden, 1 übersprungen.
+- Locale-, Panel-Tour- und Syntaxprüfungen erfolgreich.
+
 ## [1.2.10.2] - Media Center und native Brave-Integration
 
 ### Added

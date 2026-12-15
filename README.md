@@ -17,6 +17,13 @@ Mehrmonitor-Ansicht.
 
 [Lokale Plugins freigeben, Rechte verwalten und den Node.js-Beispielclient testen](examples/plugin-api/README.md)
 
+## Version 1.2.10.3 – ElecDex-Integrationen und Stabilität
+
+Das Release `v1.2.10.3` ergänzt das AWAKE-Panel, Windows Now Playing,
+Netzwerkdiagnose nach Prozess und Verbesserungen für Brave-Docking,
+Plugin-Berechtigungen und Layout-Presets. Details stehen in den
+[Release-Hinweisen](release-notes.md) und im [Changelog](CHANGELOG.md).
+
 ## Version 1.2.10.2 – Media Center und Brave
 
 Das Release `v1.2.10.2` ergänzt eine isolierte EasyList-/EasyPrivacy-Filterung

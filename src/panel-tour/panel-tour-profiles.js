@@ -414,6 +414,40 @@ window.edexPanelTourProfiles = Object.freeze({
       }
     ]
   },
+  "awake": {
+    "version": 1,
+    "steps": [
+      {
+        "id": "mode",
+        "titleKey": "panelGuide.awake.mode.title",
+        "descriptionKey": "panelGuide.awake.mode.body",
+        "target": "panel"
+      },
+      {
+        "id": "duration",
+        "titleKey": "panelGuide.awake.duration.title",
+        "descriptionKey": "panelGuide.awake.duration.body",
+        "target": "panel"
+      }
+    ]
+  },
+  "networkProcess": {
+    "version": 1,
+    "steps": [
+      {
+        "id": "processes",
+        "titleKey": "panelGuide.networkProcess.processes.title",
+        "descriptionKey": "panelGuide.networkProcess.processes.body",
+        "target": "panel"
+      },
+      {
+        "id": "filter",
+        "titleKey": "panelGuide.networkProcess.filter.title",
+        "descriptionKey": "panelGuide.networkProcess.filter.body",
+        "target": "panel"
+      }
+    ]
+  },
   "log": {
     "version": 1,
     "steps": [

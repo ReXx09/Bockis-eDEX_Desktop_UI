@@ -15,7 +15,7 @@
       </div>
       <div class="media-mixer-now-playing">
         <div class="media-mixer-cover" data-mixer-cover aria-hidden="true"></div>
-        <div><strong data-mixer-title>${t("noTrack")}</strong><span data-mixer-artist>${t("noArtist")}</span></div>
+        <div><strong data-mixer-title>${t("noTrack")}</strong><span data-mixer-artist>${t("noArtist")}</span><small data-mixer-album></small></div>
       </div>
       <div class="media-mixer-spectrum" data-mixer-spectrum aria-label="${t("spectrum")}"></div>
       <div class="media-mixer-channels" data-mixer-channels></div>
@@ -37,6 +37,15 @@
     const channels = host.querySelector("[data-mixer-channels]");
     const spectrum = host.querySelector("[data-mixer-spectrum]");
     const status = host.querySelector("[data-mixer-status]");
+    const nowPlayingStatus = host.querySelector("[data-mixer-title]");
+    const nowPlayingArtist = host.querySelector("[data-mixer-artist]");
+    const nowPlayingAlbum = host.querySelector("[data-mixer-album]");
+    const nowPlayingControls = {
+      play: host.querySelector("[data-mixer-play]"),
+      pause: host.querySelector("[data-mixer-pause]"),
+      previous: host.querySelector("[data-mixer-previous]"),
+      next: host.querySelector("[data-mixer-next]")
+    };
     const serverStatus = host.querySelector("[data-mixer-server-status]");
     const refresh = host.querySelector("[data-mixer-refresh]");
     const instance = "media-mixer-" + (++sequence);
@@ -75,12 +84,26 @@
         spectrum.append(bar);
       }
     };
+    const renderNowPlaying = reading => {
+      const session = reading?.session;
+      nowPlayingStatus.textContent = session?.title || t("noTrack");
+      nowPlayingArtist.textContent = session?.artist || t("noArtist");
+      nowPlayingAlbum.textContent = session?.album || "";
+      nowPlayingControls.play.disabled = !session?.playPause;
+      nowPlayingControls.pause.disabled = !session?.playPause;
+      nowPlayingControls.previous.disabled = !session?.previous;
+      nowPlayingControls.next.disabled = !session?.next;
+    };
+    const controlNowPlaying = action => root.edex.mediaNowPlayingControl(action).then(load).catch(() => {
+      status.textContent = t("error");
+    });
     const load = async () => {
       if (!active) return;
       refresh.disabled = true;
       status.textContent = t("loading");
       try {
         render(await root.edex.mediaMixer());
+        renderNowPlaying(await root.edex.mediaNowPlaying());
         try { renderSpectrum(await root.edex.mediaSpectrum()); } catch { renderSpectrum([]); }
         status.textContent = t("ready");
       } catch {
@@ -98,6 +121,10 @@
       serverStatus.textContent = t("serverConnected");
     };
     refresh.onclick = load;
+    nowPlayingControls.play.onclick = () => controlNowPlaying("playPause");
+    nowPlayingControls.pause.onclick = () => controlNowPlaying("playPause");
+    nowPlayingControls.previous.onclick = () => controlNowPlaying("previous");
+    nowPlayingControls.next.onclick = () => controlNowPlaying("next");
     load();
     timer = setInterval(load, 1500);
     const observer = new MutationObserver(() => {

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, screen, Tray, Menu, nativeImage, clipboard, desktopCapturer, systemPreferences, nativeTheme, powerMonitor } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, screen, Tray, Menu, nativeImage, clipboard, desktopCapturer, systemPreferences, nativeTheme, powerMonitor, powerSaveBlocker } = require("electron");
 const SAFE_GPU_ARGUMENT = "--bockis-safe-gpu";
 const safeGpuMode = process.argv.includes(SAFE_GPU_ARGUMENT);
 if (safeGpuMode) app.disableHardwareAcceleration();
@@ -87,6 +87,8 @@ const hardwareMonitor = createHardwareMonitor({
 });
 useWindowsPerformance(hardwareMonitor.getPerformance);
 require("./lib/media-panel").registerMedia({ ipcMain, requireTrustedWindow, shell, helperPath: () => hardwareMonitor.status().helperPath });
+const nowPlaying = require("./lib/now-playing").registerNowPlaying({ ipcMain, requireTrustedWindow });
+const awake = require("./lib/awake-manager").registerAwake({ ipcMain, requireTrustedWindow, powerSaveBlocker });
 const webPaneManager = require("./lib/web-pane-manager").register({ ipcMain, requireTrustedWindow, shell, mediaBlocklist });
 const { createConnect } = require("./lib/touch-portal-connect");
 const { loadConnectPreferences, saveConnectPreferences } = require("./lib/connect-preferences");
@@ -1363,6 +1365,12 @@ if (!gotLock) {
       }
       try { await stopAllTerminalSessions(); } catch (error) {
         console.error("stop terminal sessions", error);
+      }
+      try { nowPlaying.close(); } catch (error) {
+        console.error("stop Now-Playing reader", error);
+      }
+      try { awake.close(); } catch (error) {
+        console.error("stop AWAKE mode", error);
       }
       try { await win32Embed.releaseAllEmbeds(); } catch { /* ignore */ }
       try { win32Embed.stopEmbedDaemon(); } catch { /* ignore */ }

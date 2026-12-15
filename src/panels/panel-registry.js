@@ -341,6 +341,10 @@ function panelBody(id) {
       return window.bravePanel?.bodyHtml?.() || `<div class="path-empty">Brave-Modul nicht geladen</div>`;
     case "mediaMixer":
       return window.mediaMixerPanel?.bodyHtml?.() || `<div class="path-empty">Media-Mixer-Modul nicht geladen</div>`;
+    case "awake":
+      return window.awakePanel?.bodyHtml?.() || `<div class="path-empty">AWAKE-Modul nicht geladen</div>`;
+    case "networkProcess":
+      return window.networkProcessPanel?.bodyHtml?.() || `<div class="path-empty">Netzwerk-Modul nicht geladen</div>`;
     case "cassette":
       return window.cassettePanel?.bodyHtml?.() || `<div class="path-empty">磁帶模組未載入</div>`;
     case "ddj":

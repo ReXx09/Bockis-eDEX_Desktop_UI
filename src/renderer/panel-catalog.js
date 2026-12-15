@@ -26,6 +26,8 @@
     discord: { title: "Discord", icon: "cloud", box: { x: 16, y: 14, w: 68, h: 70 } },
     brave: { title: "Brave Browser", icon: "brave", box: { x: 10, y: 10, w: 80, h: 78 } },
     mediaMixer: { title: "Musik-Mixer", icon: "media-mixer", box: { x: 18, y: 18, w: 64, h: 64 } },
+    awake: { title: "AWAKE", icon: "settings", box: { x: 38, y: 30, w: 24, h: 30 } },
+    networkProcess: { title: "Netzwerk nach Prozess", icon: "email", box: { x: 20, y: 20, w: 60, h: 58 } },
     cassette: { title: "Musikkassette", icon: "cassette", box: { x: 28, y: 28, w: 36, h: 38 } },
     ddj: { title: "DDJ-1000", icon: "ddj", box: { x: 8, y: 6, w: 84, h: 86 } },
     cpuRail: { title: "CPU-Versorgung", icon: "cpu-rail", box: { x: 20, y: 28, w: 42, h: 40 } },
