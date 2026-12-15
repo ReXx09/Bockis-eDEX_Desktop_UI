@@ -7,10 +7,9 @@
   function bodyHtml() {
     return `<div class="brave-panel">
       <div class="brave-toolbar" role="toolbar" aria-label="${t("toolbar")}">
-        <button type="button" data-brave-start>${t("start")}</button>
         <button type="button" data-brave-focus disabled>${t("focus")}</button>
         <button type="button" data-brave-release disabled>${t("release")}</button>
-        <span data-brave-status role="status">${t("notRunning")}</span>
+        <span data-brave-status role="status">${t("starting")}</span>
       </div>
       <div class="brave-host" data-brave-host>
         <p data-brave-placeholder>${t("hint")}</p>
@@ -25,10 +24,10 @@
     host.dataset.bound = "true";
     const instance = "brave-" + (++bindSequence);
     const status = host.querySelector("[data-brave-status]");
-    const start = host.querySelector("[data-brave-start]");
     const focus = host.querySelector("[data-brave-focus]");
     const release = host.querySelector("[data-brave-release]");
     let hwnd = "";
+    let launchPromise = null;
 
     const bounds = () => {
       const rect = surface.getBoundingClientRect();
@@ -48,10 +47,12 @@
     const observer = new ResizeObserver(sync);
     observer.observe(surface);
     window.addEventListener("resize", sync);
+    let visibilityObserver;
     const lifecycle = new MutationObserver(() => {
       if (!surface.isConnected) {
         if (hwnd) root.edex?.embedRelease?.({ hwnd }).catch?.(() => {});
         observer.disconnect();
+        visibilityObserver?.disconnect();
         window.removeEventListener("resize", sync);
         lifecycle.disconnect();
       } else {
@@ -60,9 +61,8 @@
     });
     lifecycle.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class", "style"] });
 
-    start.onclick = async () => {
+    const launch = async () => {
       if (hwnd) return;
-      start.disabled = true;
       setStatus("starting");
       try {
         const result = await root.edex.braveLaunch({ bounds: bounds() });
@@ -76,8 +76,6 @@
       } catch (error) {
         setStatus("startFailed");
         status.title = error.message || String(error);
-      } finally {
-        start.disabled = Boolean(hwnd);
       }
     };
     focus.onclick = () => {
@@ -90,9 +88,22 @@
       await root.edex?.embedRelease?.({ hwnd: current }).catch?.(() => {});
       focus.disabled = true;
       release.disabled = true;
-      start.disabled = false;
       setStatus("notRunning");
     };
+
+    const launchWhenMeasured = () => {
+      if (hwnd || launchPromise) return;
+      const rect = surface.getBoundingClientRect();
+      if (!visible() || rect.width <= 0 || rect.height <= 0) {
+        requestAnimationFrame(launchWhenMeasured);
+        return;
+      }
+      launchPromise = launch().finally(() => { launchPromise = null; });
+    };
+    visibilityObserver = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) launchWhenMeasured();
+    }, { threshold: 0.01 });
+    visibilityObserver.observe(host);
   }
 
   const api = { bind, bodyHtml };

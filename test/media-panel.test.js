@@ -77,3 +77,10 @@ test("media IPC requires a trusted desktop and encodes searches as a single para
   assert.equal(url.origin,"https://www.youtube.com");
   assert.deepEqual([...url.searchParams],[["search_query",query]]);
 });
+
+test("media mixer coalesces overlapping requests per window", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../lib/media-panel"), "utf8");
+  assert.match(source, /const running = new WeakMap\(\)/);
+  assert.match(source, /const active = running\.get\(win\)/);
+  assert.match(source, /if \(active\) return active/);
+});

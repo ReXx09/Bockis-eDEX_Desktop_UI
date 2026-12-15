@@ -1176,7 +1176,10 @@ if (!gotLock) {
     if (process.platform === "win32" && app.isPackaged) appLog.info("app.admin", "Administratorrechte beim Start bestätigt");
     desktopRecovery = makeDesktopRecovery();
     try {
-      await desktopRecovery.start();
+      const recoveryReady = await desktopRecovery.start();
+      if (!recoveryReady) {
+        throw new Error("Die Windows-Desktop-Wiederherstellung wird bereits von einer anderen BOCKIS-Instanz verwaltet.");
+      }
     } catch (error) {
       reportDesktopRecoveryError("Der gesicherte Windows-Desktop konnte nicht wiederhergestellt werden.", error);
       appLog.close();
