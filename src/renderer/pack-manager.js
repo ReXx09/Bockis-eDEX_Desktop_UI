@@ -71,6 +71,7 @@
   function attach({host,previewHost,modal,translate,navigate}) {
     const t=k=>translate('packs.'+k,k);
     let source=null, selection='', selectedItem='', view='installed',busy=false,active=false;
+    let bundles={installed:[],warnings:[]};
     const toolbar=el('div','pack-toolbar');
     const status=el('p','pack-status');status.setAttribute('role','status');
     const list=el('div','pack-list');
@@ -78,6 +79,7 @@
     detail.classList.add('pack-detail');
     const open=button(t('open'),()=>run('open'));
     const online=button(t('online'),()=>run('online'));
+    const bundleOpen=button(t('bundleOpen'),()=>runBundle('open'));
     const tabs=el('div','pack-toolbar');
     const type=el('select');type.setAttribute('aria-label',t('filter'));
     for(const key of ['all','wallpapers','themes','icons','panels']){
@@ -91,8 +93,11 @@
     }
     tabs.append(type);
     const origin=el('p','pack-origin');
-    toolbar.append(open,online);
-    host.append(toolbar,el('p','settings-view-help',t('help')),tabs,origin,status,list);
+    const bundlePanel=el('section','pack-bundles');
+    const bundleList=el('div','pack-list');
+    bundlePanel.append(el('h3','',t('bundles')),el('p','settings-view-help',t('bundleHelp')),bundleList);
+    toolbar.append(open,online,bundleOpen);
+    host.append(toolbar,bundlePanel,el('p','settings-view-help',t('help')),tabs,origin,status,list);
     if(!previewHost)host.append(detail);
     let report;
     const storage = button(t("storage"),showStorage);
@@ -155,6 +160,14 @@
       type.hidden = view==="storage";
       for (const field of host.querySelectorAll("button,select")) field.disabled=busy;
       host.setAttribute("aria-busy",String(busy));
+      bundleList.replaceChildren();
+      if(!bundles.installed.length) bundleList.append(el("p","settings-view-help",t("bundleEmpty")));
+      for(const bundle of bundles.installed) {
+        const row=el("div","pack-storage-row");
+        row.append(el("span","",bundle.name+" · "+bundle.version),
+          button(t("remove"),()=>runBundle("remove",bundle)));
+        bundleList.append(row);
+      }
       if (view==="storage") {
         for(const tab of Object.values(switches))tab.setAttribute("aria-pressed","false");
         renderStorage();
@@ -242,6 +255,18 @@
         status.textContent=(action==='online'?t('unavailable')+' ':'')+String(err.message||err).replace(/^Error invoking remote method '[^']+': (Error: )?/,'').slice(0,240);
       }finally{busy=false;render();}
     }
+    async function runBundle(action,row) {
+      if(busy)return;
+      busy=true;status.textContent=t("bundleWorking");render();
+      try {
+        const result=await root.edex.featureBundles(action,row?.id,row?.version);
+        if(result.canceled)return;
+        bundles=await root.edex.featureBundles("list");
+        status.textContent=action==="remove"?t("bundleRemoved"):t("bundleReady");
+      }catch(err){
+        status.textContent=t("bundleError")+" "+String(err.message||err).slice(0,200);
+      }finally{busy=false;render();}
+    }
     return {
       showStorage,
       selectInstalled(id) {
@@ -252,7 +277,13 @@
         selectedItem = '';
         render();
       },
-      show(visible){active=visible;if(visible)render();else detail.replaceChildren();},refresh:render};
+      show(visible){
+        active=visible;
+        if(visible){
+          root.edex.featureBundles("list").then(value=>{bundles=value;render();}).catch(()=>{});
+          render();
+        }else detail.replaceChildren();
+      },refresh:render};
   }
   root.edexPackManager={attach,register,replaceOptions};
 })(window);

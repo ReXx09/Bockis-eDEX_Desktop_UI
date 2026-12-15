@@ -18,6 +18,7 @@ test("Discord panel uses a native isolated web pane", () => {
     assert.match(html, /data-web-pane="discord"/);
     assert.doesNotMatch(html, /<webview/i);
     assert.match(html, /data-discord-reload/);
+    assert.match(html, /data-discord-login/);
   } finally {
     global.edexI18n = previous;
   }

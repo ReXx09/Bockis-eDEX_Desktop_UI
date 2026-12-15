@@ -18,11 +18,13 @@
 
   const t = key => root.edexI18n.t("discord." + key);
   let bindSequence = 0;
+  let discordUrl = "https://discord.com/app";
 
   function bodyHtml() {
     return `<div class="discord-panel">
       <div class="discord-toolbar" role="toolbar" aria-label="${t("toolbar")}">
         <button type="button" data-discord-reload>${t("reload")}</button>
+        <button type="button" data-discord-login>${t("login")}</button>
         <button type="button" data-discord-open>${t("open")}</button>
         <span data-discord-status role="status">${t("loading")}</span>
       </div>
@@ -44,9 +46,13 @@
     const sync = () => {
       if (!pane.isConnected) return;
       const rect = pane.getBoundingClientRect();
-      root.edex?.webPaneSync?.("discord", "https://discord.com/app", {
+      const modalOpen = [...document.querySelectorAll(".modal_popup")].some(modal => {
+        const style = getComputedStyle(modal);
+        return !modal.hidden && style.display !== "none" && style.visibility !== "hidden";
+      });
+      root.edex?.webPaneSync?.("discord", discordUrl, {
         x: rect.left, y: rect.top, width: rect.width, height: rect.height
-      }, !host.closest(".minimized") && !host.hidden, instance);
+      }, !modalOpen && !host.closest(".minimized") && !host.hidden, instance);
     };
     const observer = new ResizeObserver(sync);
     observer.observe(pane);
@@ -61,6 +67,8 @@
       if (!pane.isConnected) {
         dispose();
         lifecycleObserver.disconnect();
+      } else {
+        sync();
       }
     });
     lifecycleObserver.observe(document.body, { childList: true, subtree: true });
@@ -72,6 +80,12 @@
     host.querySelector("[data-discord-reload]").onclick = () => {
       setStatus("loading");
       root.edex?.webPaneCommand?.("discord", "reload").catch(() => setStatus("failed"));
+    };
+    host.querySelector("[data-discord-login]").onclick = () => {
+      setStatus("loading");
+      discordUrl = "https://discord.com/login";
+      root.edex?.webPaneCommand?.("discord", "navigate", "https://discord.com/login")
+        .catch(() => setStatus("failed"));
     };
     host.querySelector("[data-discord-open]").onclick = () => {
       root.edex?.webPaneCommand?.("discord", "open-external").catch(() => setStatus("failed"));

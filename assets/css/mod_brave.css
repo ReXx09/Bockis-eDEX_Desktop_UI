@@ -1,0 +1,8 @@
+.brave-panel { display:flex; flex-direction:column; height:100%; min-height:0; gap:.45rem; padding:.55rem; box-sizing:border-box; }
+.brave-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; }
+.brave-toolbar button { font:inherit; color:inherit; background:#0005; border:1px solid currentColor; padding:.35em .65em; }
+.brave-toolbar button:disabled { opacity:.45; }
+.brave-toolbar button:not(:disabled):hover,.brave-toolbar button:focus-visible { background:#ffffff20; }
+.brave-toolbar [data-brave-status] { margin-left:auto; color:#8dddeb; }
+.brave-host { position:relative; flex:1 1 200px; min-height:120px; border:1px solid rgba(125,220,255,.35); background:#05080b; display:grid; place-items:center; }
+.brave-host p { max-width:42ch; padding:1rem; text-align:center; color:#8daeb7; }

@@ -295,6 +295,23 @@ window.edexPanelTourProfiles = Object.freeze({
       }
     ]
   },
+  "brave": {
+    "version": 1,
+    "steps": [
+      {
+        "id": "browser",
+        "titleKey": "panelGuide.brave.browser.title",
+        "descriptionKey": "panelGuide.brave.browser.body",
+        "target": "panel"
+      },
+      {
+        "id": "shields",
+        "titleKey": "panelGuide.brave.shields.title",
+        "descriptionKey": "panelGuide.brave.shields.body",
+        "target": "panel"
+      }
+    ]
+  },
   "cassette": {
     "version": 1,
     "steps": [

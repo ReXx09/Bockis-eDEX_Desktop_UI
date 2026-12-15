@@ -29,6 +29,8 @@
         <button type="button" data-media-mode="link" aria-selected="false">${t("linkPlayer")}</button>
         <button type="button" data-youtube-nav="subscriptions">${t("subscriptions")}</button>
         <button type="button" data-youtube-nav="library">${t("library")}</button>
+        <button type="button" data-blocklist-update>${t("blocklistCheck")}</button>
+        <span data-blocklist-status role="status"></span>
       </div>
       <div class="media-web-pane" data-web-pane="youtube" role="application" aria-label="YouTube"></div>
       <div class="media-player"><p>${t("notice")}</p></div>
@@ -55,6 +57,8 @@
     const mixer = get("details");
     const sessions = get("[data-sessions]");
     const refresh = get("[data-refresh]");
+    const blocklistUpdate = get("[data-blocklist-update]");
+    const blocklistStatus = get("[data-blocklist-status]");
     const setMode = mode => {
       const youtube = mode === "youtube";
       youtubePane.hidden = !youtube;
@@ -64,15 +68,39 @@
       });
       syncYoutube();
     };
+    const showBlocklistStatus = data => {
+      if (!blocklistStatus) return;
+      if (data?.updating) blocklistStatus.textContent = t("blocklistChecking");
+      else if (data?.updatedAt) blocklistStatus.textContent = t("blocklistReady") + " · " + data.ruleCount;
+      else blocklistStatus.textContent = t("blocklistBundled");
+    };
+    root.edex?.mediaBlocklistStatus?.().then(showBlocklistStatus).catch(() => {
+      if (blocklistStatus) blocklistStatus.textContent = t("blocklistUnavailable");
+    });
+    blocklistUpdate.onclick = async () => {
+      blocklistUpdate.disabled = true;
+      showBlocklistStatus({ updating: true });
+      try {
+        showBlocklistStatus(await root.edex.mediaBlocklistUpdate());
+      } catch {
+        if (blocklistStatus) blocklistStatus.textContent = t("blocklistFailed");
+      } finally {
+        blocklistUpdate.disabled = false;
+      }
+    };
     host.querySelectorAll("[data-media-mode]").forEach(button => {
       button.onclick = () => setMode(button.dataset.mediaMode);
     });
     const syncYoutube = () => {
       if (!youtubePane.isConnected) return;
       const rect = youtubePane.getBoundingClientRect();
+      const modalOpen = [...document.querySelectorAll(".modal_popup")].some(modal => {
+        const style = getComputedStyle(modal);
+        return !modal.hidden && style.display !== "none" && style.visibility !== "hidden";
+      });
       root.edex?.webPaneSync?.("youtube", "https://www.youtube.com/tv", {
         x: rect.left, y: rect.top, width: rect.width, height: rect.height
-      }, !host.closest(".minimized") && !host.hidden, instance);
+      }, !modalOpen && !host.closest(".minimized") && !host.hidden && !youtubePane.hidden, instance);
     };
     const youtubeObserver = new ResizeObserver(syncYoutube);
     youtubeObserver.observe(youtubePane);
@@ -87,6 +115,8 @@
       if (!youtubePane.isConnected) {
         dispose();
         lifecycleObserver.disconnect();
+      } else {
+        syncYoutube();
       }
     });
     lifecycleObserver.observe(document.body, { childList: true, subtree: true });

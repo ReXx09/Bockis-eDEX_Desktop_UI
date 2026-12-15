@@ -337,6 +337,8 @@ function panelBody(id) {
       return window.mediaPanel.bodyHtml();
     case "discord":
       return window.discordPanel?.bodyHtml?.() || `<div class="path-empty">Discord-Modul nicht geladen</div>`;
+    case "brave":
+      return window.bravePanel?.bodyHtml?.() || `<div class="path-empty">Brave-Modul nicht geladen</div>`;
     case "cassette":
       return window.cassettePanel?.bodyHtml?.() || `<div class="path-empty">磁帶模組未載入</div>`;
     case "ddj":

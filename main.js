@@ -8,6 +8,7 @@ const { execFile, spawn } = require("child_process");
 const path = require("path");
 const os = require("os");
 const fs = require("fs");
+const mediaBlocklist = require("./lib/media-blocklist").create({ userDataPath: app.getPath("userData") });
 const crypto = require("crypto");
 const { escapePsLiteral } = require("./lib/powershell-literal");
 let nodePty = null;
@@ -86,7 +87,7 @@ const hardwareMonitor = createHardwareMonitor({
 });
 useWindowsPerformance(hardwareMonitor.getPerformance);
 require("./lib/media-panel").registerMedia({ ipcMain, requireTrustedWindow, shell, helperPath: () => hardwareMonitor.status().helperPath });
-const webPaneManager = require("./lib/web-pane-manager").register({ ipcMain, requireTrustedWindow, shell });
+const webPaneManager = require("./lib/web-pane-manager").register({ ipcMain, requireTrustedWindow, shell, mediaBlocklist });
 const { createConnect } = require("./lib/touch-portal-connect");
 const { loadConnectPreferences, saveConnectPreferences } = require("./lib/connect-preferences");
 let connectPrefs = null;
@@ -220,6 +221,7 @@ let activeThemePreviewOwnerId = null;
 let themeStudioStore = null;
 const packRegistry = require("./src/renderer/pack-registry");
 let packStore = null;
+let featureBundleStore = null;
 let currentRoot;
 let settings;
 let syncing = false;
@@ -1185,6 +1187,9 @@ if (!gotLock) {
       getSettings: () => settings,
       reservedThemes: () => themeStudioStore.categories().custom
     });
+    featureBundleStore = require("./lib/feature-bundle-store").createStore(app.getPath("userData"), {
+      contentPacks: () => packStore.snapshot()
+    });
     packRegistry.replace(packStore.snapshot());
     configureThemeStore(themeStudioStore);
     settings = loadSettings(app.getPath("userData"));
@@ -1427,6 +1432,7 @@ ipcMain.handle("get-bootstrap", (event) => {
     themes: listThemes(),
     wallpapers: [...WALLPAPERS, ...Object.values(packRegistry.data.wallpapers)],
     contentPacks: packRegistry.data,
+    featureBundles: featureBundleStore?.snapshot() || { installed: [], warnings: [] },
     theme: loadTheme(themeName),
     themeName
   };
@@ -1446,6 +1452,15 @@ require("./lib/pack-ipc").register({
       const themeName = resolveDisplayedThemeName(settings);
       broadcast("settings-updated", { settings, themeName, theme: loadTheme(themeName) });
     }
+  }
+});
+
+require("./lib/feature-bundle-ipc").register({
+  ipcMain, dialog, requireTrustedWindow,
+  store: () => featureBundleStore,
+  contentPacks: () => packStore.snapshot(),
+  changed() {
+    broadcast("feature-bundles-updated", featureBundleStore.snapshot());
   }
 });
 
@@ -4159,6 +4174,30 @@ ipcMain.handle("embed-file-browser", async (event, payload = {}) => {
     hostHwnd: parentHwndOf(event),
     args: ["/n,", "/e,", target],
     processName: "explorer.exe"
+  });
+});
+
+function findBraveExecutable() {
+  if (process.platform !== "win32") return "";
+  const candidates = [
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+    process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+    process.env["PROGRAMFILES(X86)"] && path.join(process.env["PROGRAMFILES(X86)"], "BraveSoftware", "Brave-Browser", "Application", "brave.exe")
+  ].filter(Boolean);
+  return candidates.find(file => fs.existsSync(file)) || "";
+}
+
+ipcMain.handle("brave-launch", async (event, payload = {}) => {
+  requireTrustedWindow(event);
+  const brave = findBraveExecutable();
+  if (!brave) throw new Error("Brave Browser wurde nicht gefunden.");
+  const screenBounds = mapCssBoundsToScreen(event, payload.bounds || {}, resolveEmbedZone(payload));
+  const profileDir = path.join(app.getPath("userData"), "brave-panel-profile");
+  return win32Embed.launchAndDock(brave, screenBounds, {
+    timeoutMs: 20000,
+    hostHwnd: parentHwndOf(event),
+    args: [`--user-data-dir=${profileDir}`, "--new-window", "about:blank"],
+    processName: "brave.exe"
   });
 });
 

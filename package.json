@@ -34,6 +34,7 @@
     "release:checksums": "node scripts/release-tools.js checksums",
     "panel-tour:build": "node scripts/panel-tour-build.js",
     "panel-tour:check": "node scripts/panel-tour-build.js --check",
+    "build-feature-bundle": "node scripts/build-feature-bundle.js",
     "fonts:install": "node scripts/install-optional-fonts.js",
     "fonts:core": "node scripts/ensure-core-fonts.js install",
     "fonts:core:check": "node scripts/ensure-core-fonts.js check",
