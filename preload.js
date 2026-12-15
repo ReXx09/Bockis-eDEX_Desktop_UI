@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("edex", {
   launchHeight,
   launchScale,
   bootstrap: () => ipcRenderer.invoke("get-bootstrap"),
+  storageManager: action => ipcRenderer.invoke("storage-manager", action),
   contentPacks: (action, id, digest) => ipcRenderer.invoke("content-packs", {action, id, digest}),
   onContentPacksUpdated: (fn) => ipcRenderer.on("content-packs-updated", (_event, data) => fn(data)),
   getWindowsColors: () => ipcRenderer.invoke("get-windows-colors"),

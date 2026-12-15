@@ -401,6 +401,39 @@ async function stopAllTerminalSessions() {
 
 const { allowedWallpaper, wallpaperThumbnail } = require("./lib/wallpaper-thumbnail");
 const selectedWallpapers = new WeakMap();
+const storageReports = new WeakMap();
+const storageBusy = new WeakSet();
+ipcMain.handle("storage-manager", async (event, action) => {
+  const win = requireTrustedWindow(event);
+  const sender = event.sender;
+  if (storageBusy.has(sender)) throw Error("Storage scan in progress");
+  const storage = require("./lib/storage-manager");
+  const { protectedWallpapers } = require("./lib/system-desktop");
+  const root = app.getPath("userData");
+  storageBusy.add(sender);
+  try {
+    let result;
+    if (action === "clean") {
+      const report = storageReports.get(sender);
+      storageReports.delete(sender);
+      if (!report?.candidates.length) throw Error("Scan required");
+      const messages = require("./src/locales/" + (["en","de","zh-Hant"].includes(settings.locale) ? settings.locale : "de") + ".json");
+      const choice = await dialog.showMessageBox(win, {
+        type:"warning", title:messages["packs.storage"],
+        message:messages["packs.deleteWarning"],
+        detail:report.summary.eligible + " BMP · " + (report.summary.bytes / 1048576).toFixed(1) + " MiB",
+        buttons:[messages["packs.cancelCleanup"],messages["packs.clean"]],
+        defaultId:0, cancelId:0, noLink:true
+      });
+      requireTrustedWindow(event);
+      if (choice.response === 1) result = await storage.clean(root,protectedWallpapers,report.candidates);
+    } else if (action !== "scan") throw Error("Unknown storage operation");
+    const report = await storage.analyze(root,protectedWallpapers);
+    storageReports.set(sender,report);
+    return { ...report.summary, result };
+  } finally { storageBusy.delete(sender); }
+});
+
 ipcMain.handle("pick-windows-wallpaper", async (event) => {
   requireTrustedWindow(event);
   const win = getSenderWindow(event);

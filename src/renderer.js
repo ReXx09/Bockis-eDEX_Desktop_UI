@@ -9838,6 +9838,7 @@ function openSettings(focusPanel = "") {
     addPanel("dock", translated("settings.nav.dock", "Dock"));
     addPanel("extensions", "Rainmeter");
     const packBody = addPanel("packs", translated("settings.nav.packs","Pakete"));
+    const shortcutBody = addPanel("shortcuts", translated("settings.nav.shortcuts", "Tastenkürzel"));
     const connectBody = addPanel("connect", translated("settings.nav.connect", "Touch Portal Connect"));
     addPanel("windows-sync", "Windows-Synchronisierung");
     const performanceBody = addPanel("performance", translated("settings.nav.performance", "Performance Manager"));
@@ -10036,6 +10037,10 @@ function openSettings(focusPanel = "") {
       }
     });
     modal.__performanceManager = performanceManager;
+    modal.__shortcutSettings = window.edexShortcutSettings?.attach({
+      host: shortcutBody, state, actions: shortcutActions,
+      confirm: showThemedConfirmDialog
+    });
     const connectManager = window.edexConnectManager?.attach?.({ host: connectBody, previewHost: livePreview?.slots?.connect, translate: translated,
       read: () => window.edex.getConnectManagerStatus(), enable: value => window.edex.setConnectManagerEnabled(value),
       copy: () => window.edex.copyConnectManagerToken(), test: () => window.edex.testConnectManager(), preview: () => window.edex.getConnectPreview() });
@@ -10102,7 +10107,7 @@ function openSettings(focusPanel = "") {
       breadcrumb.textContent = `Einstellungen / ${translated(`settings.category.${entry.category.id}`, entry.category.label)}`;
       viewTitle.textContent = translated(entry.button.dataset.i18n, entry.label);
       const local = ["layout","scale-zone","edge-zone","grid","performance"].includes(id);
-      const global = ["language","startup","interface","packs","theme-library","studio-colors","studio-panels"].includes(id);
+      const global = ["language","startup","interface","shortcuts","packs","theme-library","studio-colors","studio-panels"].includes(id);
       viewScope.textContent = local ? translated("settings.ux.scopeMonitor", "Monitorbezogen · Änderungen an diesem Monitor prüfen")
         : global ? translated("settings.ux.scopeGlobal", "Anwendungsweit · Auswirkungen auf andere Monitore beachten")
         : translated("settings.ux.scopeMixed", "Geltungsbereich je Einstellung beachten");
@@ -10110,6 +10115,7 @@ function openSettings(focusPanel = "") {
       if(id==='background')modal.__refreshDesignTheme?.();
       performanceManager?.show(entry.panel === "performance");
       connectManager?.show(entry.panel === "connect");
+      if (entry.panel === "shortcuts") modal.__shortcutSettings?.refresh();
       modal.__packManager?.show(entry.panel === "packs");
       if (entry.panel === "overview") overview?.refresh();
       smartStatus();
@@ -11475,7 +11481,7 @@ function paletteActions(t) {
   const add = (kind, title, keywords, run, id) => {
     const category = t(kind, kind);
     const detail = [category, owners.get(id)].filter(Boolean).join(" · ");
-    entries.push({ title, detail, keywords: detail + " " + keywords, run });
+    entries.push({ actionId: kind + ":" + id, title, detail, keywords: detail + " " + keywords, run });
   };
   const change = run => async () => {
     if (document.getElementById("settingsEditor")) return toast(t("closeSettings"));
@@ -11487,18 +11493,23 @@ function paletteActions(t) {
     performance: "Hardware CPU performance Hintergrundprozesse",
     presets: "Layout workspace Monitor Vorschau Vorlagen",
     connect: "Plugin API Stream Deck Touch Portal Berechtigungen",
+    shortcuts: "Shortcuts Hotkeys Tastenkombinationen Tastenbelegung",
     packs: "Paketverwaltung packages updates",
     background: "wallpaper Hintergrundbild"
   };
   for (const group of settingsNavigationTree()) {
     for (const page of group.children) {
       const title = window.edexI18n?.t?.(settingsNavigationKey(page)) || page.label;
-      add("settings", title, [group.label, page.label, page.id, aliases[page.id]].join(" "), () => openSettings(page.id));
+      add("settings", title, [group.label, page.label, page.id, aliases[page.id]].join(" "), () => openSettings(page.id), page.id);
     }
   }
+  add("settings", window.edexI18n?.t?.("packs.storage") || "Speicherverwaltung", "storage cache bereinigen Speicherplatz", () => {
+    openSettings("packs");
+    document.getElementById("settingsEditor")?.closest(".settings-modal")?.__packManager?.showStorage();
+  }, "storage");
   for (const [id, meta] of Object.entries(PANEL_META)) {
     if (id === "status" || REMOVED_PANELS.has(id) || !panelEnabled(id)) continue;
-    add("panel", panelDisplayTitle(id), id + " " + meta.title + (id === "media" ? " YouTube Mixer Audio Lautstärke" : ""), change(() => revealActionPanel(id)));
+    add("panel", panelDisplayTitle(id), id + " " + meta.title + (id === "media" ? " YouTube Mixer Audio Lautstärke" : ""), change(() => revealActionPanel(id)), id);
   }
   for (const id of state.themes) {
     add("theme", window.edexPacks?.label(id) || id, id, change(() => window.edex.themeStudioActivate(id)), id);
@@ -11512,7 +11523,7 @@ function paletteActions(t) {
     add("package", pack.name, [pack.id, pack.type, ...pack.items.map(item => item.label)].join(" "), () => {
       openSettings("packs");
       document.getElementById("settingsEditor")?.closest(".settings-modal")?.__packManager?.selectInstalled(pack.id);
-    });
+    }, pack.id);
   }
   for (const id of Object.keys(panelLayoutTemplates)) {
     add("templates", panelLayoutTemplateTitle(id), id, () => openPanelLayoutTemplate(id), id);
@@ -11537,21 +11548,19 @@ function actionPaletteRank(entries, query) {
     .map(item => item.entry);
 }
 
-function openActionPalette() {
-  const alreadyOpen = document.getElementById("action-palette");
-  if (alreadyOpen) { alreadyOpen.querySelector("input").focus(); return; }
-  if (document.querySelector("dialog[open]") || liveGridSession) return;
-  window.edexRendererPanels?.closeCardMenus?.();
-  const t = (key, fallback) => window.edexI18n?.t?.(`actionPalette.${key}`) || fallback;
-  const entries = [
-    { title: t("files", "Dateisuche öffnen"), keywords: "Schnellsuche files search", run: () => {
+function shortcutActions() {
+  const t = key => window.edexI18n.t("actionPalette." + key);
+  return [
+    { actionId:"settings", title: t("settings"), run: () => openSettings() },
+    { actionId:"palette", title: t("title"), run: openActionPalette },
+    { actionId:"files", title: t("files", "Dateisuche öffnen"), keywords: "Schnellsuche files search", run: () => {
       if (document.getElementById("settingsEditor")) return toast(t("closeSettings"));
       return revealActionPanel("filesearch");
     } },
-    { title: t("add", "Container hinzufügen"), keywords: "Panels Widgets picker", run: () => openAddPicker() },
+    { actionId:"add", title: t("add", "Container hinzufügen"), keywords: "Panels Widgets picker", run: () => openAddPicker() },
     ...paletteActions(t),
     ...(state.settings.presets || []).map(preset => ({
-      title: preset.name, detail: t("presets"), keywords: t("presets", "Presets und Vorlagen"), run: () => {
+      actionId: "preset:" + preset.name, title: preset.name, detail: t("presets"), keywords: t("presets", "Presets und Vorlagen"), run: () => {
         openSettings("presets");
         const select = document.getElementById("set-preset");
         if (!select) return;
@@ -11560,6 +11569,15 @@ function openActionPalette() {
       }
     }))
   ];
+}
+
+function openActionPalette() {
+  const alreadyOpen = document.getElementById("action-palette");
+  if (alreadyOpen) { alreadyOpen.querySelector("input").focus(); return; }
+  if (document.querySelector("dialog[open]") || liveGridSession) return;
+  window.edexRendererPanels?.closeCardMenus?.();
+  const t = (key, fallback) => window.edexI18n?.t?.(`actionPalette.${key}`) || fallback;
+  const entries = shortcutActions().filter(entry => entry.actionId !== "palette");
   const previous = document.activeElement;
   const dialog = document.createElement("dialog");
   dialog.id = "action-palette";
@@ -11632,18 +11650,21 @@ function openActionPalette() {
 }
 
 window.addEventListener("keydown", event => {
-  if (event.isComposing || !event.ctrlKey || !event.shiftKey || event.altKey || event.key.toLowerCase() !== "p") return;
+  if (event.target?.closest?.("[data-shortcut-capture]") || !state.settings || liveGridSession ||
+      document.querySelector("dialog[open]")) return;
+  const keys = window.edexShortcuts;
+  const actionId = keys.resolve(event, state.settings.keyboardShortcuts || keys.defaults);
+  if (!actionId) return;
+  if (actionId !== "settings" && actionId !== "palette" && document.querySelector(".modal_popup")) return;
   event.preventDefault();
   event.stopPropagation();
-  if (!event.repeat) openActionPalette();
+  if (event.repeat) return;
+  if (actionId === "settings") return openSettings();
+  if (actionId === "palette") return openActionPalette();
+  const entry = shortcutActions().find(item => item.actionId === actionId);
+  if (!entry) return toast(window.edexI18n.t("shortcuts.unavailable"));
+  Promise.resolve().then(entry.run).catch(error => toast(error?.message || window.edexI18n.t("actionPalette.failed")));
 }, true);
-
-window.addEventListener("keydown", (event) => {
-  if (event.key === "F10" || (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "s")) {
-    event.preventDefault();
-    openSettings();
-  }
-});
 
 (async function start() {
   bindUiErrorLogging();

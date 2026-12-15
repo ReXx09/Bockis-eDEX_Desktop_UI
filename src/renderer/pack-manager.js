@@ -94,6 +94,55 @@
     toolbar.append(open,online);
     host.append(toolbar,el('p','settings-view-help',t('help')),tabs,origin,status,list);
     if(!previewHost)host.append(detail);
+    let report;
+    const storage = button(t("storage"),showStorage);
+    toolbar.append(storage);
+    const format = bytes => bytes < 1073741824 ? size(bytes) :
+      (bytes / 1073741824).toLocaleString(undefined,{maximumFractionDigits:2})+" GiB";
+    function showStorage() {
+      if (busy) return;
+      view = "storage";
+      report = null;
+      scan("scan");
+    }
+    async function scan(action) {
+      if (busy) return;
+      busy = true;
+      status.textContent = t("working");
+      render();
+      try {
+        report = await root.edex.storageManager(action);
+        status.textContent = report.result
+          ? t("released")+" "+format(report.result.bytes)+" · "+report.result.removed+" BMP · "+t("skipped")+" "+report.result.skipped
+          : "";
+      } catch {
+        report = null;
+        status.textContent = t("scanError");
+      } finally { busy = false; render(); }
+    }
+    function renderStorage() {
+      list.replaceChildren();
+      detail.replaceChildren();
+      origin.textContent = t("storageHelp");
+      const controls = el("div","pack-toolbar");
+      controls.append(button(t("analyze"),showStorage));
+      list.append(controls);
+      detail.append(el("h3","",t("storage")));
+      if (report) {
+        const groups = [
+          ["legacy",report.legacy],["wallCache",report.wallpapers],
+          ["installedBytes",report.packages],["browserCache",report.cache+report.gpu]
+        ];
+        for (const [label,bytes] of groups) {
+          const row = el("div","pack-storage-row");
+          row.append(el("span","",t(label)),el("strong","",format(bytes)));
+          detail.append(row);
+        }
+        detail.append(el("p","pack-meta",t("eligible")+" "+report.eligible+" / "+report.count+" BMP · "+format(report.bytes)));
+        if (report.blocked) detail.append(el("p","pack-status",t("scanError")));
+        if (!report.blocked && report.eligible) controls.append(button(t("clean"),()=>scan("clean")));
+      }
+    }
     function summary(row) {
       const area=el('div','pack-sample pack-cover');
       if(row.cover)area.append(image('data:image/png;base64,'+row.cover));
@@ -102,6 +151,16 @@
     }
     function render() {
       if(!active)return;
+      storage.setAttribute("aria-pressed",String(view==="storage"));
+      type.hidden = view==="storage";
+      for (const field of host.querySelectorAll("button,select")) field.disabled=busy;
+      host.setAttribute("aria-busy",String(busy));
+      if (view==="storage") {
+        for(const tab of Object.values(switches))tab.setAttribute("aria-pressed","false");
+        renderStorage();
+        for(const field of list.querySelectorAll("button")) field.disabled=busy;
+        return;
+      }
       const local=reg.data.installed, remote=source?.catalog.packs||[];
       const current=id=>local.find(p=>p.id===id);
       const update=p=>current(p.id) && newer(p.version,current(p.id).version);
@@ -184,6 +243,7 @@
       }finally{busy=false;render();}
     }
     return {
+      showStorage,
       selectInstalled(id) {
         if (busy || !reg.data.installed.some(pack => pack.id === id)) return;
         type.value = 'all';

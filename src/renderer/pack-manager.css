@@ -25,3 +25,6 @@
 .pack-bars i{height:.22rem}
 .pack-icon-strip{display:flex;flex-wrap:wrap;gap:.38rem;margin-top:.4rem}
 .pack-icon-strip img{height:1.8rem;width:1.8rem;object-fit:contain}
+
+.pack-storage-row{display:flex;justify-content:space-between;gap:1em;border-bottom:1px solid currentColor;padding:.75em 0;flex-wrap:wrap}
+.pack-storage-row strong{font-variant-numeric:tabular-nums}
