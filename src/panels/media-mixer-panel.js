@@ -2,6 +2,7 @@
   "use strict";
   const t = key => root.edexI18n.t("mediaMixer." + key);
   const selectionKey = "bockis.mixer.renderOutput";
+  const inputSelectionKey = "bockis.mixer.renderInput";
   const isMusicBus = output => /^(?:music|musik)\b.*\belgato\b/i.test(output.name);
   function chooseOutput(outputs, selected, previous, keepMusic) {
     const manual = outputs.find(item => item.id === selected);
@@ -104,7 +105,7 @@
       const key = JSON.stringify(inputs.map(({id,name})=>[id,name]));
       if (key === inputKey) return;
       inputKey = key;
-      const previous = input.value;
+      const previous = input.value || localStorage.getItem(inputSelectionKey) || "";
       input.replaceChildren(new Option(t("useOutput"),""), ...inputs.map(item=>new Option(item.name,item.id)));
       input.value = inputs.some(device=>device.id===previous) ? previous : "";
       if (input.value !== previous) input.onchange();
@@ -331,6 +332,8 @@
     };
     input.onchange = () => {
       input.classList.toggle("is-monitoring", !!input.value);
+      if (input.value) localStorage.setItem(inputSelectionKey, input.value);
+      else localStorage.removeItem(inputSelectionKey);
       lastSound = performance.now();
       nextRetry = 0;
       spectrumPeaks = [];

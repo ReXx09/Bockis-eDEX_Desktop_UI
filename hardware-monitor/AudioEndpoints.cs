@@ -5,6 +5,7 @@ using System.Text;
 
 internal sealed class AudioEndpoints : IDisposable
 {
+    private const int SessionRefreshIntervalMs = 5000;
     internal static string Key(string value) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
@@ -93,7 +94,10 @@ internal sealed class AudioEndpoints : IDisposable
             LastRead = Environment.TickCount64;
             if (LastRead >= nextRefresh)
             {
-                nextRefresh = LastRead + 1500;
+                // Rebuilding COM audio-session wrappers is noticeably more
+                // expensive than reading the loopback FFT. Keep it out of the
+                // spectrum cadence while still discovering new applications.
+                nextRefresh = LastRead + SessionRefreshIntervalMs;
                 Refresh();
             }
             var peaks = new Dictionary<string, float>();
