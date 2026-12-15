@@ -991,8 +991,8 @@ async function checkForUpdates(source = "manual") {
         currentVersion,
         latestVersion: release.version,
         updateAvailable: comparison > 0,
-        installable: Boolean(publisher),
-        manualReason: autoCandidate && !publisher ? "signature" : "",
+        installable: autoCandidate && Boolean(release.installer),
+        manualReason: autoCandidate && !publisher ? "unsigned" : "",
         release
       };
       lastUpdatePublisher = publisher;
@@ -1054,7 +1054,7 @@ async function installUpdate() {
   if (pendingUpdateInstaller) return { ok: true, version: pendingUpdateInstaller.version };
   const result = lastUpdateResult;
   const publisher = lastUpdatePublisher;
-  if (!result?.installable || !result.release?.installer || !publisher) throw new Error("Kein installierbares Update verfügbar");
+  if (!result?.installable || !result.release?.installer) throw new Error("Kein installierbares Update verfügbar");
   updateInstallInFlight = (async () => {
     let lastPercent = -1;
     let directory;
@@ -1070,7 +1070,7 @@ async function installUpdate() {
           broadcast("update-install-progress", { phase: "download", percent, received, total, version: result.latestVersion });
         }
       });
-      if (await readAuthenticodeFingerprint(file) !== publisher) {
+      if (publisher && await readAuthenticodeFingerprint(file) !== publisher) {
         if (lastUpdateResult === result) {
           lastUpdateResult = { ...result, installable: false, manualReason: "signature" };
           broadcast("update-check-result", lastUpdateResult);

@@ -1884,6 +1884,19 @@ async function runBootUpdate(log, { skipPromise, bootText, setInstalling, action
   };
   let choice;
   while ((choice = await choose()) === "install") {
+    if (result.manualReason === "unsigned") {
+      const accepted = await showThemedConfirmDialog({
+        title: bootText("unsignedUpdateTitle", "Unsigniertes Update"),
+        message: bootText("unsignedUpdateMessage", "Der Installer ist nicht digital signiert. Nur fortfahren, wenn du diesem GitHub-Release vertraust. BOCKIS wird beendet und neu gestartet. Jetzt fortfahren?"),
+        confirmLabel: bootText("install", "Installieren"),
+        cancelLabel: bootText("updateSkipAction", "Überspringen"),
+        variant: "warning"
+      });
+      if (!accepted) {
+        choice = "later";
+        break;
+      }
+    }
     setInstalling(true);
     actions.hidden = true;
     downloadStep.update({ percent: 0, detailText: "" });
@@ -2598,6 +2611,9 @@ function updateResultText(result) {
   if (!result?.ok) return `Prüfung fehlgeschlagen: ${result?.error || ""}`;
   if (!result.updateAvailable) return "Keine neue Version verfügbar";
   const version = result.latestVersion;
+  if (result.manualReason === "unsigned") {
+    return updateText("unsignedAvailable", `Neue Version ${version} verfügbar – unsignierter Installer`, { version });
+  }
   if (result.manualReason === "signature") {
     return updateText("manualSignature", `Version ${version} über GitHub Releases laden. Die Automatik erfordert passende Codesignaturen.`, { version });
   }
@@ -2650,9 +2666,16 @@ async function promptUpdateInstall(result) {
   const version = result.latestVersion;
   if (updateInstalling || shutdownInProgress || updatePromptedVersions.has(version)) return;
   updatePromptedVersions.add(version);
+  const unsigned = result.manualReason === "unsigned";
   const accepted = await showThemedConfirmDialog({
-    title: updateText("promptTitle", "Update verfügbar"),
-    message: updateText("promptMessage", `BOCKIS ${version} ist verfügbar (installiert: ${result.currentVersion}). Jetzt herunterladen und installieren? BOCKIS wird dafür beendet und der Installer gestartet.`, { version, current: result.currentVersion }),
+    title: updateText(unsigned ? "unsignedPromptTitle" : "promptTitle", "Update verfügbar"),
+    message: updateText(
+      unsigned ? "unsignedPromptMessage" : "promptMessage",
+      unsigned
+        ? `BOCKIS ${version} ist verfügbar. Der Installer ist nicht digital signiert. Nur fortfahren, wenn du diesem GitHub-Release vertraust. Jetzt herunterladen und installieren? BOCKIS wird dafür beendet.`
+        : `BOCKIS ${version} ist verfügbar (installiert: ${result.currentVersion}). Jetzt herunterladen und installieren? BOCKIS wird dafür beendet und der Installer gestartet.`,
+      { version, current: result.currentVersion }
+    ),
     confirmLabel: updateText("install", "Jetzt installieren"),
     cancelLabel: updateText("later", "Später"),
     variant: "update"

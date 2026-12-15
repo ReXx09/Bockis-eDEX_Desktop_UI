@@ -35,15 +35,14 @@ function updateHandlers(fetchLatestRelease, readAuthenticodeFingerprint = async 
   return { context, events, invoke: (channel) => handlers.get(channel)({}) };
 }
 
-test("an unsigned installed application offers the release as a manual update", async () => {
+test("an unsigned installed application offers the release with an explicit warning", async () => {
   const { invoke, context } = updateHandlers(async () => ({ version: "1.2.11.0", installer: {} }), async () => "");
   const result = await invoke("check-for-updates");
   assert.equal(result.ok, true);
   assert.equal(result.updateAvailable, true);
-  assert.equal(result.installable, false);
-  assert.equal(result.manualReason, "signature");
+  assert.equal(result.installable, true);
+  assert.equal(result.manualReason, "unsigned");
   assert.equal(context.lastUpdatePublisher, "");
-  await assert.rejects(invoke("install-update"), /Kein installierbares Update/);
 });
 
 test("a downloaded installer must match the installed publisher before shutdown is scheduled", async () => {

@@ -106,9 +106,14 @@
         const style = getComputedStyle(modal);
         return !modal.hidden && style.display !== "none" && style.visibility !== "hidden";
       });
+      const visible = rect.width >= 1 && rect.height >= 1
+        && !modalOpen
+        && !host.closest(".minimized")
+        && !host.hidden
+        && !youtubePane.hidden;
       root.edex?.webPaneSync?.("youtube", "https://www.youtube.com/tv", {
         x: rect.left, y: rect.top, width: rect.width, height: rect.height
-      }, !modalOpen && !host.closest(".minimized") && !host.hidden && !youtubePane.hidden, instance);
+      }, visible, instance);
     };
     const youtubeObserver = new ResizeObserver(syncYoutube);
     youtubeObserver.observe(youtubePane);

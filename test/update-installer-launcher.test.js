@@ -76,9 +76,14 @@ test("update installer launch rejects when elevation fails", async () => {
   await assert.rejects(started, /Administratorrechten gestartet werden.*canceled by the user/);
 });
 
-test("launch is refused before spawning when expected integrity or publisher data is missing", async () => {
+test("launch is refused before spawning when expected integrity data is missing", async () => {
   const good = updateFixture("C:\\Temp\\Setup.exe");
   const spawnProcess = () => assert.fail("The launcher must not spawn");
-  await assert.rejects(launchElevatedUpdateInstaller({ ...good, publisher: "" }, "C:\\Apps\\BOCKIS", { spawnProcess }), /Herausgeber/);
   await assert.rejects(launchElevatedUpdateInstaller({ ...good, installer: { size: 15 } }, "C:\\Apps\\BOCKIS", { spawnProcess }), /Prüfsumme/);
+});
+
+test("unsigned launch verifies that the installer is actually unsigned", () => {
+  const command = buildElevatedLaunchCommand({ ...updateFixture("C:\\Temp\\Setup.exe"), publisher: "" }, "C:\\Apps\\BOCKIS", "C:\\Windows");
+  const script = Buffer.from(command.args[command.args.length - 1], "base64").toString("utf16le");
+  assert.match(script, /\$signature\.Status -ne 'NotSigned'/);
 });

@@ -77,7 +77,7 @@ Electron Builder, nachdem der explizite Rebuild und Ladetest erfolgreich waren.
 
 ## Signierter Windows-Build für automatische Updates
 
-Für den automatischen Start eines Updates prüft BOCKIS die Authenticode-Signaturen der installierten Anwendung und der fertigen Setup-EXE. Beide müssen gültig sein und dasselbe Zertifikat verwenden. Unsignierte Builds und der erste Wechsel auf ein neues Zertifikat verwenden den Download über GitHub Releases.
+Für signierte Builds prüft BOCKIS die Authenticode-Signaturen der installierten Anwendung und der fertigen Setup-EXE. Beide müssen gültig sein und dasselbe Zertifikat verwenden. Unsignierte Builds können ebenfalls automatisch aktualisiert werden, benötigen aber vor dem Download eine ausdrückliche Warnbestätigung. Der Installer wird weiterhin ausschließlich über GitHub bezogen und vor dem Start anhand von Größe, SHA-256/SHA-512-Prüfsumme, Produktname und Version geprüft. Ein unerwartet signierter Installer wird im unsignierten Fallback abgelehnt.
 
 Mit einem Codesignaturzertifikat im Windows-Zertifikatspeicher des Build-Benutzers lässt sich der Build in PowerShell signieren. Verwende den Fingerabdruck des Zertifikats und den absoluten Pfad zu `signtool.exe` aus dem Windows SDK.
 
