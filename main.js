@@ -96,7 +96,7 @@ const audioHelperPath = () => hardwareMonitor.status().helperPath;
 const audioWorker = require("./lib/audio-worker").createAudioWorker(audioHelperPath);
 const mixerCommand = command => audioWorker.request(media.mixerArgs(command));
 media.registerMedia({ ipcMain, requireTrustedWindow, shell, helperPath:audioHelperPath,
-  executeMixer:(_file, command) => mixerCommand(command), readSpectrum:audioWorker.spectrum });
+  executeMixer:(_file, command) => mixerCommand(command), readSpectrum:audioWorker.spectrum, readAudio:audioWorker.request });
 const nowPlaying = require("./lib/now-playing").registerNowPlaying({ ipcMain, requireTrustedWindow });
 const awake = require("./lib/awake-manager").registerAwake({ ipcMain, requireTrustedWindow, powerSaveBlocker });
 const webPaneManager = require("./lib/web-pane-manager").register({ ipcMain, requireTrustedWindow, shell, mediaBlocklist });
@@ -1414,6 +1414,7 @@ if (!gotLock) {
 
 ipcMain.handle("get-bootstrap", (event) => {
   requireTrustedWindow(event);
+  if (!settings) settings = loadSettings(app.getPath("userData"));
   const win = getSenderWindow(event);
   const displayId = getWindowDisplayId(win);
   const display = findDisplay(displayId);

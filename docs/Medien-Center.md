@@ -18,6 +18,15 @@ HTTPS wird empfohlen. Für eine private IPv4-Adresse wie `http://192.168.1.20:45
 
 Falls die Verbindung fehlschlägt, die endgültige Adresse ohne Weiterleitung und das Zertifikat prüfen. Der Server oder Reverse Proxy muss die [Subsonic-Schnittstelle von Navidrome](https://www.navidrome.org/docs/developers/subsonic-api/) mit POST-Anfragen unter `/rest` unterstützen.
 
+## Musik-Mixer mit Wave Link und EarTrumpet
+
+- Unter **Ausgang** das Wiedergabegerät wählen, an das Windows oder EarTrumpet die Musik schickt. Bei Wave Link ist das häufig **Music (Elgato Virtual Audio)**. Die Kanalregler steuern die Windows-Sitzungen dieses Ausgangs. BOCKIS speichert die Auswahl lokal.
+- **Automatisch** bevorzugt einen aktiven Elgato-Musikkanal und nutzt sonst das Standardgerät. Bei kurzen Pausen bleibt der Musikkanal ausgewählt.
+- **Eingang** auf **Aus – Ausgang messen** lassen, um das Spektrum des ausgewählten Ausgangs zu sehen. Für ein Summensignal stattdessen beispielsweise **Stream Mix** oder **Monitor Mix** wählen. Dann zeigt das Spektrum diesen Eingang, während die Kanalregler beim gewählten Ausgang bleiben.
+- Ein Eingang wird erst nach Auswahl aktiviert. Das Spektrum verarbeitet die Audiodaten im Arbeitsspeicher. Beim Ausblenden des Mixers wird die Messung angehalten. Die Eingangswahl wird nicht auf der Festplatte gespeichert.
+
+Die Auswahllisten ändern keine Standardgeräte und keine App-Zuordnungen. Die Windows-Titelanzeige kann auch dann einen Titel zeigen, wenn das gewählte Gerät keinen Ton ausgibt.
+
 ## Discord
 
 Im Discord-Panel unter **⋯ → Panel-Setup öffnen → Allgemein → Gerätezugriff** Mikrofon und Kamera getrennt auswählen und speichern. Beide Freigaben sind anfangs ausgeschaltet. Sie gelten für die Hauptseite von `https://discord.com` im jeweiligen Panel. Beim Entziehen einer Freigabe lädt BOCKIS Discord neu und beendet einen aktiven Anruf. Beim Schließen des Panels verfallen die Gerätefreigaben. Der Anmeldestatus bleibt davon unabhängig.

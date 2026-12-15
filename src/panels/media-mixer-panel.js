@@ -1,18 +1,35 @@
 (function (root) {
   "use strict";
   const t = key => root.edexI18n.t("mediaMixer." + key);
-  let sequence = 0;
+  const selectionKey = "bockis.mixer.renderOutput";
+  const isMusicBus = output => /^(?:music|musik)\b.*\belgato\b/i.test(output.name);
+  function chooseOutput(outputs, selected, previous, keepMusic) {
+    const manual = outputs.find(item => item.id === selected);
+    if (manual) return manual;
+    const standard = outputs.find(item=>item.isDefault) || outputs[0];
+    const music = outputs.find(item=>isMusicBus(item) && item.peak > 0.0001);
+    if (music) return music;
+    const last = outputs.find(item=>item.id === previous && isMusicBus(item));
+    if (last && (keepMusic || !(standard?.peak > 0.0001))) return last;
+    return standard;
+  }
 
   function bodyHtml() {
     return `<div class="media-mixer-panel">
       <div class="media-mixer-head">
-        <strong>MIXER // 4 CHANNELS</strong><i aria-hidden="true"></i><span data-mixer-status role="status">[ ${t("loading").toUpperCase()} ]</span>
+        <strong data-mixer-count>MIXER</strong><i aria-hidden="true"></i><span data-mixer-status role="status">[ ${t("loading").toUpperCase()} ]</span>
       </div>
       <div class="media-mixer-toolbar">
         <button type="button" data-mixer-refresh>${t("refresh")}</button>
         <button type="button" data-mixer-toggle disabled aria-label="${t("play")}">▶</button>
         <button type="button" data-mixer-previous disabled aria-label="${t("previous")}">⏮</button>
         <button type="button" data-mixer-next disabled aria-label="${t("next")}">⏭</button>
+        <label class="media-mixer-output" title="${t("inputHelp")}"><span>${t("input")}</span>
+          <select data-mixer-input aria-label="${t("input")}"><option value="">${t("useOutput")}</option></select>
+        </label>
+        <label class="media-mixer-output" title="${t("outputHelp")}"><span>${t("output")}</span>
+          <select data-mixer-output aria-label="${t("output")}"></select>
+        </label>
       </div>
       <div class="media-mixer-now-playing">
         <div class="media-mixer-cover" data-mixer-cover aria-hidden="true"></div>
@@ -23,7 +40,10 @@
           </div>
         </div>
       </div>
-      <canvas class="media-mixer-spectrum" data-mixer-spectrum aria-label="${t("spectrum")}"></canvas>
+      <div class="media-mixer-visual">
+        <canvas class="media-mixer-spectrum" data-mixer-spectrum aria-label="${t("spectrum")}"></canvas>
+        <span data-mixer-signal hidden></span>
+      </div>
       <div class="media-mixer-channels" data-mixer-channels></div>
       <details class="media-server-connection">
         <summary>${t("serverConnection")}</summary>
@@ -58,9 +78,18 @@
     };
     const serverStatus = host.querySelector("[data-mixer-server-status]");
     const refresh = host.querySelector("[data-mixer-refresh]");
-    const instance = "media-mixer-" + (++sequence);
+    const input = host.querySelector("[data-mixer-input]");
+    let inputKey = "", measuring = false;
+    const output = host.querySelector("[data-mixer-output]");
+    const signal = host.querySelector("[data-mixer-signal]");
+    const counter = host.querySelector("[data-mixer-count]");
+    let preferred = localStorage.getItem(selectionKey) || "";
+    let actual = "", devices = [], deviceKey = "", lastMusic = 0;
+    let readingLevels = false, meterTimer, nextRetry = 0, lastSound = 0;
+    let visible = !!root.edexSurfaces.measure(host);
+    const meters = new Map();
     let active = true;
-    const interacting = () => !!host.querySelector("input[type=range]:active, button:active");
+    const interacting = () => !!host.querySelector("input[type=range]:active, button:active, select:active");
     const paused = () => !active || document.hidden || !host.isConnected || host.hidden || !!host.closest(".minimized") || interacting();
     let timer;
     let loading = false;
@@ -71,7 +100,43 @@
     host.querySelector("[data-mixer-server-url]").value = savedUrl;
 
     if (savedUrl) serverStatus.textContent = t("serverConnected");
-    const render = rows => {
+    function refreshInputs(inputs) {
+      const key = JSON.stringify(inputs.map(({id,name})=>[id,name]));
+      if (key === inputKey) return;
+      inputKey = key;
+      const previous = input.value;
+      input.replaceChildren(new Option(t("useOutput"),""), ...inputs.map(item=>new Option(item.name,item.id)));
+      input.value = inputs.some(device=>device.id===previous) ? previous : "";
+      if (input.value !== previous) input.onchange();
+    }
+    function selectDevice() {
+      const now = performance.now();
+      const device = chooseOutput(devices, preferred, actual, now-lastMusic < 4500);
+      if (device && isMusicBus(device) && device.peak > 0.0001) lastMusic = now;
+      const selection = devices.some(entry=>entry.id===preferred) ? preferred : "";
+      const key = JSON.stringify([selection, device?.id, devices.map(({id,name})=>[id,name])]);
+      if (key !== deviceKey) {
+        deviceKey = key;
+        const label = selection || !device ? t("auto") : t("auto") + " · " + device.name;
+        output.replaceChildren(new Option(label,""),...devices.map(item=>new Option(item.name,item.id)));
+        output.value = selection;
+        output.title = device?.name || t("unavailable");
+      }
+      if (actual === (device?.id || "")) return;
+      if (!device) releaseLevels();
+      actual = device?.id || "";
+      channels.replaceChildren();
+      meters.clear();
+      spectrumPeaks = [];
+      renderSpectrum([]);
+      signal.hidden = true;
+      lastSound = now;
+      nextRetry = 0;
+      void readLevels();
+    }
+    const render = (rows, endpoint) => {
+      counter.textContent = "MIXER // " + rows.length + " " + t("channels").toUpperCase();
+      meters.clear();
       const stale = new Map(Array.from(channels.children, node => [node.dataset.session, node]));
       for (const row of rows) {
         const channel = stale.get(row.id) || document.createElement("article");
@@ -91,13 +156,15 @@
         const volume = Math.max(0, Math.min(100, Number(row.volume) || 0));
         slider.value = String(volume);
         channel.querySelector("output").value = volume + "%";
-        channel.querySelector("i").style.height = Math.round(peak * 100) + "%";
+        const bar = channel.querySelector("i");
+        meters.set(row.id, bar);
+        if (!channel.parentElement) bar.style.height = Math.round(peak * 100) + "%";
         channel.querySelector("[data-mute]").dataset.muted = String(row.mute === true);
         slider.oninput = () => { channel.querySelector("output").value = slider.value + "%"; };
-        slider.onchange = () => root.edex.mediaMixer({ id: row.id, action: "volume", value: Number(slider.value) }).then(load).catch(() => {
+        slider.onchange = () => root.edex.mediaMixer({ id: row.id, action: "volume", value: Number(slider.value) }, endpoint).then(() => load()).catch(() => {
           setMixerStatus("error");
         });
-        channel.querySelector("[data-mute]").onclick = () => root.edex.mediaMixer({ id: row.id, action: "mute", value: !row.mute }).then(load).catch(() => {
+        channel.querySelector("[data-mute]").onclick = () => root.edex.mediaMixer({ id: row.id, action: "mute", value: !row.mute }, endpoint).then(() => load()).catch(() => {
           setMixerStatus("error");
         });
         if (!channel.parentElement) channels.append(channel);
@@ -139,6 +206,44 @@
       });
       spectrumPeaks.length = values.length;
     };
+    function showSignal(message) {
+      if (signal.hidden !== !message) signal.hidden = !message;
+      if (signal.textContent !== message) signal.textContent = message;
+    }
+    function releaseLevels() {
+      if (!measuring) return;
+      measuring = false;
+      root.edex.mediaReleaseLevels().catch(() => {});
+    }
+    function checkVisibility() {
+      visible = !document.hidden && !!root.edexSurfaces.measure(host);
+      if (!visible) releaseLevels();
+    }
+    async function readLevels() {
+      if (!active || !host.isConnected || document.hidden || !visible || !actual ||
+          readingLevels || performance.now() < nextRetry) return;
+      const endpoint = actual, source = input.value;
+      readingLevels = measuring = true;
+      try {
+        const {bands,peaks} = await root.edex.mediaLevels(endpoint, source);
+        if (!active || !visible || endpoint !== actual || source !== input.value) return;
+        renderSpectrum(bands);
+        for (const [id, bar] of meters) {
+          const value = Math.min(1,Math.max(0,Number(peaks[id]) || 0));
+          const height = Math.round(Math.sqrt(value) * 100) + "%";
+          if (bar.style.height !== height) bar.style.height = height;
+        }
+        if (bands.some(level=>level > 0)) lastSound = performance.now();
+        showSignal(performance.now()-lastSound > 2300 ? t("silent") : "");
+      } catch {
+        if (active && endpoint === actual && source === input.value) {
+          nextRetry = performance.now() + 1500;
+          renderSpectrum([]);
+          for (const bar of meters.values()) bar.style.height = "0%";
+          showSignal(t("unavailable"));
+        }
+      } finally { readingLevels = false; }
+    }
     const renderNowPlaying = reading => {
       const session = reading?.session;
       nowPlayingStatus.textContent = session?.title || t("noTrack");
@@ -185,18 +290,24 @@
     };
     const load = async ({ silent = false } = {}) => {
       if (paused() || loading) return;
-      if (silent && !root.edexSurfaces.measure(host)) return;
+      if (silent && !visible) return;
       loading = true;
       refresh.disabled = true;
       if (!silent) setMixerStatus("loading");
       try {
-        const rows = await root.edex.mediaMixer();
+        const [outputs, inputs] = await Promise.all([root.edex.mediaOutputs(),root.edex.mediaInputs()]);
         if (paused()) return;
-        render(rows);
+        devices = outputs;
+        refreshInputs(inputs);
+        selectDevice();
+        const endpoint = actual;
+        if (!endpoint) { showSignal(t("unavailable")); setMixerStatus("error"); return; }
+        const rows = await root.edex.mediaMixer(null, endpoint);
+        if (paused() || endpoint !== actual) return;
+        render(rows, endpoint);
         const reading = await root.edex.mediaNowPlaying();
         if (paused()) return;
         renderNowPlaying(reading);
-        try { renderSpectrum(await root.edex.mediaSpectrum()); } catch { renderSpectrum([]); }
         setMixerStatus("ready");
         hasLoaded = true;
       } catch {
@@ -218,6 +329,21 @@
       localStorage.setItem("bockis.mediaServer.url", url);
       serverStatus.textContent = t("serverConnected");
     };
+    input.onchange = () => {
+      input.classList.toggle("is-monitoring", !!input.value);
+      lastSound = performance.now();
+      nextRetry = 0;
+      spectrumPeaks = [];
+      renderSpectrum([]);
+      releaseLevels();
+      void readLevels();
+    };
+    output.onchange = () => {
+      preferred = output.value;
+      localStorage.setItem(selectionKey, preferred);
+      selectDevice();
+      void load();
+    };
     refresh.onclick = load;
     nowPlayingControls.toggle.onclick = () => runNowPlayingAction("playPause");
     nowPlayingControls.previous.onclick = () => runNowPlayingAction("previous");
@@ -225,17 +351,18 @@
     nowPlayingSeek.onchange = () => runNowPlayingAction("seek:" + nowPlayingSeek.value);
     load();
     timer = setInterval(() => load({ silent: true }), 1500);
-    const observer = new MutationObserver(() => {
-      if (!host.isConnected) {
-        active = false;
-        clearInterval(timer);
-        observer.disconnect();
-      }
+    meterTimer = setInterval(readLevels, 100);
+    document.addEventListener("visibilitychange", checkVisibility);
+    root.edexSurfaces.watch(host, checkVisibility, () => {
+      active = false;
+      document.removeEventListener("visibilitychange", checkVisibility);
+      releaseLevels();
+      clearInterval(timer);
+      clearInterval(meterTimer);
     });
-    observer.observe(document.body, { childList: true, subtree: true });
   }
 
-  const api = { bind, bodyHtml };
+  const api = { bind, bodyHtml, chooseOutput };
   if (typeof module === "object") module.exports = api;
   else root.mediaMixerPanel = api;
 })(globalThis);

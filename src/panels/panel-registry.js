@@ -588,13 +588,22 @@ function escapeHtml(text) {
 const HUD_HIT_SEL = ".hud-card, .path-card, .program-card, .desktop-card, .card-menu, .task-dock-context-menu, .color-palette, .snap-layout-picker, #fab-bar, .modal_popup, .round-fab, .toast, .bockis-panel-tour, .bockis-first-run, .bockis-desktop-tour, dialog[open]";
 
 function hasUiHold() {
-  return document.body.classList.contains("is-ui-hold")
-    || document.body.classList.contains("is-ui-hold-temporary")
-    || Boolean(document.querySelector("dialog[open]"));
+  if (document.body.classList.contains("is-ui-hold")
+      || document.body.classList.contains("is-ui-hold-temporary")) return true;
+  return [
+    ".card-menu", ".task-dock-context-menu", ".color-palette", ".snap-layout-picker",
+    ".live-grid-overlay", "#edge-panel-focus-shade", ".bockis-panel-tour",
+    ".bockis-first-run", ".bockis-desktop-tour", "dialog[open]"
+  ].some(selector => Boolean(document.querySelector(selector)));
 }
 
 function pointHitsHud(x, y) {
   if (hasUiHold()) return true;
+  for (const node of document.querySelectorAll("[data-web-pane], [data-media-browser], [data-brave-host]")) {
+    if (node.hidden) continue;
+    const r = node.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+  }
   try {
     const stack = document.elementsFromPoint(x, y) || [];
     for (const el of stack) {

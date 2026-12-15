@@ -166,7 +166,12 @@
     };
     watchers.add(check);
     if (!observer) {
-      observer = new MutationObserver(schedule);
+      observer = new MutationObserver(changes => {
+        // Meter heights change continuously without moving or covering a surface.
+        if (changes?.length && changes.every(change => change.attributeName === "style" &&
+            change.target.matches?.(".media-mixer-meter > i"))) return;
+        schedule();
+      });
       observer.observe(document.body, {subtree:true, childList:true, attributes:true,
         attributeFilter:["hidden","style","class","open"]});
       document.addEventListener("scroll", schedule, true);

@@ -13,7 +13,11 @@ const launchHeight = Number(argValue("--edex-height=") || 0);
 const launchScale = Number(argValue("--edex-scale=") || 1);
 
 contextBridge.exposeInMainWorld("edex", {
-  mediaMixer: command => ipcRenderer.invoke("media-mixer", command),
+  mediaMixer: (command, output) => ipcRenderer.invoke("media-mixer", command, output),
+  mediaOutputs: () => ipcRenderer.invoke("media-outputs"),
+  mediaInputs: () => ipcRenderer.invoke("media-inputs"),
+  mediaLevels: (output, input) => ipcRenderer.invoke("media-levels", output, input),
+  mediaReleaseLevels: () => ipcRenderer.invoke("media-release-levels"),
   navidrome: payload => ipcRenderer.invoke("navidrome",payload),
   mediaSpectrum: () => ipcRenderer.invoke("media-spectrum"),
   mediaNowPlaying: () => ipcRenderer.invoke("media-now-playing"),

@@ -61,6 +61,9 @@
     let browserHwnd = "";
     let browserLaunchPromise = null;
     let browserObserver;
+    let browserSyncing = null;
+    let browserSyncDirty = false;
+    let browserLastSync = "";
     const info = get("[data-info]");
     const stop = get("[data-stop]");
     const nav = root.edexNavidrome.bind(get(".navidrome"), instance, () => {
@@ -129,12 +132,44 @@
     const syncBrowser = () => {
       if (!browserPane.isConnected) return;
       const rect = browserPane.getBoundingClientRect();
-      const visible = rect.width >= 1 && rect.height >= 1 && !browserPane.hidden
+      const info = {};
+      const clip = root.edexSurfaces.measure(browserPane, info);
+      const visible = !!clip && rect.width >= 1 && rect.height >= 1 && !browserPane.hidden
         && !host.closest(".minimized") && !host.hidden
         && !document.querySelector(".modal_popup");
+      const geometry = visible ? JSON.stringify([rect.left, rect.top, rect.width, rect.height])
+        : info.covered ? "covered" : "hidden";
+      if (browserSyncing) {
+        browserSyncDirty = true;
+        return;
+      }
+      if (geometry === browserLastSync) return;
+      browserLastSync = geometry;
       if (browserHwnd) {
-        root.edex?.embedBounds?.({ hwnd: browserHwnd, bounds: { x: rect.left, y: rect.top, w: rect.width, h: rect.height } }).catch?.(() => {});
-        root.edex?.embedSetVisible?.({ hwnd: browserHwnd, visible }).catch?.(() => {});
+        const tasks = [];
+        if (visible) tasks.push(root.edex?.embedBounds?.({
+          hwnd: browserHwnd,
+          bounds: { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
+        }));
+        tasks.push(root.edex?.embedSetVisible?.({
+          hwnd: browserHwnd,
+          visible,
+          preview: false,
+          w: rect.width,
+          h: rect.height
+        }));
+        browserSyncing = Promise.allSettled(tasks).then(results => {
+          if (results.some(result => result.status === "rejected" || result.value?.ok === false)) {
+            browserHwnd = "";
+            browserPane.classList.remove("is-active");
+            browserLastSync = "";
+          }
+          browserSyncing = null;
+          if (browserSyncDirty) {
+            browserSyncDirty = false;
+            syncBrowser();
+          }
+        });
       } else if (visible && !browserLaunchPromise) {
         browserLaunchPromise = root.edex?.browserLaunch?.({
           scope: "media",
@@ -144,6 +179,7 @@
           if (!result?.ok || !result.hwnd) throw new Error("Browser konnte nicht im Media Center gestartet werden.");
           browserHwnd = String(result.hwnd);
           browserPane.classList.add("is-active");
+          browserLastSync = "";
           syncBrowser();
         }).catch(error => {
           info.textContent = error.message || t("error");
@@ -152,6 +188,13 @@
     };
     browserObserver = new ResizeObserver(syncBrowser);
     browserObserver.observe(browserPane);
+    root.edexSurfaces.watch(browserPane, syncBrowser, () => {
+      browserObserver.disconnect();
+      const current = browserHwnd;
+      browserHwnd = "";
+      browserLastSync = "";
+      if (current) root.edex?.embedRelease?.({ hwnd: current }).catch?.(() => {});
+    });
     get("form").onsubmit = event => {
       event.preventDefault();
       const id = videoId(input.value);
