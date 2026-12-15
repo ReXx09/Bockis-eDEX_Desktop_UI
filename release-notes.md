@@ -1,4 +1,12 @@
-# Bockis-eDEX Desktop UI v1.2.10.1 - Stabilisierung
+# Bockis-eDEX Desktop UI v1.2.10.2 - Media Center und native Brave-Integration
+
+- Media Center mit isolierter EasyList-/EasyPrivacy-Filterung und sichtbarer Online-Updateprüfung.
+- Native Brave-Browser-Integration mit originalen Brave Shields und separatem BOCKIS-Profil.
+- Neue Feature-Bundles für deklarative Discord-/YouTube-Funktionen und geprüfte Touch-Portal-Anhänge.
+- Stabilerer Lifecycle für native Web-Panes, Media-Center-Layout und Discord-Login.
+- 789 Tests: 788 bestanden, 1 übersprungen.
+
+## Vorherige Version: v1.2.10.1 – Stabilisierung
 
 Die Paketverwaltung liest den Katalog aus `ReXx09/Bockis-Package-Source` unter `main/packages/`. Panel-Vorlagen reservieren Platz für das Dock und den Systemdesktop. Windows verwendet unveränderte Hintergrundbilder weiter. Der lokale Installer-Build protokolliert Tests in `build-tests.log`.
 

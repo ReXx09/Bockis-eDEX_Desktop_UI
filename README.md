@@ -17,6 +17,13 @@ Mehrmonitor-Ansicht.
 
 [Lokale Plugins freigeben, Rechte verwalten und den Node.js-Beispielclient testen](examples/plugin-api/README.md)
 
+## Version 1.2.10.2 – Media Center und Brave
+
+Das Release `v1.2.10.2` ergänzt eine isolierte EasyList-/EasyPrivacy-Filterung
+für das Media Center sowie eine native Einbettung des echten Brave Browsers
+mit originalen Brave Shields. Die vollständigen Änderungen stehen in den
+[Release-Hinweisen](release-notes.md) und im [Changelog](CHANGELOG.md).
+
 ## Version 1.2.10.1 - Stabilisierung
 
 Die Paketverwaltung liest den Katalog aus `ReXx09/Bockis-Package-Source` unter `main/packages/`. Panel-Vorlagen reservieren Platz für das Dock und den Systemdesktop. Windows verwendet unveränderte Hintergrundbilder weiter. Der lokale Installer-Build protokolliert Tests in `build-tests.log`.

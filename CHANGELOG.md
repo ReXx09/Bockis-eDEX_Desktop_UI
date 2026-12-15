@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.2.10.2] - Media Center und native Brave-Integration
+
+### Added
+
+- **Media-Center-Blocklisten:** Die isolierte YouTube-Session kann EasyList- und EasyPrivacy-Netzwerkregeln laden und lokal zwischenspeichern.
+- **Online-Updateprüfung:** Über „Blocklisten prüfen“ lassen sich die Filterlisten sichtbar aktualisieren. Discord und andere Web-Panes bleiben davon getrennt.
+- **Native Brave-Browser-Panel:** Der echte installierte Brave Browser kann mit originalen Brave Shields als natives Windows-Fenster angedockt werden. Dafür wird ein separates BOCKIS-Brave-Profil verwendet.
+- Neues Brave-Panel mit Start-, Fokus- und Freigabe-Steuerung sowie eigener Lokalisierung, Tour und Dock-Grafik.
+- Feature-Bundle-Verwaltung für deklarative Discord-/YouTube-Funktionen und geprüfte Touch-Portal-Anhänge.
+
+### Fixed
+
+- Stabilerer Lifecycle für native Web-Panes bei Panel-Rebuilds, Größenänderungen und geöffneten BOCKIS-Modals.
+- Media-Center-Layout, versteckte Player-Komponenten und native Pane-Sichtbarkeit korrigiert.
+- Discord-Login-Navigation bleibt über Panel-Rebuilds erhalten.
+- Installer-Bootstrapper und NSIS-Zielpfadübergabe korrigiert.
+
+### Validation
+
+- 789 Tests: 788 bestanden, 1 übersprungen.
+- Locale-, Panel-Tour- und JavaScript-Syntaxprüfungen erfolgreich.
+
 ## [1.2.10.1] - Stabilisierung
 
 Die Paketverwaltung liest den Katalog aus `ReXx09/Bockis-Package-Source` unter `main/packages/`. Panel-Vorlagen reservieren Platz für das Dock und den Systemdesktop. Windows verwendet unveränderte Hintergrundbilder weiter. Der lokale Installer-Build protokolliert Tests in `build-tests.log`.
