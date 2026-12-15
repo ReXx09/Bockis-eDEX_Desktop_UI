@@ -74,14 +74,14 @@
       else if (data?.updatedAt) blocklistStatus.textContent = t("blocklistReady") + " · " + data.ruleCount;
       else blocklistStatus.textContent = t("blocklistBundled");
     };
-    root.edex?.mediaBlocklistStatus?.().then(showBlocklistStatus).catch(() => {
+    Promise.resolve(root.edex?.mediaBlocklistStatus?.()).then(showBlocklistStatus).catch(() => {
       if (blocklistStatus) blocklistStatus.textContent = t("blocklistUnavailable");
     });
     blocklistUpdate.onclick = async () => {
       blocklistUpdate.disabled = true;
       showBlocklistStatus({ updating: true });
       try {
-        showBlocklistStatus(await root.edex.mediaBlocklistUpdate());
+        showBlocklistStatus(await root.edex?.mediaBlocklistUpdate?.());
       } catch {
         if (blocklistStatus) blocklistStatus.textContent = t("blocklistFailed");
       } finally {

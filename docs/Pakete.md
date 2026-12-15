@@ -29,6 +29,8 @@ Content-Packs müssen vor der Bundle-Installation separat installiert sein. Dadu
 
 Das Panel `brave` ist eine native Windows-Integration und kein installierbares Code-Paket. BOCKIS sucht Brave nur in den bekannten Installationspfaden, startet den echten `brave.exe`-Prozess und dockt dessen Fenster an. Dafür wird ein separates Profil unter dem BOCKIS-Benutzerprofil verwendet; die originalen Brave Shields bleiben aktiv, vorhandene Logins und Erweiterungen des normalen Brave-Profils werden jedoch nicht übernommen.
 
+Das Media Center verwendet zusätzlich eine eigene, persistente YouTube-Session mit einer deklarativen EasyList-/EasyPrivacy-Netzwerkfilterung. Über „Blocklisten prüfen“ können die Listen online aktualisiert werden. Die Aktualisierung ist auf diese Session begrenzt; sie verändert weder Discord noch andere BOCKIS-Web-Panes. Cosmetic- und komplexe Scriptlet-Regeln werden nicht ausgeführt.
+
 ## Paketquellen
 
 Die Paketverwaltung hat drei bewusst getrennte Wege.
