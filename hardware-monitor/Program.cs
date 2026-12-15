@@ -18,6 +18,11 @@ internal static class Program
         }
 
         if (args.Length > 0 && args[0] == "--mixer") return AudioMixer.Run(args);
+        if (args.Length > 0 && args[0] == "--spectrum")
+        {
+            Console.WriteLine(JsonSerializer.Serialize(AudioSpectrum.Read()));
+            return 0;
+        }
 
         var computer = new Computer
         {

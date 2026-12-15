@@ -40,6 +40,14 @@
         <button type="button" data-refresh>${t("refresh")}</button>
         <div data-sessions></div>
       </details>
+      <details class="media-server-connection">
+        <summary>Media-Server</summary>
+        <form data-media-server-form>
+          <input type="url" data-media-server-url placeholder="https://media.example/api" maxlength="2048">
+          <button type="submit">Verbinden</button>
+        </form>
+        <span data-media-server-status>Nicht verbunden</span>
+      </details>
     </div>`;
   }
 
@@ -164,11 +172,12 @@
         if (!host.isConnected || !mixer.open) return;
         sessions.replaceChildren();
         if (!rows.length) sessions.textContent = t("empty");
-        for (const { id, name, pid, volume, mute } of rows) {
+        for (const { id, name, pid, volume, mute, peak } of rows) {
           const row = document.createElement("div");
           const title = document.createElement("span");
           const slider = document.createElement("input");
           const level = document.createElement("output");
+          const meter = document.createElement("progress");
           const button = document.createElement("button");
           title.textContent = name;
           title.title = name + " · PID " + pid;
@@ -178,13 +187,16 @@
           slider.value = volume;
           slider.setAttribute("aria-label", t("volume") + " · " + name);
           slider.oninput = () => { level.value = slider.value + "%"; };
+          meter.max = 1;
+          meter.value = Math.max(0, Math.min(1, Number(peak) || 0));
+          meter.className = "media-mini-meter";
           slider.oninput();
           slider.onchange = () => update({ id, action:"volume", value:Number(slider.value) }, slider);
           button.type = "button";
           button.textContent = t(mute ? "unmute" : "mute");
           button.setAttribute("aria-label", button.textContent + " · " + name);
           button.onclick = () => update({ id, action:"mute", value:!mute }, button);
-          row.append(title, slider, level, button);
+          row.append(title, meter, slider, level, button);
           sessions.append(row);
           if (focus && command.id === id) nextFocus = command.action === "mute" ? button : slider;
         }
@@ -216,6 +228,17 @@
     setMode("youtube");
     refresh.onclick = () => update();
     mixer.ontoggle = () => { if (mixer.open) update(); };
+    const serverForm = get("[data-media-server-form]");
+    const serverUrl = get("[data-media-server-url]");
+    const serverStatus = get("[data-media-server-status]");
+    serverUrl.value = localStorage.getItem("bockis.mediaServer.url") || "";
+    serverForm.onsubmit = event => {
+      event.preventDefault();
+      const value = serverUrl.value.trim();
+      try { new URL(value); } catch { serverStatus.textContent = "Ungültige Server-URL"; return; }
+      localStorage.setItem("bockis.mediaServer.url", value);
+      serverStatus.textContent = "Server-Session gespeichert";
+    };
   }
 
   const api = { bind, bodyHtml, videoId };

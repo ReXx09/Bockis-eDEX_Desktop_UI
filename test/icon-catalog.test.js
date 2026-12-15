@@ -20,7 +20,7 @@ const assets = {
   terminal: "terminal.png", log: "log.png", weather: "wetter.png", processes: "prozesse.png",
   sound: "sound.png", editor: "editor.png", "folder-clipboard": "folder-clipboard.png",
   archive: "archive.png", computer: "computer.png", settings: "settings.png",
-  power: "power.png", email: "email.png", brave: "brave.png", "code-rain": "code-rain.png",
+  power: "power.png", email: "email.png", brave: "brave.png", "media-mixer": "media-mixer.png", "code-rain": "code-rain.png",
   cockpit: "cockpit.png", cassette: "cassette.png", ddj: "ddj.png",
   "cpu-rail": "cpu-rail.png", dock: "dock.png", "task-panel": "task-panel.png"
 };

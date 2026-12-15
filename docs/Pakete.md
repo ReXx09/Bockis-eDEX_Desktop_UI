@@ -31,6 +31,8 @@ Das Panel `brave` ist eine native Windows-Integration und kein installierbares C
 
 Das Media Center verwendet zusätzlich eine eigene, persistente YouTube-Session mit einer deklarativen EasyList-/EasyPrivacy-Netzwerkfilterung. Über „Blocklisten prüfen“ können die Listen online aktualisiert werden. Die Aktualisierung ist auf diese Session begrenzt; sie verändert weder Discord noch andere BOCKIS-Web-Panes. Cosmetic- und komplexe Scriptlet-Regeln werden nicht ausgeführt.
 
+Der Musik-Mixer ist als Core-Panel `mediaMixer` verfügbar und kann zusätzlich kompakt im Media Center verwendet werden. Er liest Windows-Audio-Sessions und deren Pegel über den mitgelieferten Audio-Helper. Ein eigener Media-Server wird über das Verbindungsmenü vorbereitet; API-Endpunkte und Session-Handshake werden erst nach Festlegung des Serververtrags aktiviert.
+
 ## Paketquellen
 
 Die Paketverwaltung hat drei bewusst getrennte Wege.

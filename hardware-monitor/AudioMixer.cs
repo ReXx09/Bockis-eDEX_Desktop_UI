@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 
@@ -26,6 +27,9 @@ internal static class AudioMixer
                 var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(instance)));
                 var control = session.SimpleAudioVolume;
                 if (control == null) continue;
+                var peak = 0f;
+                try { peak = session.AudioMeterInformation.MasterPeakValue; }
+                catch (COMException) { }
                 if (args.Length == 4 && id == args[1])
                 {
                     if (args[2] == "volume" && int.TryParse(args[3], out int level) && level is >= 0 and <= 100)
@@ -42,7 +46,7 @@ internal static class AudioMixer
                     try { using var process = Process.GetProcessById(pid); name = process.ProcessName; }
                     catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
                 }
-                rows.Add(new { id, name, pid, volume = (int)Math.Round(control.Volume * 100), mute = control.Mute });
+                rows.Add(new { id, name, pid, volume = (int)Math.Round(control.Volume * 100), mute = control.Mute, peak });
             }
             if (!applied) return 3;
             Console.WriteLine(JsonSerializer.Serialize(rows));
