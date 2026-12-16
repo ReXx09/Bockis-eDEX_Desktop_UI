@@ -1453,6 +1453,7 @@ if (!gotLock) {
       try { win32Embed.stopEmbedDaemon(); } catch { /* ignore */ }
       try {
         await restoreDesktopStateOnExit();
+        appLog.info("desktop.recovery", "Windows-Desktop wurde beim Beenden wiederhergestellt");
       } catch (err) {
         reportDesktopRecoveryError("Der Windows-Desktop konnte beim Beenden nicht vollständig wiederhergestellt werden.", err);
       }

@@ -245,7 +245,7 @@ test("A recovery login does not alter the desktop while the normal app owns it",
   assert.equal(app.entries.size, 0);
 });
 
-test("A missing wallpaper backup does not block the normal app startup", async (t) => {
+test("A missing wallpaper backup is tolerated during startup and reported on exit", async (t) => {
   const dir = directory(t);
   const app = memoryApp();
   const normal = recovery(dir, app, {
@@ -255,7 +255,7 @@ test("A missing wallpaper backup does not block the normal app startup", async (
 
   assert.equal(await normal.start(), true);
   await normal.activate();
-  await normal.finish();
+  await assert.rejects(normal.finish(), /Hintergrundsicherung/);
 });
 
 test("A recovery-only start still reports a missing wallpaper backup", async (t) => {

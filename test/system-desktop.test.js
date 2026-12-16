@@ -139,9 +139,28 @@ test("Preserves a malformed icon backup without modifying Windows", async (t) =>
 
 test("Does not replace an eDEX wallpaper when its original backup is missing", async (t) => {
   wallpaper = "C:\\AppData\\edex-desktop-span-123.bmp";
+  snapshot = JSON.stringify({ Wallpaper: wallpaper, History: [], WallpaperStyle: "10", TileWallpaper: "0" });
 
   await assert.rejects(restoreWallpaper(directory(t)), /keine Windows-Hintergrundsicherung/);
   assert.equal(commands.some((command) => command.includes("Set-ItemProperty")), false);
+});
+
+test("Recovers a missing wallpaper backup from Windows history before restoring", async (t) => {
+  const dir = directory(t);
+  const original = path.join(dir, "original.png");
+  fs.writeFileSync(original, "picture");
+  wallpaper = "C:\\AppData\\edex-desktop-span-123.bmp";
+  snapshot = JSON.stringify({
+    Wallpaper: wallpaper,
+    WallpaperStyle: "10",
+    TileWallpaper: "0",
+    History: [wallpaper, original]
+  });
+
+  await restoreWallpaper(dir);
+
+  assert.equal(commands.some((command) => command.includes(`-Name Wallpaper -Value '${original}'`)), true);
+  assert.equal(fs.existsSync(path.join(dir, "wallpaper-backup.json")), false);
 });
 
 test("Leaves an unrelated wallpaper alone when no backup exists", async (t) => {
