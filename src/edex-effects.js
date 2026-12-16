@@ -666,6 +666,15 @@
     return Math.max(1, Math.min(10, Math.round(value / 10)));
   }
 
+  function chipReadingColor(value, temperature) {
+    if (!Number.isFinite(value)) return "#2ee6c7";
+    if (!temperature) return cpuLoadColor(Math.max(0, value)).stroke;
+    if (value >= 85) return "#ff4d4d";
+    if (value >= 70) return "#ffb040";
+    if (value >= 50) return "#8bff7a";
+    return "#7ee7ff";
+  }
+
   function renderChipView(root) {
     const kind = root.dataset.chipPanel;
     const mode = chipModes[kind];
@@ -719,6 +728,7 @@
         const count = (occurrences.get(label) || 0) + 1;
         occurrences.set(label, count);
         title.textContent = totals.get(label) > 1 ? `${label} (${count})` : label;
+        title.title = title.textContent;
         const value = document.createElement("strong");
         value.className = "chip-reading-value";
         const dots = document.createElement("div");
@@ -733,7 +743,7 @@
     [...chart.children].forEach((card, index) => {
       const reading = readings[index];
       const count = chipDotCount(reading.value);
-      card.style.setProperty("--chip-reading-tone", cpuLoadColor(Math.max(0, reading.value || 0)).stroke);
+      card.style.setProperty("--chip-reading-tone", chipReadingColor(reading.value, temperatures));
       const value = card.querySelector(".chip-reading-value");
       const text = Number.isFinite(reading.value) ? `${Math.round(reading.value)} ${unit}` : "—";
       if (value.textContent !== text) value.textContent = text;

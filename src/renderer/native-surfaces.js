@@ -38,6 +38,15 @@
   function measure(node, info = {}) {
     const rect = node.getBoundingClientRect();
     if (!node.isConnected || node.closest?.("[hidden],.minimized") || rect.width < 1 || rect.height < 1) return null;
+    if (node.matches?.("[data-brave-host], [data-media-browser]")) {
+      for (const modal of document.querySelectorAll(".modal_popup, .settings-modal, dialog[open]")) {
+        if (modal.hidden || modal.contains?.(node) || modal.closest?.("[hidden]")) continue;
+        const style = getComputedStyle(modal);
+        if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") continue;
+        info.covered = true;
+        return null;
+      }
+    }
     let left = Math.max(0, rect.left), top = Math.max(0, rect.top);
     let right = Math.min(innerWidth, rect.right), bottom = Math.min(innerHeight, rect.bottom);
     for (let p = node.parentElement; p && p !== document.body; p = p.parentElement) {

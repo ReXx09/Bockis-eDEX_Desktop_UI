@@ -61,6 +61,6 @@ test("Discord device permission requires explicit grants, a matching frame and k
 });
 
 test("a foreign or detached native window cannot be captured", async () => {
-  const {hideBraveWithPreview} = require("../lib/win32-embed");
-  assert.deepEqual(await hideBraveWithPreview("unknown", "123", 640, 480), {ok:false});
+  const {hideEmbedWithPreview} = require("../lib/win32-embed");
+  assert.deepEqual(await hideEmbedWithPreview("unknown", "123", 640, 480), {ok:false});
 });

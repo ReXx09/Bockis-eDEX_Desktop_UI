@@ -96,6 +96,43 @@ test("Responsive CSS uses the same theme palette as normal eDEX panels", () => {
   assert.doesNotMatch(css, /grid-template-areas:/);
 });
 
+test("CPU two-gauge view overrides its legacy flex layout to match the GPU gauges", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "src/organizer.css"), "utf8");
+  const cpuGaugeLayout = css.indexOf("#mod_cpuinfo .chip-gauges");
+  assert.notEqual(cpuGaugeLayout, -1);
+  assert.match(css.slice(cpuGaugeLayout, css.indexOf("}", cpuGaugeLayout)), /display:grid/);
+  assert.match(css.slice(cpuGaugeLayout, css.indexOf("}", cpuGaugeLayout)), /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test("CPU and GPU two-gauge cards center vertically with extra top breathing room", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "src/organizer.css"), "utf8");
+  assert.match(css, /\[data-chip-detail\]\s*\{[^}]*display:flex;[^}]*flex-direction:column/);
+  assert.match(css, /\[data-chip-detail\] > \.chip-gauges\s*\{margin-block:auto;\}/);
+  assert.match(css, /\.chip-gauges \.hardware-gauge\s*\{[^}]*padding:\.7rem \.3rem \.55rem/);
+});
+
+test("CPU core load and temperature readings use readable responsive cards", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "src/organizer.css"), "utf8");
+  assert.match(css, /#mod_cpuinfo \.chip-pointmap\[data-chip-kind="cpu"\]\s*\{[^}]*grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,5\.4rem\),1fr\)\)/);
+  assert.match(css, /#mod_cpuinfo \.chip-reading-name\s*\{[^}]*white-space:nowrap/);
+  assert.match(css, /#mod_cpuinfo \.chip-reading-value\s*\{[^}]*text-shadow/);
+  const effects = fs.readFileSync(path.join(__dirname, "..", "src/edex-effects.js"), "utf8");
+  assert.match(effects, /title\.title = title\.textContent/);
+});
+
+test("CPU total load omits the clipped visible label but keeps an accessible name", () => {
+  const panels = fs.readFileSync(path.join(__dirname, "..", "src/panels/panel-registry.js"), "utf8");
+  assert.match(panels, /class="cpu-total-load" data-cpu-level="ok" role="group" data-i18n-aria-label="hardwareDashboard\.load"/);
+  assert.doesNotMatch(panels, /<span class="cpu-total-label">TOTAL LOAD<\/span>/);
+});
+
+test("CPU and GPU overview stacks the load percentage before the matrix and adapts metrics to narrow panels", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "src/organizer.css"), "utf8");
+  assert.match(css, /#mod_cpuinfo \.cpu-total-row,\s*#mod_gpuinfo \.cpu-total-row\s*\{[^}]*flex-direction:column/);
+  assert.match(css, /#mod_cpuinfo \.cpu-meta-row,\s*#mod_gpuinfo \.cpu-meta-row\s*\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  assert.match(css, /@container \(max-width:24rem\)[\s\S]*?#mod_cpuinfo \.cpu-meta-row,\s*#mod_gpuinfo \.cpu-meta-row\s*\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
 test("Sensor diagnostics expose unassigned sensors, zero and unavailable values as plain text", () => {
   const view = fakeRoot();
   const summary = {}, details = { open: true }, values = { closest: () => details };
@@ -207,7 +244,10 @@ test("chip point tiles make small positive loads visible without inventing unava
   const source = fs.readFileSync(require.resolve("../src/edex-effects.js"), "utf8");
   const start = source.indexOf("  function chipDotCount(");
   const end = source.indexOf("\n  function renderChipView", start);
-  const context = {};
+  const context = { cpuLoadColor: () => ({ stroke: "#5b8cff" }) };
   vm.runInNewContext(source.slice(start, end), context);
   assert.deepEqual([null, NaN, 0, 1, 45, 99, 120].map(context.chipDotCount), [0, 0, 0, 1, 5, 10, 10]);
+  assert.deepEqual([40, 50, 70, 85].map(value => context.chipReadingColor(value, true)),
+    ["#7ee7ff", "#8bff7a", "#ffb040", "#ff4d4d"]);
+  assert.equal(context.chipReadingColor(50, false), "#5b8cff");
 });

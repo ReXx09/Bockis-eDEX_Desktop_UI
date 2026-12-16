@@ -45,3 +45,16 @@ test('native embedded browser surfaces remain clickable when Electron DOM hit te
  surface.hidden=true;
  assert.equal(context.pointHitsHud(100,80),false);
 });
+
+test('native browser surfaces hide whenever an application modal opens, even without geometric overlap',()=>{
+ const vm=require('node:vm');
+ const source=fs.readFileSync(path.join(__dirname,'../src/renderer/native-surfaces.js'),'utf8');
+ const start=source.indexOf('  function measure(');const end=source.indexOf('\n  // A preview only exists',start);
+ const modal={hidden:false,contains:()=>false,closest:()=>null};
+ const surface={isConnected:true,matches:selector=>selector.includes('[data-brave-host]'),closest:()=>null,getBoundingClientRect:()=>({left:0,top:0,right:100,bottom:100,width:100,height:100})};
+ const context={document:{querySelectorAll:()=>[modal]},getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'})};
+ vm.runInNewContext(source.slice(start,end)+'\nthis.measure=measure;',context);
+ const info={};
+ assert.equal(context.measure(surface,info),null);
+ assert.equal(info.covered,true);
+});

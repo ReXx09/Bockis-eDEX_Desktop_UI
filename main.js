@@ -4078,7 +4078,7 @@ ipcMain.handle("embed-visible", async (event, payload = {}) => {
   const hwnd = String(payload?.hwnd || "").trim();
   if (!hwnd) return { ok: false };
   if (payload.visible === false && payload.preview === true) {
-    return win32Embed.hideBraveWithPreview(hwnd, parentHwndOf(event), payload.w, payload.h);
+    return win32Embed.hideEmbedWithPreview(hwnd, parentHwndOf(event), payload.w, payload.h);
   }
   return { ok: await win32Embed.setWindowVisible(hwnd, payload.visible !== false) };
 });

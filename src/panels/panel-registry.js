@@ -157,8 +157,7 @@ function panelBody(id) {
           <div id="mod_cpuinfo_innercontainer" data-chip-overview>
             <div class="cpuinfo-meta"><i id="mod_cpuinfo_name">—</i></div>
             <div class="cpu-total-row">
-              <div class="cpu-total-load" data-cpu-level="ok">
-                <span class="cpu-total-label">TOTAL LOAD</span>
+              <div class="cpu-total-load" data-cpu-level="ok" role="group" data-i18n-aria-label="hardwareDashboard.load">
                 <strong id="mod_cpuinfo_total">—%</strong>
               </div>
               <div id="mod_cpuinfo_pointmap" class="edex-pointmap" data-cols="48" data-rows="12" aria-hidden="true"></div>
