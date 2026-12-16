@@ -73,8 +73,14 @@ test("removing the Brave panel closes its embedded window while the release butt
   const main = fs.readFileSync(path.join(__dirname, "../main.js"), "utf8");
   assert.match(main, /win32Embed\.closeAllEmbeds\(\)/);
   assert.match(main, /ipcMain\.handle\("embed-close"/);
+  assert.match(main, /closeOnQuit:\s*true/);
   const embed = fs.readFileSync(require.resolve("../lib/win32-embed"), "utf8");
+  assert.match(embed, /if \(options\.closeOnQuit\) appOwnedWindows\.set/);
   assert.match(embed, /async function closeAllEmbeds\(\)[\s\S]*?closeEmbed\(hwnd\)/);
+  assert.match(embed, /new Set\(\[\.\.\.embedded\.keys\(\), \.\.\.appOwnedWindows\.keys\(\)\]\)/);
+  const releaseStart = embed.indexOf("async function releaseEmbed");
+  const closeStart = embed.indexOf("async function closeEmbed", releaseStart);
+  assert.doesNotMatch(embed.slice(releaseStart, closeStart), /appOwnedWindows\.delete/);
   assert.match(embed, /DateTime\.UtcNow\.AddSeconds\(2\)/);
   const previewStart = embed.indexOf("async function hideEmbedWithPreview");
   const captureStart = embed.indexOf('execFile("powershell.exe"', previewStart);

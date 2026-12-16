@@ -4262,6 +4262,7 @@ async function launchRegisteredBrowser(event, payload = {}) {
       `--window-position=${initial.x},${initial.y}`, `--window-size=${initial.width},${initial.height}`,
       "--new-window", url],
     requireNewWindow: true,
+    closeOnQuit: true,
     processName: browser.processName
   });
 }
