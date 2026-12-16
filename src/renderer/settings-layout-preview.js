@@ -7,6 +7,7 @@
   'use strict';
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
   const numeric = (value, fallback) => value !== '' && value != null && Number.isFinite(Number(value)) ? Number(value) : fallback;
+  const monitor=typeof module==='object'&&module.exports?require('./monitor-layout-settings'):window.edexMonitorLayout;
   const designs=typeof module==='object'&&module.exports?require('./background-designs'):window.edexBackgroundDesigns;
   const WALLPAPER_KINDS=designs?.WALLPAPERS.map(w=>w.id)||['grid','solid','scanlines','radial','hex','gradient'];
   function backgroundModel(settings, draft={}, displayId, compare=false){
@@ -669,7 +670,22 @@
     const changed=comparable?[...a.values()].filter(p=>b.has(p.id)&&['x','y','w','h'].some(k=>Math.abs(p[k]-b.get(p.id)[k])>1e-6)):[];
     return {missing,additional,changed,comparable,dockChanged:saved.dock!==working.dock};
   }
+  function presetForDisplays(preset, state) {
+    if (!preset?.displayLayouts) return preset;
+    const match = state.bootstrap?.presetDisplaySources?.find(p => p.name === preset.name && p.createdAt === preset.createdAt);
+    if (!match) return preset;
+    const displayLayouts = { ...preset.displayLayouts };
+    const profiles = { ...preset.settings?.displayLayoutSettings };
+    for (const [id, source] of Object.entries(match.sources)) {
+      if (!displayLayouts[source] || displayLayouts[id]) continue;
+      displayLayouts[id] = displayLayouts[source];
+      delete displayLayouts[source];
+      if (profiles[source]) profiles[id] = profiles[source];
+    }
+    return { ...preset, displayLayouts, settings: { ...preset.settings, displayLayoutSettings: profiles } };
+  }
   function presetOverview({preset,state,workspace,currentGrid,isPanelKnown}){
+    preset=presetForDisplays(preset,state);
     if(!preset)return [];
     const connected=new Map((state.displays||[]).filter(d=>d?.id!=null).map(d=>[String(d.id),d]));
     const currentId=String(state.displayId);
@@ -705,7 +721,7 @@
       const saved=make(savedEntry,preset.settings,false),working=make(workEntry,state.settings,true);
       const vp=savedEntry?.presetViewport;
       return {id,index:d?.index,connected:Boolean(d),primary,local,saved,working,hasSaved:Boolean(savedEntry),hasWorking:Boolean(workEntry),currentSize:validSize(currentSize)?currentSize:null,
-        sizeChanged:validSize(currentSize)&&validSize(vp)&&(Number(vp.width)!==Number(currentSize.width)||Number(vp.height)!==Number(currentSize.height)),comparison:comparePresetPanels(saved,working)};
+        sizeChanged:validSize(currentSize)&&validSize(vp)&&!monitor.sameViewport(vp,currentSize,scale),comparison:comparePresetPanels(saved,working)};
     });
   }
   function attachPresetOverview({host,select,state,workspaceRect,gridSize,panelDisplayTitle,isPanelKnown,translate,inline=false,getPreset}){
@@ -788,7 +804,7 @@
       const preset=getPreset ? getPreset() : (state.settings.presets||[]).find(p=>p.name===select.value);
       title.textContent = preset?.template ? preset.name : t('presetTitle','Gespeichertes Layout – Vorschau');
       svg.setAttribute('aria-label', title.textContent);
-      const m=presetThumbnail({preset,displayId:state.displayId,primary:state.primary,workspace:workspaceRect(),currentGrid:gridSize(),isPanelKnown});
+      const m=presetThumbnail({preset:presetForDisplays(preset,state),displayId:state.displayId,primary:state.primary,workspace:workspaceRect(),currentGrid:gridSize(),isPanelKnown});
       svg.replaceChildren();svg.style.display=m?'':'none';
       if(!m){info.textContent=preset?t('presetNoMonitor','Für diesen Monitor ist kein Layout gespeichert.'):t('presetChoose','Wähle ein Preset, um dessen Layout anzusehen.');return;}
       info.textContent=`${m.width} × ${m.height} · ${m.grid} px · ${m.panels.length} ${t('panels','Panels')} · ${m.exact?t('presetSaved','Gespeicherte Geometrie'):t('presetApprox','Älteres Preset: angenäherte Darstellung')}`;

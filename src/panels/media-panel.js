@@ -29,6 +29,7 @@
         <button type="button" data-media-mode="browser" aria-selected="false">Browser</button>
         <button type="button" data-media-mode="link" aria-selected="false">${t("linkPlayer")}</button>
         <button type="button" data-media-mode="navidrome" aria-selected="false">Navidrome</button>
+        <button type="button" data-media-focus hidden disabled>${root.edexI18n.t("brave.focus")}</button>
         <button type="button" data-youtube-reload>YouTube · ${t("refresh")}</button>
         <button type="button" data-youtube-nav="subscriptions">${t("subscriptions")}</button>
         <button type="button" data-youtube-nav="library">${t("library")}</button>
@@ -75,6 +76,12 @@
     };
     const info = get("[data-info]");
     const stop = get("[data-stop]");
+    const browserFocus = get("[data-media-focus]");
+    browserFocus.onclick = async () => {
+      if (!browserHwnd || browserPane.hidden) return;
+      const result = await root.edex.embedFocus({ hwnd: browserHwnd }).catch(() => null);
+      if (!result?.ok && !browserPane.hidden) info.textContent = root.edexI18n.t("brave.focusFailed");
+    };
     const nav = root.edexNavidrome.bind(get(".navidrome"), instance, () => {
       if (!stop.disabled) stop.click();
       root.edex.webPaneCommand("youtube","pause").catch(() => {});
@@ -88,6 +95,7 @@
       const youtube = mode === "youtube";
       youtubePane.hidden = !youtube;
       browserPane.hidden = mode !== "browser";
+      browserFocus.hidden = browserPane.hidden;
       player.hidden = mode !== "link";
       nav.show(mode === "navidrome");
       get(".media-tools").hidden = mode === "navidrome";
@@ -141,13 +149,13 @@
     const syncBrowser = () => {
       if (!browserPane.isConnected) return;
       const rect = browserPane.getBoundingClientRect();
-      const info = {};
-      const clip = root.edexSurfaces.measure(browserPane, info);
+      const coverage = {};
+      const clip = root.edexSurfaces.measure(browserPane, coverage);
       const visible = !!clip && rect.width >= 1 && rect.height >= 1 && !browserPane.hidden
         && !host.closest(".minimized") && !host.hidden
         && !document.querySelector(".modal_popup");
       const geometry = visible ? JSON.stringify([rect.left, rect.top, rect.width, rect.height])
-        : info.covered ? "covered" : "hidden";
+        : coverage.covered ? "covered" : "hidden";
       if (browserSyncing) {
         browserSyncDirty = true;
         return;
@@ -155,26 +163,22 @@
       if (geometry === browserLastSync) return;
       browserLastSync = geometry;
       if (browserHwnd) {
-        const tasks = [];
-        if (visible) tasks.push(root.edex?.embedBounds?.({
-          hwnd: browserHwnd,
-          bounds: { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
-        }));
-        tasks.push(root.edex?.embedSetVisible?.({
-          hwnd: browserHwnd,
-          visible,
-          preview: false,
-          w: rect.width,
-          h: rect.height
-        }));
-        browserSyncing = Promise.allSettled(tasks).then(results => {
-          if (results.some(result => result.status === "rejected" || result.value?.ok === false)) {
+        // One native operation per transition. Coalesce changes while Windows
+        // is moving the child and always remeasure the latest selected tab.
+        browserFocus.disabled = true;
+        const hwnd = browserHwnd;
+        browserSyncing = root.edex.embedBounds({
+          hwnd, scope: "media", visible,
+          bounds: visible ? { x: rect.left, y: rect.top, w: rect.width, h: rect.height } : null
+        }).catch(() => null).then(result => {
+          if (!result?.ok && browserHwnd === hwnd) {
             const failedHwnd = browserHwnd;
             browserHwnd = "";
             browserPane.classList.remove("is-active");
             browserLastSync = "";
             if (failedHwnd) void closeEmbeddedBrowser(failedHwnd);
           }
+          browserFocus.disabled = !visible || !result?.ok || !browserHwnd;
           browserSyncing = null;
           if (browserSyncDirty) {
             browserSyncDirty = false;

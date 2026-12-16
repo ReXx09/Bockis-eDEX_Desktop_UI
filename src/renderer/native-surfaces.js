@@ -33,6 +33,7 @@
       target?.remove();
     }
     previous.forEach(node => node.remove());
+    refresh();
   }
 
   function measure(node, info = {}) {
@@ -146,6 +147,13 @@
 
   const watchers = new Set();
   let observer, frame;
+  // A closed or parked panel must release its native surface even when
+  // Chromium suspends animation frames or another panel fails to update.
+  function refresh() {
+    for (const sync of [...watchers]) {
+      try { sync(); } catch (error) { console.error("Native surface update failed", error); }
+    }
+  }
   function schedule() {
     if (frame) return;
     // Chromium can suspend animation frames in a covered window.
@@ -153,7 +161,7 @@
       clearTimeout(timer);
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
-      for (const sync of watchers) sync();
+      refresh();
     };
     const timer = setTimeout(flush, 80);
     frame = requestAnimationFrame(flush);
@@ -187,5 +195,5 @@
       window.addEventListener("resize", schedule);
     }
   }
-  root.edexSurfaces = {measure, replaceWorkspace, watch, createPreview, bindWeb};
+  root.edexSurfaces = {measure, replaceWorkspace, refresh, watch, createPreview, bindWeb};
 })(globalThis);

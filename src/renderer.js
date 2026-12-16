@@ -5639,6 +5639,7 @@ function closePanel(id) {
   }
   delete state.layout[id];
   document.querySelectorAll(`#card_${id}, [data-panel-id="${id}"], [data-surface-parking="${id}"]`).forEach((el) => el.remove());
+  window.edexSurfaces?.refresh?.();
   // Closing a panel affects this monitor only. Other monitors can show the same panel type.
   Promise.resolve(persistLayout()).catch(error => toast(error.message));
   toast(`已關閉「${PANEL_META[id]?.title || id}」`);
@@ -12064,6 +12065,7 @@ window.addEventListener("keydown", event => {
       state.displays = payload;
     } else {
       state.displays = payload.displays || state.displays;
+      if (payload.presetDisplaySources) state.bootstrap.presetDisplaySources = payload.presetDisplaySources;
       if (payload.bounds) state.bounds = payload.bounds;
       if (payload.scaleFactor) state.scaleFactor = payload.scaleFactor;
       if (payload.displayId != null) state.displayId = payload.displayId;

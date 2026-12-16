@@ -132,3 +132,117 @@ test("overlapping mixer reads share work while writes execute in order after fai
   assert.deepEqual(await volume,[52]);
   assert.deepEqual(calls,["read","mute","volume"]);
 });
+
+function mediaTabs() {
+  const calls = [], pending = [];
+  const modes = ["youtube", "browser", "link", "navidrome"].map(mediaMode => ({
+    dataset: { mediaMode }, setAttribute() {}
+  }));
+  const nodes = new Map();
+  const host = {
+    dataset: {}, closest: () => null,
+    querySelectorAll: selector => selector === "[data-media-mode]" ? modes : [],
+    querySelector(selector) {
+      if (!nodes.has(selector)) nodes.set(selector, { isConnected: true, classList: { add() {}, remove() {} },
+        getBoundingClientRect: () => ({ left: 40, top: 100, width: 800, height: 480 }) });
+      return nodes.get(selector);
+    }
+  };
+  const closed = [], focused = [];
+  let launch, disposeWeb, disposeBrowser;
+  const context = {
+    document: { querySelector: () => null }, ResizeObserver: class { observe() {} disconnect() {} },
+    edexI18n: { t: key => key },
+    edexSurfaces: { bindWeb(...args) { disposeWeb = args.at(-1); return () => {}; },
+      watch(node, sync, dispose) { disposeBrowser = dispose; }, measure: node => !node.hidden },
+    edexNavidrome: { bind: () => ({ show() {}, dispose() {} }) },
+    edex: {
+      embedClose: async ({hwnd}) => { closed.push(hwnd); return {ok:true}; },
+      embedFocus: async ({hwnd}) => { focused.push(hwnd); return {ok:true}; },
+      browserLaunch: () => new Promise(resolve => { launch = () => resolve({ ok: true, hwnd: "42" }); }),
+      embedBounds: payload => new Promise(resolve => {
+        calls.push(payload);
+        pending.push(() => resolve({ ok: true }));
+      })
+    }
+  };
+  require("node:vm").runInNewContext(require("node:fs").readFileSync(require.resolve("../src/panels/media-panel"), "utf8"), context);
+  context.mediaPanel.bind({ querySelector: () => host });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  return { calls, closed, focused, focus: nodes.get("[data-media-focus]"),
+    close() {
+      for (const node of nodes.values()) node.isConnected = false;
+      disposeWeb();
+      disposeBrowser();
+    },
+    select: name => modes.find(m => m.dataset.mediaMode === name).onclick(),
+    async finishLaunch() { launch(); await flush(); },
+    async finishMove() { pending.shift()(); await flush(); } };
+}
+
+test("late media browser launch parks the child when YouTube is already selected", async () => {
+  const tabs = mediaTabs();
+  tabs.select("browser");
+  tabs.select("youtube");
+  await tabs.finishLaunch();
+  assert.equal(tabs.calls.length, 1);
+  assert.equal(tabs.calls[0].visible, false);
+  assert.equal(tabs.calls[0].bounds, null);
+  await tabs.finishMove();
+  tabs.select("browser");
+  assert.equal(tabs.calls[1].hwnd, "42");
+  assert.equal(tabs.calls[1].scope, "media");
+  assert.equal(tabs.calls[1].bounds.x, 40);
+  await tabs.finishMove();
+});
+
+test("in-flight browser movements follow the last selected media tab", async () => {
+  const tabs = mediaTabs();
+  tabs.select("browser");
+  await tabs.finishLaunch();
+  tabs.select("link");
+  tabs.select("browser");
+  tabs.select("youtube");
+  assert.equal(tabs.calls.length, 1);
+  await tabs.finishMove();
+  assert.deepEqual(tabs.calls.map(call => call.visible), [true, false]);
+  tabs.select("browser");
+  await tabs.finishMove();
+  await tabs.finishMove();
+  tabs.select("navidrome");
+  await tabs.finishMove();
+  assert.deepEqual(tabs.calls.map(call => call.visible), [true, false, true, false]);
+});
+
+test("closing the panel during resize closes the media browser exactly once", async () => {
+  const tabs = mediaTabs();
+  tabs.select("browser");
+  await tabs.finishLaunch();
+  tabs.close();
+  await tabs.finishMove();
+  assert.deepEqual(tabs.closed, ["42"]);
+});
+
+test("closing a panel before browser launch returns closes its late window", async () => {
+  const tabs = mediaTabs();
+  tabs.select("browser");
+  tabs.close();
+  await tabs.finishLaunch();
+  assert.deepEqual(tabs.closed, ["42"]);
+  assert.deepEqual(tabs.calls, []);
+});
+
+test("only an explicit focus click targets the visible media browser", async () => {
+  const tabs = mediaTabs();
+  tabs.select("browser");
+  await tabs.finishLaunch();
+  await tabs.finishMove();
+  assert.equal(tabs.focus.disabled, false);
+  assert.deepEqual(tabs.focused, []);
+  await tabs.focus.onclick();
+  tabs.select("youtube");
+  assert.equal(tabs.focus.hidden, true);
+  await tabs.focus.onclick();
+  await tabs.finishMove();
+  assert.deepEqual(tabs.focused, ["42"]);
+});

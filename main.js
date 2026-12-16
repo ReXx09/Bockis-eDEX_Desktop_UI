@@ -32,6 +32,7 @@ const { dirIcon } = require("./lib/icons");
 const monitorLayout = require("./src/renderer/monitor-layout-settings");
 const { loadSettings, saveSettings, backupPresetState, panelTypeExists } = require("./lib/settings-store");
 const browserRegistry = require("./lib/browser-registry");
+const displayMapping = require("./lib/display-mapping");
 const presetModel = require("./src/renderer/preset-model");
 const releaseOnboarding = require("./lib/release-onboarding");
 const desktopCustomStore = require("./lib/desktop-customization-store");
@@ -63,7 +64,7 @@ const {
 const { RECOVERY_ARGUMENT, createDesktopRecovery } = require("./lib/desktop-recovery");
 const appLog = require("./lib/app-log");
 const {
-  pinWindowBottom,
+  pinWindowBottom: pinOverlay,
   stopZOrderDaemon,
   ensureDaemon,
   prepareWindowForFileDrag,
@@ -669,6 +670,12 @@ function showBehindApps(win) {
   pinAndKeepBounds(win);
 }
 
+function pinWindowBottom(win, options) {
+  if (!win || win.isDestroyed()) return Promise.resolve();
+  const host = win32Embed.hwndFromBuffer(win.getNativeWindowHandle());
+  return pinOverlay(win, { ...options, browsers: win32Embed.browserChildren(host) });
+}
+
 function softPinWindow(win) {
   if (quitting || !win || win.isDestroyed() || win.__bockisUtilityWindow || isFileDragActive()) return;
   return pinWindowBottom(win, { force: true }).catch(() => {});
@@ -852,8 +859,10 @@ function createWindowForDisplay(display, index) {
 
 function notifyDisplay(win, display, index) {
   if (!win || win.isDestroyed()) return;
+  const displays = listDisplays();
   win.webContents.send("display-info", {
-    displays: listDisplays(),
+    displays,
+    presetDisplaySources: presetModel.previewSources(settings.presets, displays, app.getPath("userData")),
     displayId: display.id,
     index,
     bounds: display.bounds,
@@ -876,6 +885,19 @@ function refitExistingWindows() {
   }
 }
 
+function restoreConnectedDisplays() {
+  const userData = app.getPath("userData");
+  try {
+    const patch = displayMapping.workingPatch(settings, listDisplays(), userData);
+    if (!patch) return;
+    backupPresetState(userData, "displays");
+    settings = saveSettings(userData, patch, { replaceDisplayLayouts: true });
+    appLog.info("display.remap", "Monitoranordnung nach Kennungswechsel wiederhergestellt");
+  } catch (error) {
+    appLog.error("display.remap", error.message || String(error));
+  }
+}
+
 function syncAllWindows() {
   if (quitting) return;
   syncing = true;
@@ -883,6 +905,7 @@ function syncAllWindows() {
     const displays = screen.getAllDisplays();
     if (!displays.length) return;
 
+    restoreConnectedDisplays();
     const liveIds = new Set(displays.map((d) => d.id));
     for (const [id, win] of [...windows.entries()]) {
       if (!liveIds.has(id)) {
@@ -1237,7 +1260,7 @@ if (!gotLock) {
         if (settings.startupPresetMode === "preset" && settings.startupPreset) {
           const preset = settings.presets.find(p => p.name === settings.startupPreset);
           if (preset) {
-            const next = presetModel.apply(settings, preset, screen.getPrimaryDisplay().id);
+            const next = presetModel.apply(settings, preset, screen.getPrimaryDisplay().id, listDisplays(), app.getPath("userData"));
             if (next.theme) next.theme = resolveThemeName(next.theme);
             backupPresetState(app.getPath("userData"), "startup");
             settings = saveSettings(app.getPath("userData"), next, { replaceDisplayLayouts: Boolean(preset.displayLayouts) });
@@ -1432,10 +1455,7 @@ ipcMain.handle("get-bootstrap", (event) => {
   if (settings.theme !== themeName) {
     settings = saveSettings(app.getPath("userData"), { theme: themeName });
   }
-  const exactLayout = settings.displayLayouts?.[String(displayId)] || null;
-  const indexedLayout = Object.values(settings.displayLayouts || {})
-    .find((candidate) => Number(candidate?.displayIndex) === Number(meta?.index));
-  const rawLayout = exactLayout || (!settings.presetLayoutRevision ? indexedLayout : null) || null;
+  const rawLayout = settings.displayLayouts?.[String(displayId)] || null;
   const localSettings = monitorLayout.effective(settings, displayId);
   const layout = rawLayout?.layout ? { ...rawLayout, layout: monitorLayout.normalizeLayout(rawLayout.layout, localSettings) } : rawLayout;
   approveLayoutRoots(layout);
@@ -1460,6 +1480,7 @@ ipcMain.handle("get-bootstrap", (event) => {
       height: Math.round(display.bounds.height * (display.scaleFactor || 1))
     },
     displayLayout: layout,
+    presetDisplaySources: presetModel.previewSources(settings.presets, displays, app.getPath("userData")),
     dirIcon: dirIcon(),
     themes: listThemes(),
     wallpapers: [...WALLPAPERS, ...Object.values(packRegistry.data.wallpapers)],
@@ -2207,7 +2228,7 @@ ipcMain.handle("apply-release-choice", (event, choice) => {
   if (!["keep", "standard", "user"].includes(kind)) throw new Error("Invalid release selection");
   const name = kind === "user" && typeof choice.name === "string" ? choice.name : "";
   if (kind !== "keep" && pendingWidgetTransfers.size) throw new Error("Panel-Übertragung läuft noch");
-  const next = releaseOnboarding.releasePatch(settings, APP_VERSION, kind === "user" ? { kind, name } : { kind }, screen.getPrimaryDisplay().id);
+  const next = releaseOnboarding.releasePatch(settings, APP_VERSION, kind === "user" ? { kind, name } : { kind }, screen.getPrimaryDisplay().id, listDisplays(), app.getPath("userData"));
   if (next.theme) next.theme = resolveThemeName(next.theme);
   backupPresetState(app.getPath("userData"), `release-${APP_VERSION}`);
   settings = saveSettings(app.getPath("userData"), next, { replaceDisplayLayouts: kind === "standard" || (kind === "user" && Boolean(settings.presets.find(p => p.name === name)?.displayLayouts)) });
@@ -2290,13 +2311,13 @@ ipcMain.handle("save-settings", (event, patch) => {
     if (["create", "update", "apply"].includes(action.type) && pendingWidgetTransfers.size) throw new Error("Panel-Übertragung läuft noch");
     let next;
     if (action.type === "apply") {
-      next = presetModel.apply(settings, preset, screen.getPrimaryDisplay().id);
+      next = presetModel.apply(settings, preset, screen.getPrimaryDisplay().id, listDisplays(), app.getPath("userData"));
       if (next.theme) next.theme = resolveThemeName(next.theme);
     } else if (action.type === "delete") {
       next = { presets: settings.presets.filter(p => p.name !== name) };
     } else {
       if (Number(action.layout?.layoutRevision || 0) !== Number(settings.presetLayoutRevision || 0)) throw new Error("Layout gehört zu einer älteren Preset-Sitzung; bitte neu laden");
-      const snapshot = presetModel.capture(settings, name, displayId, action.layout, listDisplays().map(d => d.id));
+      const snapshot = presetModel.capture(settings, name, displayId, action.layout, listDisplays());
       next = { activePresetName: name, presets: action.type === "create" ? [...settings.presets, snapshot] : settings.presets.map(p => p.name === name ? snapshot : p), displayLayoutPatch: { displayId, layout: snapshot.layout } };
     }
     if (action.type !== "create") backupPresetState(app.getPath("userData"), action.type);
@@ -2385,7 +2406,7 @@ ipcMain.handle("save-settings", (event, patch) => {
     globalPatch.startWithWindows = startWithWindows;
   }
   const storePatch = hasDisplayLayout
-    ? { ...globalPatch, displayLayoutPatch: { displayId, layout: displayLayout } }
+    ? { ...globalPatch, displayLayoutPatch: { displayId, layout: displayLayout, display: displays.find(d => d.id === displayId) } }
     : globalPatch;
   if (Object.keys(storePatch).length || profileCommit) {
     const persist = () => saveSettings(app.getPath("userData"), storePatch, storeOptions);
@@ -2472,7 +2493,7 @@ ipcMain.handle("save-display-layout", (event, layout) => {
   const displayId = getWindowDisplayId(win);
   if (Number(layout.layoutRevision || 0) !== Number(settings.presetLayoutRevision || 0)) throw new Error("Layout gehört zu einer älteren Preset-Sitzung; bitte neu laden");
   settings = saveSettings(app.getPath("userData"), {
-    displayLayoutPatch: { displayId, layout }
+    displayLayoutPatch: { displayId, layout, display: listDisplays().find(d => d.id === displayId) }
   });
   return true;
 });
@@ -4255,7 +4276,7 @@ async function launchRegisteredBrowser(event, payload = {}) {
   const initial = screen.screenToDipRect(getSenderWindow(event), {
     x: screenBounds.x, y: screenBounds.y, width: screenBounds.w, height: screenBounds.h
   });
-  return win32Embed.launchAndDock(browser.executable, screenBounds, {
+  const result = await win32Embed.launchAndDock(browser.executable, screenBounds, {
     timeoutMs: 20000,
     hostHwnd: parentHwndOf(event),
     args: [`--user-data-dir=${profileDir}`, "--no-first-run", "--no-default-browser-check",
@@ -4263,8 +4284,11 @@ async function launchRegisteredBrowser(event, payload = {}) {
       "--new-window", url],
     requireNewWindow: true,
     closeOnQuit: true,
+    mediaBrowser: scope === "media",
     processName: browser.processName
   });
+  if (result.ok) await softPinWindow(getSenderWindow(event));
+  return result;
 }
 
 ipcMain.handle("browser-launch", (event, payload = {}) => launchRegisteredBrowser(event, payload));
@@ -4345,6 +4369,12 @@ ipcMain.handle("embed-bounds", async (event, payload = {}) => {
   requireTrustedWindow(event);
   const childHwnd = String(payload.hwnd || "").trim();
   if (!childHwnd) return { ok: false };
+  if (payload.scope === "media") {
+    const bounds = payload.visible === true ? mapCssBoundsToScreen(event, payload.bounds || {}, "panel") : null;
+    const ok = await win32Embed.setMediaBrowserBounds(childHwnd, parentHwndOf(event), bounds);
+    if (ok) await softPinWindow(getSenderWindow(event));
+    return { ok };
+  }
   const screenBounds = mapCssBoundsToScreen(event, payload.bounds || {}, resolveEmbedZone(payload));
   const ok = await win32Embed.setDockBounds(
     childHwnd,
@@ -4375,10 +4405,13 @@ ipcMain.handle("embed-close", async (event, payload = {}) => {
 });
 
 ipcMain.handle("embed-focus", async (event, payload = {}) => {
-  requireTrustedWindow(event);
+  const win = requireTrustedWindow(event);
   const childHwnd = String(payload?.hwnd || "").trim();
   if (!childHwnd) return { ok: false };
-  const ok = await win32Embed.focusDock(childHwnd);
+  const host = parentHwndOf(event);
+  // Only an explicit focus click may activate the desktop window.
+  if (win32Embed.browserChildren(host).includes(childHwnd) && !win.isFocused()) win.focus();
+  const ok = await win32Embed.focusDock(childHwnd, host);
   return { ok };
 });
 

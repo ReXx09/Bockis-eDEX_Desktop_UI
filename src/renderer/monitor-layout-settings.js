@@ -19,6 +19,15 @@
   function profiles(value) {
     return Object.fromEntries(Object.entries(value || {}).filter(([id,v])=>/^-?\d+$/.test(id)&&v&&typeof v==='object').slice(0,256).map(([id,v])=>[id,pick(v)]));
   }
+  // Fractional Windows scaling rounds the Electron display size and CSS
+  // viewport independently. Their physical dimensions can differ by one pixel.
+  function sameViewport(a, b, scaleFactor) {
+    const tolerance = Number.isFinite(scaleFactor) && !Number.isInteger(scaleFactor) ? 1 : 0;
+    return ['width', 'height'].every(key => {
+      const first = Number(a?.[key]), second = Number(b?.[key]);
+      return first > 0 && second > 0 && Math.abs(first - second) <= tolerance;
+    });
+  }
   function effective(settings,id) {
     const out={...settings,...pick(settings?.displayLayoutSettings?.[String(id)])};
     if(out.windowZoneEnabled===false) out.edgeZoneEnabled=false;
@@ -58,6 +67,6 @@
   function normalizeSavedLayouts(layouts,settings) {
     return Object.fromEntries(Object.entries(layouts||{}).map(([id,entry])=>[id,entry?.layout?{...entry,layout:normalizeLayout(entry.layout,effective(settings,id))}:entry]));
   }
-  const api={keys,pick,profiles,effective,scopedPatch,edgeAvailable,normalizeBox,normalizeLayout,normalizeSavedLayouts,restoreEdgePositions};
+  const api={keys,pick,profiles,effective,sameViewport,scopedPatch,edgeAvailable,normalizeBox,normalizeLayout,normalizeSavedLayouts,restoreEdgePositions};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.edexMonitorLayout=api;
 })();
