@@ -1418,6 +1418,15 @@ if (!gotLock) {
       zOrderKeepalive = null;
       for (const timer of startupTimers) clearTimeout(timer);
       startupTimers.clear();
+      // Restore Windows state before native browser cleanup, which can fail
+      // independently and must not leave the desktop modified on exit.
+      appLog.info("desktop.recovery", "Windows-Desktop-Wiederherstellung beim Beenden gestartet");
+      try {
+        await restoreDesktopStateOnExit();
+        appLog.info("desktop.recovery", "Windows-Desktop wurde beim Beenden wiederhergestellt");
+      } catch (err) {
+        reportDesktopRecoveryError("Der Windows-Desktop konnte beim Beenden nicht vollständig wiederhergestellt werden.", err);
+      }
       for (const win of windows.values()) {
         clearTimeout(win.__bockisShowTimer);
         for (const timer of win.__bockisPinTimers || []) clearTimeout(timer);
@@ -1451,12 +1460,6 @@ if (!gotLock) {
         console.error("stop AWAKE mode", error);
       }
       try { win32Embed.stopEmbedDaemon(); } catch { /* ignore */ }
-      try {
-        await restoreDesktopStateOnExit();
-        appLog.info("desktop.recovery", "Windows-Desktop wurde beim Beenden wiederhergestellt");
-      } catch (err) {
-        reportDesktopRecoveryError("Der Windows-Desktop konnte beim Beenden nicht vollständig wiederhergestellt werden.", err);
-      }
       await launchPendingUpdateInstaller();
       appLog.close();
   }, () => app.quit());

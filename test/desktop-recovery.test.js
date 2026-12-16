@@ -315,6 +315,17 @@ test("The main process arms recovery before changing the desktop and restores it
   assert.equal(app.entries.size, 0);
 });
 
+test("The quit sequence restores the Windows desktop before native embed cleanup", () => {
+  const main = fs.readFileSync(path.join(__dirname, "../main.js"), "utf8");
+  const start = main.indexOf("const shutdownGate = createShutdownGate(async () => {");
+  const end = main.indexOf('app.on("before-quit", event => {', start);
+  assert.ok(start >= 0 && end > start);
+  const shutdown = main.slice(start, end);
+  assert.ok(shutdown.indexOf("await restoreDesktopStateOnExit()")
+    < shutdown.indexOf("win32Embed.closeAllEmbeds()"));
+  assert.match(shutdown, /desktop\.recovery.*gestartet/);
+});
+
 test("Desktop wallpaper and Windhawk styling follow the committed theme, not a stored preset", async (t) => {
   const dir = directory(t);
   const app = memoryApp();
