@@ -30,11 +30,96 @@ test("native Brave launch selection prefers the largest matching window", () => 
   assert.match(source, /largestWindow\(/);
 });
 
-test("native Brave docking verifies the final Windows parent", () => {
+test("browser spawn failures are caught and launch stages are logged", () => {
+  const embed = fs.readFileSync(require.resolve("../lib/win32-embed"), "utf8");
+  assert.match(embed, /function waitForChildSpawn\(child\)/);
+  assert.match(embed, /child\.once\("error", onError\)/);
+  assert.match(embed, /stage: "spawn", spawnCode/);
+  assert.match(embed, /stage: "window-not-found"/);
+  assert.match(embed, /stage: "dock"/);
+
+  const main = fs.readFileSync(path.join(__dirname, "../main.js"), "utf8");
+  assert.match(main, /appLog\.info\("browser\.launch",/);
+  assert.match(main, /appLog\.error\("browser\.launch\.failed",/);
+  assert.match(main, /stage: "executable-not-found"/);
+  assert.match(main, /windowPid: result\?\.windowPid \|\| 0, message: result\?\.message \|\| ""/);
+
+  const media = fs.readFileSync(path.join(__dirname, "../src/panels/media-panel.js"), "utf8");
+  assert.match(media, /new Error\(result\?\.message \|\| "Browser konnte nicht im Media Center gestartet werden\."\)/);
+});
+
+test("native Brave docking verifies its owner window", () => {
   const source = require("node:fs").readFileSync(require.resolve("../lib/win32-embed"), "utf8");
   assert.match(source, /'parent'/);
+  assert.match(source, /'owner'/);
   assert.match(source, /actualParent !== String\(hostHwnd\)/);
-  assert.match(source, /b\.w.*b\.h/);
+  assert.match(source, /command: ownedTopLevel \? "dock-owned" : "dock"/);
+  assert.match(source, /require\("\.\/window-list-parser"\)/);
+});
+
+test("Brave uses an owned top-level window and restores its previous geometry on release", () => {
+  const main = fs.readFileSync(path.join(__dirname, "../main.js"), "utf8");
+  const launch = main.slice(main.indexOf("async function launchRegisteredBrowser"), main.indexOf('ipcMain.handle("browser-launch"'));
+  assert.match(launch, /ownedTopLevel:\s*true/);
+
+  const embed = fs.readFileSync(require.resolve("../lib/win32-embed"), "utf8");
+  assert.match(embed, /'dock-owned' \{ \[EdexEmbed\]::DockOwned/);
+  assert.match(embed, /'owned-bounds' \{ \[EdexEmbed\]::OwnedBounds/);
+  assert.match(embed, /SetWindowLongPtr\(child, GWLP_HWNDPARENT, originalOwner\)/);
+  assert.match(embed, /bool positioned = SetWindowPos\(child, IntPtr\.Zero, x, y, w, h/);
+  assert.match(embed, /appOwnedWindows\.delete\(key\)/);
+  assert.match(embed, /if \(GetParent\(child\) == host\)/);
+  assert.match(embed, /restored\.Left == x && restored\.Top == y/);
+  assert.match(embed, /IsWindowVisible\(child\) == wasVisible && IsIconic\(child\) == wasMinimized/);
+});
+
+test("native docking and close actions verify the selected window PID", () => {
+  const embed = fs.readFileSync(require.resolve("../lib/win32-embed"), "utf8");
+  assert.match(embed, /Dock\(IntPtr child, IntPtr host, uint expectedPid/);
+  assert.match(embed, /DockOwned\(IntPtr child, IntPtr owner, uint expectedPid/);
+  assert.match(embed, /windowPid != expectedPid/);
+  assert.match(embed, /Release\(IntPtr child, IntPtr host, IntPtr originalOwner, uint expectedPid/);
+  assert.match(embed, /Bounds\(IntPtr child, IntPtr host, uint expectedPid/);
+  assert.match(embed, /FocusOwned\(IntPtr child, IntPtr owner, uint expectedPid/);
+  assert.match(embed, /Close\(IntPtr hwnd, uint expectedPid\)[\s\S]*?actualPid != expectedPid\) return false;[\s\S]*?PostMessage/);
+
+  const main = fs.readFileSync(path.join(__dirname, "../main.js"), "utf8");
+  assert.match(main, /expectedPid: childPid/);
+  assert.match(main, /win32Embed\.closeWindow\(hwnd, pid\)/);
+  assert.match(main, /win32Embed\.setWindowVisible\(hwnd, payload\.visible !== false, pid\)/);
+
+  const renderer = fs.readFileSync(path.join(__dirname, "../src/renderer.js"), "utf8");
+  assert.match(renderer, /embedAttach\(\{[\s\S]*?pid: Number\(option\.dataset\.pid\)/);
+  assert.match(renderer, /closeTaskbarWindow\?\.\(hwnd, state\.dockEmbed\?\.pid\)/);
+});
+
+test("explicit embedded focus activates the host before focusing the browser child", () => {
+  const main = fs.readFileSync(path.join(__dirname, "../main.js"), "utf8");
+  const start = main.indexOf('ipcMain.handle("embed-focus"');
+  const end = main.indexOf("\nipcMain.handle(", start + 1);
+  const handler = main.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(handler.indexOf("win.focus()") < handler.indexOf("raiseOverlayWindow(win)"));
+  assert.ok(handler.indexOf("allowForeground()") < handler.indexOf("raiseOverlayWindow(win)"));
+  assert.ok(handler.indexOf("raiseOverlayWindow(win)") < handler.indexOf("win32Embed.focusDock"));
+
+  const embed = fs.readFileSync(require.resolve("../lib/win32-embed"), "utf8");
+  assert.match(embed, /GetWindowThreadProcessId\(host, out hostPid\)/);
+  assert.match(embed, /AttachThreadInput\(current, thread, true\)/);
+  assert.match(embed, /AllowSetForegroundWindow\(-1\)/);
+  assert.match(embed, /SetFocus\(child\)/);
+});
+
+test("a failed Brave focus attempt keeps the embedded window attached for retry", () => {
+  const source = fs.readFileSync(require.resolve("../src/panels/brave-panel"), "utf8");
+  const start = source.indexOf("focus.onclick = async () => {");
+  const end = source.indexOf("release.onclick = async () => {", start);
+  const handler = source.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(handler, /const result = await root\.edex\.embedFocus\(\{ hwnd \}\)/);
+  assert.match(handler, /setStatus\(result\?\.ok \? "ready" : "focusFailed"\)/);
+  const nativeFocusBranch = handler.slice(handler.indexOf("const result = await root.edex.embedFocus"));
+  assert.doesNotMatch(nativeFocusBranch, /sync\(\)|lastSync = ""|offerRestart\(\)/);
 });
 
 test("closing the panel during Brave startup closes the late window", async () => {
@@ -65,7 +150,7 @@ test("closing the panel during Brave startup closes the late window", async () =
   assert.deepEqual(closed,["123"]);
 });
 
-test("removing the Brave panel closes its embedded window while the release button unparents it", () => {
+test("removing the Brave panel closes its owned window while release restores it", () => {
   const source = fs.readFileSync(require.resolve("../src/panels/brave-panel"), "utf8");
   assert.match(source, /void detach\(true\)\.catch/);
   assert.match(source, /close\s*\?\s*await root\.edex\.embedClose/);
@@ -76,15 +161,21 @@ test("removing the Brave panel closes its embedded window while the release butt
   assert.match(main, /closeOnQuit:\s*true/);
   const embed = fs.readFileSync(require.resolve("../lib/win32-embed"), "utf8");
   assert.match(embed, /if \(options\.closeOnQuit\) appOwnedWindows\.set/);
-  assert.match(embed, /async function closeAllEmbeds\(\)[\s\S]*?closeEmbed\(hwnd\)/);
-  assert.match(embed, /new Set\(\[\.\.\.embedded\.keys\(\), \.\.\.appOwnedWindows\.keys\(\)\]\)/);
+  assert.match(embed, /async function closeAllEmbeds\(\)[\s\S]*?if \(appOwnedWindows\.has\(hwnd\)\) return closeEmbed\(hwnd\)/);
+  assert.match(embed, /const released = await releaseEmbed\(hwnd\)/);
+  assert.match(embed, /async function releaseEmbedsForHost\(host\)/);
   const releaseStart = embed.indexOf("async function releaseEmbed");
   const closeStart = embed.indexOf("async function closeEmbed", releaseStart);
-  assert.doesNotMatch(embed.slice(releaseStart, closeStart), /appOwnedWindows\.delete/);
+  assert.match(embed.slice(releaseStart, closeStart), /appOwnedWindows\.delete/);
+  assert.match(embed, /Close\(IntPtr hwnd, uint expectedPid\)[\s\S]*?actualPid != expectedPid\) return false;[\s\S]*?PostMessage/);
   assert.match(embed, /DateTime\.UtcNow\.AddSeconds\(2\)/);
+  assert.match(main, /win\.on\("close", event => \{[\s\S]*?releaseEmbedsForHost\(hostHwnd\)/);
+  assert.match(main, /allowEmbedCleanupClose = false/);
+  assert.match(main, /release embeds before renderer reload/);
+  assert.match(embed, /mapConcurrent\(\[\.\.\.embedded\.keys\(\)\], 4/);
   const previewStart = embed.indexOf("async function hideEmbedWithPreview");
   const captureStart = embed.indexOf('execFile("powershell.exe"', previewStart);
-  assert.ok(captureStart < embed.indexOf("await setWindowVisible(hwnd, false)", captureStart));
+  assert.ok(captureStart < embed.indexOf("await setWindowVisible(hwnd, false, state.windowPid)", captureStart));
   const printStart = embed.indexOf("const printChildScript");
   assert.ok(embed.indexOf("[PanelImage]::PrintWindow", printStart)
     < embed.indexOf("[void][PanelImage]::ShowWindow($child, 0)", printStart));

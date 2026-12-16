@@ -822,7 +822,13 @@ function createWindowForDisplay(display, index) {
     if (rendererReloadTimer !== null) return;
     rendererReloadTimer = setTimeout(() => {
       rendererReloadTimer = null;
-      if (!quitting && !win.isDestroyed()) win.webContents.reload();
+      if (quitting || win.isDestroyed()) return;
+      const hostHwnd = win32Embed.hwndFromBuffer(win.getNativeWindowHandle());
+      win32Embed.releaseEmbedsForHost(hostHwnd).catch(err => {
+        console.error("release embeds before renderer reload", err);
+      }).finally(() => {
+        if (!quitting && !win.isDestroyed()) win.webContents.reload();
+      });
     }, 750);
   });
 
@@ -838,8 +844,33 @@ function createWindowForDisplay(display, index) {
 
   if (process.platform === "win32") {
     win.on("session-end", () => {
+      const hostHwnd = win32Embed.hwndFromBuffer(win.getNativeWindowHandle());
+      win32Embed.releaseEmbedsForHost(hostHwnd).catch(err => {
+        console.error("release embeds on session-end", err);
+      });
       restoreDesktopStateOnExit().catch((err) => {
         console.error("restore desktop on session-end", err);
+      });
+    });
+
+    let embedCleanupClosePending = false;
+    let allowEmbedCleanupClose = false;
+    win.on("close", event => {
+      if (quitting) return;
+      if (allowEmbedCleanupClose) {
+        allowEmbedCleanupClose = false;
+        return;
+      }
+      event.preventDefault();
+      if (embedCleanupClosePending) return;
+      embedCleanupClosePending = true;
+      const hostHwnd = win32Embed.hwndFromBuffer(win.getNativeWindowHandle());
+      win32Embed.releaseEmbedsForHost(hostHwnd).catch(err => {
+        console.error("release embeds before window close", err);
+      }).finally(() => {
+        embedCleanupClosePending = false;
+        allowEmbedCleanupClose = true;
+        if (!win.isDestroyed()) win.close();
       });
     });
   }
@@ -1391,6 +1422,15 @@ if (!gotLock) {
         clearTimeout(win.__bockisShowTimer);
         for (const timer of win.__bockisPinTimers || []) clearTimeout(timer);
       }
+      // Detach user-owned windows and close only browser windows launched by BOCKIS
+      // before slower services stop or the Electron owner HWNDs are destroyed.
+      try {
+        if (!await win32Embed.closeAllEmbeds()) {
+          console.error("Some embedded windows could not be cleaned up before shutdown.");
+        }
+      } catch (error) {
+        console.error("clean up embedded windows", error);
+      }
       fileSearch.stop();
       try { tray?.destroy(); } catch { /* ignore */ }
       tray = null;
@@ -1409,15 +1449,6 @@ if (!gotLock) {
       }
       try { awake.close(); } catch (error) {
         console.error("stop AWAKE mode", error);
-      }
-      // External Chromium windows belong to BOCKIS while they are embedded.
-      // Releasing them alone would re-parent and leave them visible on the desktop.
-      try {
-        if (!await win32Embed.closeAllEmbeds()) {
-          console.error("One or more embedded browser windows did not close; remaining windows were hidden.");
-        }
-      } catch (error) {
-        console.error("close embedded browser windows", error);
       }
       try { win32Embed.stopEmbedDaemon(); } catch { /* ignore */ }
       try {
@@ -4089,19 +4120,23 @@ ipcMain.handle("minimize-taskbar-window", async (event, hwnd) => {
   return { ok: await win32Embed.minimizeWindow(hwnd) };
 });
 
-ipcMain.handle("close-taskbar-window", async (event, hwnd) => {
+ipcMain.handle("close-taskbar-window", async (event, payload = {}) => {
   requireTrustedWindow(event);
-  return { ok: await win32Embed.closeWindow(hwnd) };
+  const hwnd = String(payload?.hwnd || "").trim();
+  const pid = Number(payload?.pid);
+  if (!hwnd || !Number.isInteger(pid) || pid <= 0 || pid > 0xffffffff) return { ok: false };
+  return { ok: await win32Embed.closeWindow(hwnd, pid) };
 });
 
 ipcMain.handle("embed-visible", async (event, payload = {}) => {
   requireTrustedWindow(event);
   const hwnd = String(payload?.hwnd || "").trim();
-  if (!hwnd) return { ok: false };
+  const pid = Number(payload?.pid);
+  if (!hwnd || !Number.isInteger(pid) || pid <= 0 || pid > 0xffffffff) return { ok: false };
   if (payload.visible === false && payload.preview === true) {
-    return win32Embed.hideEmbedWithPreview(hwnd, parentHwndOf(event), payload.w, payload.h);
+    return win32Embed.hideEmbedWithPreview(hwnd, parentHwndOf(event), payload.w, payload.h, pid);
   }
-  return { ok: await win32Embed.setWindowVisible(hwnd, payload.visible !== false) };
+  return { ok: await win32Embed.setWindowVisible(hwnd, payload.visible !== false, pid) };
 });
 
 function parentHwndOf(event) {
@@ -4262,9 +4297,14 @@ ipcMain.handle("browser-select", (event, payload = {}) => {
 async function launchRegisteredBrowser(event, payload = {}) {
   requireTrustedWindow(event);
   const browser = browserRegistry.resolveBrowser(settings?.browserId || browserRegistry.DEFAULT_BROWSER);
-  if (!browser.executable) throw new Error(`${browser.label} wurde nicht gefunden. Bitte im Panel-Setup installieren.`);
-  const screenBounds = mapCssBoundsToScreen(event, payload.bounds || {}, "panel");
   const scope = payload.scope === "media" ? "media" : "panel";
+  if (!browser.executable) {
+    appLog.error("browser.launch.failed", "Browserprogramm wurde nicht gefunden", {
+      browserId: browser.id, scope, stage: "executable-not-found"
+    });
+    throw new Error(`${browser.label} wurde nicht gefunden. Bitte im Panel-Setup installieren.`);
+  }
+  const screenBounds = mapCssBoundsToScreen(event, payload.bounds || {}, "panel");
   const url = String(payload.url || "https://www.youtube.com/tv");
   let parsedUrl;
   try { parsedUrl = new URL(url); } catch { throw new Error("Ungültige Browser-Adresse."); }
@@ -4276,17 +4316,42 @@ async function launchRegisteredBrowser(event, payload = {}) {
   const initial = screen.screenToDipRect(getSenderWindow(event), {
     x: screenBounds.x, y: screenBounds.y, width: screenBounds.w, height: screenBounds.h
   });
-  const result = await win32Embed.launchAndDock(browser.executable, screenBounds, {
-    timeoutMs: 20000,
-    hostHwnd: parentHwndOf(event),
-    args: [`--user-data-dir=${profileDir}`, "--no-first-run", "--no-default-browser-check",
-      `--window-position=${initial.x},${initial.y}`, `--window-size=${initial.width},${initial.height}`,
-      "--new-window", url],
-    requireNewWindow: true,
-    closeOnQuit: true,
-    mediaBrowser: scope === "media",
-    processName: browser.processName
-  });
+  const launchDetails = {
+    browserId: browser.id, scope,
+    displayId: getWindowDisplayId(getSenderWindow(event))
+  };
+  appLog.info("browser.launch", "Browserstart angefordert", launchDetails);
+  let result;
+  try {
+    result = await win32Embed.launchAndDock(browser.executable, screenBounds, {
+      timeoutMs: 20000,
+      hostHwnd: parentHwndOf(event),
+      args: [`--user-data-dir=${profileDir}`, "--no-first-run", "--no-default-browser-check",
+        `--window-position=${initial.x},${initial.y}`, `--window-size=${initial.width},${initial.height}`,
+        "--new-window", url],
+      requireNewWindow: true,
+      closeOnQuit: true,
+      ownedTopLevel: true,
+      mediaBrowser: scope === "media",
+      processName: browser.processName
+    });
+  } catch (error) {
+    appLog.error("browser.launch.failed", "Browserstart ist mit einem Fehler abgebrochen", {
+      ...launchDetails, error: error?.message || String(error)
+    });
+    throw error;
+  }
+  if (!result?.ok) {
+    appLog.error("browser.launch.failed", "Browser konnte nicht im Panel gestartet werden", {
+      ...launchDetails, stage: result?.stage || "unknown",
+      spawnCode: result?.spawnCode || "", pid: result?.pid || 0,
+      windowPid: result?.windowPid || 0, message: result?.message || ""
+    });
+  } else {
+    appLog.info("browser.launch.ready", "Browserfenster wurde im Panel gestartet", {
+      ...launchDetails, pid: result.pid || 0, windowPid: result.windowPid || 0
+    });
+  }
   if (result.ok) await softPinWindow(getSenderWindow(event));
   return result;
 }
@@ -4351,6 +4416,8 @@ ipcMain.handle("native-grid-move", async (event, item) => {
 ipcMain.handle("embed-attach", async (event, payload = {}) => {
   requireTrustedWindow(event);
   const childHwnd = String(payload.hwnd || "").trim();
+  const childPid = Number(payload.pid);
+  if (!Number.isInteger(childPid) || childPid <= 0 || childPid > 0xffffffff) return { ok: false };
   if (!childHwnd) throw new Error("視窗無效");
   const screenBounds = mapCssBoundsToScreen(event, payload.bounds || {}, resolveEmbedZone(payload));
   const ok = await win32Embed.dockWindow(
@@ -4359,10 +4426,11 @@ ipcMain.handle("embed-attach", async (event, payload = {}) => {
     screenBounds.x,
     screenBounds.y,
     screenBounds.w,
-    screenBounds.h
+    screenBounds.h,
+    { expectedPid: childPid }
   );
   if (!ok) throw new Error("對齊視窗失敗");
-  return { ok: true, hwnd: childHwnd, pid: Number(payload.pid) || 0 };
+  return { ok: true, hwnd: childHwnd, pid: childPid };
 });
 
 ipcMain.handle("embed-bounds", async (event, payload = {}) => {
@@ -4409,8 +4477,11 @@ ipcMain.handle("embed-focus", async (event, payload = {}) => {
   const childHwnd = String(payload?.hwnd || "").trim();
   if (!childHwnd) return { ok: false };
   const host = parentHwndOf(event);
-  // Only an explicit focus click may activate the desktop window.
-  if (win32Embed.browserChildren(host).includes(childHwnd) && !win.isFocused()) win.focus();
+  // Only this explicit focus action may bring the desktop overlay forward.
+  // Activate it before setting focus inside the foreign browser thread.
+  win.focus();
+  allowForeground();
+  await raiseOverlayWindow(win);
   const ok = await win32Embed.focusDock(childHwnd, host);
   return { ok };
 });

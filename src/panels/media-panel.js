@@ -191,7 +191,9 @@
           url: "https://www.youtube.com/tv",
           bounds: { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
         }).then(async result => {
-          if (!result?.ok || !result.hwnd) throw new Error("Browser konnte nicht im Media Center gestartet werden.");
+          if (!result?.ok || !result.hwnd) {
+            throw new Error(result?.message || "Browser konnte nicht im Media Center gestartet werden.");
+          }
           if (!browserPane.isConnected) {
             await closeEmbeddedBrowser(String(result.hwnd));
             return;

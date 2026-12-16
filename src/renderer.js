@@ -3182,7 +3182,7 @@ function showTaskDockContextMenu(event, { pinned, item }) {
         if (action === "activate") await window.edex?.activateTaskbarWindow?.(item.hwnd);
         if (action === "minimize") await window.edex?.minimizeTaskbarWindow?.(item.hwnd);
         if (action === "restore") await window.edex?.activateTaskbarWindow?.(item.hwnd);
-        if (action === "close") await window.edex?.closeTaskbarWindow?.(item.hwnd);
+        if (action === "close") await window.edex?.closeTaskbarWindow?.(item.hwnd, item.pid);
         if (action === "live-grid") await openNativeWindowGrid(item);
         if (action === "undo-grid") {
           const result = await window.edex.nativeGridMove({ hwnd: String(item.hwnd), pid: item.pid, undo: true });
@@ -5687,7 +5687,7 @@ function closeAddPicker() {
   keepAddPicker = false;
   document.getElementById("addPickerModal")?.remove();
   if (state.dockEmbed?.hwnd) {
-    Promise.resolve(window.edex?.embedSetVisible?.({ hwnd: state.dockEmbed.hwnd, visible: true })).catch(() => {});
+    Promise.resolve(window.edex?.embedSetVisible?.({ hwnd: state.dockEmbed.hwnd, pid: state.dockEmbed.pid, visible: true })).catch(() => {});
   }
 }
 
@@ -6204,7 +6204,7 @@ function openAddPicker(focusPage = "regular") {
   `;
   document.body.appendChild(modal);
   if (state.dockEmbed?.hwnd) {
-    Promise.resolve(window.edex?.embedSetVisible?.({ hwnd: state.dockEmbed.hwnd, visible: false })).catch(() => {});
+    Promise.resolve(window.edex?.embedSetVisible?.({ hwnd: state.dockEmbed.hwnd, pid: state.dockEmbed.pid, visible: false })).catch(() => {});
   }
   window.edexI18n?.translatePage?.(modal);
   const previewStage = modal.querySelector("[data-add-preview]");
@@ -6496,7 +6496,7 @@ function openAddPicker(focusPage = "regular") {
       });
       if (!result?.ok) throw new Error("Andocken fehlgeschlagen");
       state.dockEmbed = { hwnd: option.value, pid: Number(option.dataset.pid) || 0 };
-      await window.edex?.embedSetVisible?.({ hwnd: option.value, visible: false });
+      await window.edex?.embedSetVisible?.({ hwnd: option.value, pid: state.dockEmbed.pid, visible: false });
       updateEmbedActions();
       setEmbedStatus("embedStatusAttached", "Fenster ist angedockt. Fokus aktiviert es, Freigeben löst es wieder.");
       toast("Fenster im Dock angedockt");
@@ -6515,7 +6515,7 @@ function openAddPicker(focusPage = "regular") {
   modal.querySelector("#embed-close")?.addEventListener("click", async () => {
     const hwnd = state.dockEmbed?.hwnd;
     if (!hwnd) return toast("Kein Fenster angedockt");
-    const result = await window.edex?.closeTaskbarWindow?.(hwnd);
+    const result = await window.edex?.closeTaskbarWindow?.(hwnd, state.dockEmbed?.pid);
     if (!result?.ok) return toast("Fenster konnte nicht geschlossen werden");
     delete state.dockEmbed;
     updateEmbedActions();

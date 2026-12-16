@@ -61,17 +61,22 @@ test("Windows opens a shortcut itself and Explorer can still raise a linked fold
   assert.deepEqual(opened, [link, link]);
 });
 
-test("A renderer gets two retries and repeated failures take the normal quit path", () => {
+test("A renderer gets two retries and repeated failures take the normal quit path", async () => {
   const timers = new Map();
   const webContents = new EventEmitter();
+  const cleanedHosts = [];
   let loads = 0;
   let quits = 0;
   let now = 0;
   webContents.reload = () => { loads += 1; };
   const context = {
-    win: { id: 1, webContents, isDestroyed: () => false }, display: { id: 2 }, quitting: false,
+    win: { id: 1, webContents, isDestroyed: () => false, getNativeWindowHandle: () => Buffer.from([1]) }, display: { id: 2 }, quitting: false,
     performance: { now: () => now }, appLog: { error() {} },
     getSampledCpuLoad: () => 38, safeGpuMode: true,
+    win32Embed: {
+      hwndFromBuffer: () => "host-1",
+      releaseEmbedsForHost: async host => { cleanedHosts.push(host); }
+    },
     stopWindowTerminalSessions() {},
     app: { quit() { quits += 1; context.quitting = true; } },
     setTimeout(callback, delay) {
@@ -83,17 +88,19 @@ test("A renderer gets two retries and repeated failures take the normal quit pat
   };
   vm.runInNewContext(section(main, "  const rendererFailures = [];", '  win.once("ready-to-show"'), context);
   const crash = () => webContents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 1 });
-  const fireRetry = () => {
+  const fireRetry = async () => {
     assert.equal(timers.size, 1);
     const [handle, callback] = timers.entries().next().value;
     timers.delete(handle);
     callback();
+    await new Promise(setImmediate);
   };
-  crash(); fireRetry();
+  crash(); await fireRetry();
   now += 60_001;
-  crash(); fireRetry();
-  crash(); fireRetry();
+  crash(); await fireRetry();
+  crash(); await fireRetry();
   assert.equal(loads, 3);
+  assert.deepEqual(cleanedHosts, ["host-1", "host-1", "host-1"]);
   assert.equal(quits, 0);
   crash(); crash();
   assert.equal(timers.size, 0);

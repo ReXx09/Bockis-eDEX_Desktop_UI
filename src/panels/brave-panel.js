@@ -27,6 +27,7 @@
     const focus = host.querySelector("[data-brave-focus]");
     const release = host.querySelector("[data-brave-release]");
     let hwnd = "";
+    let windowPid = 0;
     let launchPromise = null;
 
     const bounds = () => {
@@ -54,11 +55,13 @@
       released = true;
       preview.clear();
       const current = hwnd;
+      const currentPid = windowPid;
       hwnd = "";
+      windowPid = 0;
       await syncing;
       if (current) {
         const result = close
-          ? await root.edex.embedClose({ hwnd: current })
+          ? await root.edex.embedClose({ hwnd: current, pid: currentPid })
           : await root.edex.embedRelease({ hwnd: current });
         if (!result?.ok) throw new Error(t(close ? "closeFailed" : "releaseFailed"));
       }
@@ -77,7 +80,7 @@
       const tasks = [];
       if (show) tasks.push(root.edex.embedBounds({ hwnd, bounds: rect, zone: "panel" }));
       const visibility = toggle && root.edex.embedSetVisible({
-        hwnd, visible:show, preview:!!info.covered && wasVisible, w:rect.w, h:rect.h
+        hwnd, pid:windowPid, visible:show, preview:!!info.covered && wasVisible, w:rect.w, h:rect.h
       });
       if (visibility) tasks.push(visibility);
       if (info.covered) preview.show(visibility);
@@ -111,6 +114,7 @@
           return;
         }
         hwnd = String(result.hwnd);
+        windowPid = Number(result.windowPid) || 0;
         focus.textContent = t("focus");
         status.title = "";
         focus.disabled = false;
@@ -125,21 +129,26 @@
       }
     };
     focus.onclick = async () => {
-      try {
-        if (released) {
-          focus.disabled = true;
+      if (released) {
+        focus.disabled = true;
+        try {
           await detach();
           lastSync = "";
           released = false;
           launchWhenMeasured();
-        } else if (hwnd && !(await root.edex.embedFocus({hwnd}))?.ok) {
+        } catch {
           setStatus("focusFailed");
-          lastSync = "";
-          sync();
+          offerRestart();
         }
+        return;
+      }
+      if (!hwnd) return;
+      try {
+        const result = await root.edex.embedFocus({ hwnd });
+        status.title = "";
+        setStatus(result?.ok ? "ready" : "focusFailed");
       } catch {
         setStatus("focusFailed");
-        offerRestart();
       }
     };
     release.onclick = async () => {

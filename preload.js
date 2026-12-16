@@ -197,7 +197,7 @@ contextBridge.exposeInMainWorld("edex", {
   nativeGridMove: item => ipcRenderer.invoke("native-grid-move", item),
   activateTaskbarWindow: (hwnd) => ipcRenderer.invoke("activate-taskbar-window", hwnd),
   minimizeTaskbarWindow: (hwnd) => ipcRenderer.invoke("minimize-taskbar-window", hwnd),
-  closeTaskbarWindow: (hwnd) => ipcRenderer.invoke("close-taskbar-window", hwnd),
+  closeTaskbarWindow: (hwnd, pid) => ipcRenderer.invoke("close-taskbar-window", { hwnd, pid }),
   embedSetVisible: (payload) => ipcRenderer.invoke("embed-visible", payload),
   embedLaunch: (payload) => ipcRenderer.invoke("embed-launch", payload),
   embedFileBrowser: (payload) => ipcRenderer.invoke("embed-file-browser", payload),
