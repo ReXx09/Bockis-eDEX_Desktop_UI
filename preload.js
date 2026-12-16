@@ -204,6 +204,7 @@ contextBridge.exposeInMainWorld("edex", {
   embedAttach: (payload) => ipcRenderer.invoke("embed-attach", payload),
   embedBounds: (payload) => ipcRenderer.invoke("embed-bounds", payload),
   embedRelease: (payload) => ipcRenderer.invoke("embed-release", payload),
+  embedClose: (payload) => ipcRenderer.invoke("embed-close", payload),
   embedFocus: (payload) => ipcRenderer.invoke("embed-focus", payload),
   braveLaunch: (payload) => ipcRenderer.invoke("brave-launch", payload || {}),
   browserLaunch: (payload) => ipcRenderer.invoke("browser-launch", payload || {}),

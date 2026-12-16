@@ -37,9 +37,9 @@ test("native Brave docking verifies the final Windows parent", () => {
   assert.match(source, /b\.w.*b\.h/);
 });
 
-test("closing the panel during Brave startup releases the late window", async () => {
+test("closing the panel during Brave startup closes the late window", async () => {
   let intersect, mutate, finish;
-  const released = [];
+  const closed = [];
   const surface = {isConnected:true, getBoundingClientRect:()=>({left:0,top:0,right:400,bottom:300,width:400,height:300})};
   const host = {dataset:{},closest:()=>null,querySelector:key=>key==="[data-brave-host]" ? surface : {}};
   const events = {addEventListener(){},removeEventListener(){}};
@@ -51,7 +51,7 @@ test("closing the panel during Brave startup releases the late window", async ()
     MutationObserver:class extends Observer { constructor(fn){super();mutate=fn;} },
     edexI18n:{t:key=>key},
     edex:{braveLaunch:()=>new Promise(resolve=>{finish=resolve;}),
-      embedRelease:async ({hwnd})=>released.push(hwnd)}
+      embedClose:async ({hwnd})=>{closed.push(hwnd);return {ok:true};}}
   };
   Object.assign(context,{setTimeout,clearTimeout,innerWidth:1000,innerHeight:800,requestAnimationFrame:fn=>{fn();}});
   require("node:vm").runInNewContext(require("node:fs").readFileSync(require.resolve("../src/renderer/native-surfaces"),"utf8"),context);
@@ -62,5 +62,18 @@ test("closing the panel during Brave startup releases the late window", async ()
   mutate();
   finish({ok:true,hwnd:"123"});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(released,["123"]);
+  assert.deepEqual(closed,["123"]);
+});
+
+test("removing the Brave panel closes its embedded window while the release button unparents it", () => {
+  const source = fs.readFileSync(require.resolve("../src/panels/brave-panel"), "utf8");
+  assert.match(source, /void detach\(true\)\.catch/);
+  assert.match(source, /close\s*\?\s*await root\.edex\.embedClose/);
+  assert.match(source, /:\s*await root\.edex\.embedRelease/);
+  const main = fs.readFileSync(path.join(__dirname, "../main.js"), "utf8");
+  assert.match(main, /win32Embed\.closeAllEmbeds\(\)/);
+  assert.match(main, /ipcMain\.handle\("embed-close"/);
+  const embed = fs.readFileSync(require.resolve("../lib/win32-embed"), "utf8");
+  assert.match(embed, /async function closeAllEmbeds\(\)[\s\S]*?closeEmbed\(hwnd\)/);
+  assert.match(embed, /DateTime\.UtcNow\.AddSeconds\(2\)/);
 });

@@ -29,6 +29,14 @@ test("media center offers a browser mode backed by the registered browser launch
   assert.match(source, /browser-media-profile|scope: "media"/);
 });
 
+test("Media Center closes its browser on disposal, sync failure, and late launch completion", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../src/panels/media-panel"), "utf8");
+  assert.match(source, /const closeEmbeddedBrowser = async hwnd =>[\s\S]*?embedClose/);
+  assert.match(source, /if \(failedHwnd\) void closeEmbeddedBrowser\(failedHwnd\)/);
+  assert.match(source, /if \(!browserPane\.isConnected\) \{\s*await closeEmbeddedBrowser\(String\(result\.hwnd\)\)/);
+  assert.doesNotMatch(source, /embedRelease/);
+});
+
 test("media panel setup offers persistent YouTube account connection", () => {
   const source = require("node:fs").readFileSync(require.resolve("../src/renderer.js"), "utf8");
   assert.match(source, /id === "media" \|\| id === "discord"[\s\S]{0,500}panel-\$\{id\}-account-connect/);

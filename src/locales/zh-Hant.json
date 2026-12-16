@@ -1921,6 +1921,8 @@
   "brave.ready": "Brave 已就緒",
   "brave.startFailed": "無法啟動 Brave。",
   "brave.focusFailed": "無法聚焦 Brave。",
+  "brave.closeFailed": "無法關閉 Brave。",
+  "brave.releaseFailed": "無法解除嵌入 Brave。",
   "brave.hint": "啟動 Brave，即可在此嵌入具有 Shields 的真正 Brave 瀏覽器。",
   "panelGuide.brave.browser.title": "啟動真正的 Brave 瀏覽器",
   "panelGuide.brave.browser.body": "啟動已安裝的 Brave 瀏覽器，並將真正的 Windows 視窗嵌入此面板。",

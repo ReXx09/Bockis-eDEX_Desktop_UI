@@ -1387,7 +1387,15 @@ if (!gotLock) {
       try { awake.close(); } catch (error) {
         console.error("stop AWAKE mode", error);
       }
-      try { await win32Embed.releaseAllEmbeds(); } catch { /* ignore */ }
+      // External Chromium windows belong to BOCKIS while they are embedded.
+      // Releasing them alone would re-parent and leave them visible on the desktop.
+      try {
+        if (!await win32Embed.closeAllEmbeds()) {
+          console.error("One or more embedded browser windows did not close; remaining windows were hidden.");
+        }
+      } catch (error) {
+        console.error("close embedded browser windows", error);
+      }
       try { win32Embed.stopEmbedDaemon(); } catch { /* ignore */ }
       try {
         await restoreDesktopStateOnExit();
@@ -4353,6 +4361,15 @@ ipcMain.handle("embed-release", async (event, payload = {}) => {
   const childHwnd = String(payload?.hwnd || "").trim();
   if (!childHwnd) return { ok: false };
   const ok = await win32Embed.releaseEmbed(childHwnd);
+  return { ok };
+});
+
+ipcMain.handle("embed-close", async (event, payload = {}) => {
+  requireTrustedWindow(event);
+  const childHwnd = String(payload?.hwnd || "").trim();
+  const hostHwnd = parentHwndOf(event);
+  if (!childHwnd || !hostHwnd) return { ok: false };
+  const ok = await win32Embed.closeEmbed(childHwnd, hostHwnd);
   return { ok };
 });
 

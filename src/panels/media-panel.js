@@ -64,6 +64,15 @@
     let browserSyncing = null;
     let browserSyncDirty = false;
     let browserLastSync = "";
+    const closeEmbeddedBrowser = async hwnd => {
+      try {
+        if (browserSyncing) await browserSyncing;
+        const result = await root.edex?.embedClose?.({ hwnd });
+        if (!result?.ok) throw new Error("Native browser window could not be closed.");
+      } catch (error) {
+        console.error("Media-Center-Browser konnte nicht geschlossen werden:", error);
+      }
+    };
     const info = get("[data-info]");
     const stop = get("[data-stop]");
     const nav = root.edexNavidrome.bind(get(".navidrome"), instance, () => {
@@ -123,7 +132,7 @@
     };
     const syncYoutube = root.edexSurfaces.bindWeb(youtubePane, "youtube", "https://www.youtube.com/", instance,
       () => { info.textContent = t("failed"); }, () => {
-        if (browserHwnd) root.edex?.embedRelease?.({ hwnd: browserHwnd }).catch?.(() => {});
+        if (browserHwnd) void closeEmbeddedBrowser(browserHwnd);
         browserHwnd = "";
         browserObserver.disconnect();
         unsubscribe?.();
@@ -160,9 +169,11 @@
         }));
         browserSyncing = Promise.allSettled(tasks).then(results => {
           if (results.some(result => result.status === "rejected" || result.value?.ok === false)) {
+            const failedHwnd = browserHwnd;
             browserHwnd = "";
             browserPane.classList.remove("is-active");
             browserLastSync = "";
+            if (failedHwnd) void closeEmbeddedBrowser(failedHwnd);
           }
           browserSyncing = null;
           if (browserSyncDirty) {
@@ -175,8 +186,12 @@
           scope: "media",
           url: "https://www.youtube.com/tv",
           bounds: { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
-        }).then(result => {
+        }).then(async result => {
           if (!result?.ok || !result.hwnd) throw new Error("Browser konnte nicht im Media Center gestartet werden.");
+          if (!browserPane.isConnected) {
+            await closeEmbeddedBrowser(String(result.hwnd));
+            return;
+          }
           browserHwnd = String(result.hwnd);
           browserPane.classList.add("is-active");
           browserLastSync = "";
@@ -193,7 +208,7 @@
       const current = browserHwnd;
       browserHwnd = "";
       browserLastSync = "";
-      if (current) root.edex?.embedRelease?.({ hwnd: current }).catch?.(() => {});
+      if (current) void closeEmbeddedBrowser(current);
     });
     get("form").onsubmit = event => {
       event.preventDefault();

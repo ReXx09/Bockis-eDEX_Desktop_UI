@@ -1922,6 +1922,8 @@ window.edexI18n.register("de", {
   "brave.ready": "Brave bereit",
   "brave.startFailed": "Brave konnte nicht gestartet werden.",
   "brave.focusFailed": "Brave konnte nicht fokussiert werden.",
+  "brave.closeFailed": "Brave konnte nicht geschlossen werden.",
+  "brave.releaseFailed": "Brave konnte nicht freigegeben werden.",
   "brave.hint": "Starte Brave, um den echten Brave Browser mit Shields hier anzudocken.",
   "panelGuide.brave.browser.title": "Echten Brave Browser starten",
   "panelGuide.brave.browser.body": "Starte den installierten Brave Browser und docke sein echtes Windows-Fenster in diesem Panel an.",

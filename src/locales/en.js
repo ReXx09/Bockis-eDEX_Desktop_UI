@@ -1922,6 +1922,8 @@ window.edexI18n.register("en", {
   "brave.ready": "Brave ready",
   "brave.startFailed": "Brave could not be started.",
   "brave.focusFailed": "Brave could not be focused.",
+  "brave.closeFailed": "Brave could not be closed.",
+  "brave.releaseFailed": "Brave could not be released.",
   "brave.hint": "Start Brave to dock the real Brave Browser with Shields here.",
   "panelGuide.brave.browser.title": "Start the real Brave Browser",
   "panelGuide.brave.browser.body": "Start the installed Brave Browser and dock its real Windows window in this panel.",

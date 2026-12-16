@@ -50,13 +50,18 @@
     };
     let syncing = null;
     let dirty = false;
-    const detach = async () => {
+    const detach = async (close = false) => {
       released = true;
       preview.clear();
       const current = hwnd;
       hwnd = "";
       await syncing;
-      if (current) await root.edex.embedRelease({ hwnd: current });
+      if (current) {
+        const result = close
+          ? await root.edex.embedClose({ hwnd: current })
+          : await root.edex.embedRelease({ hwnd: current });
+        if (!result?.ok) throw new Error(t(close ? "closeFailed" : "releaseFailed"));
+      }
     };
     const sync = () => {
       if (!hwnd || released || !surface.isConnected) return;
@@ -92,7 +97,7 @@
     let visibilityObserver;
     root.edexSurfaces.watch(surface, () => hwnd ? sync() : launchWhenMeasured(), () => {
       visibilityObserver?.disconnect();
-      void detach().catch(console.warn);
+      void detach(true).catch(error => console.error("Brave-Fenster konnte beim Schließen des Panels nicht geschlossen werden:", error));
     });
 
     const launch = async () => {
@@ -102,7 +107,7 @@
         const result = await root.edex.braveLaunch({ bounds: bounds() });
         if (!result?.ok || !result.hwnd) throw new Error(result?.message || t("startFailed"));
         if (!surface.isConnected) {
-          await root.edex.embedRelease({ hwnd: String(result.hwnd) });
+          await root.edex.embedClose({ hwnd: String(result.hwnd) });
           return;
         }
         hwnd = String(result.hwnd);

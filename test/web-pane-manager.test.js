@@ -8,6 +8,7 @@ test("YouTube allows Google authentication while Discord does not", () => {
   assert.equal(isAllowedUrl("https://accounts.google.com/signin", "youtube"), true);
   assert.equal(isAllowedUrl("https://accounts.google.com/signin", "discord"), false);
   assert.equal(isAllowedUrl("https://accounts.google.com.evil.example/signin", "youtube"), false);
+  assert.equal(isAllowedUrl("https://example.com/", "youtube"), false);
 });
 
 test("YouTube cosmetic filtering hides known ad containers without affecting Discord", () => {
@@ -26,6 +27,17 @@ test("Discord and YouTube map renderer CSS coordinates to Electron view bounds a
   const {assertBounds} = require("../lib/web-pane-manager");
   assert.deepEqual(assertBounds({x:150,y:90,width:900,height:600}, 1/1.5),
     {x:100,y:60,width:600,height:400});
+});
+
+test("embedded web pane downloads use Electron's normal save dialog instead of being silently cancelled", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../lib/web-pane-manager"), "utf8");
+  assert.doesNotMatch(source, /will-download[\s\S]{0,100}?item\.cancel\(\)/);
+});
+
+test("editable web pane context menus enable clipboard paste and retain focus on their target", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../lib/web-pane-manager"), "utf8");
+  assert.match(source, /params\.editFlags\?\.canPaste \|\| clipboard\.readText\(\)/);
+  assert.match(source, /if \(editable\) view\.webContents\.focus\(\)/);
 });
 
 test("Discord device permission requires explicit grants, a matching frame and known devices", () => {

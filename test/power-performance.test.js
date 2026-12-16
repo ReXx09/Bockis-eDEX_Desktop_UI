@@ -31,3 +31,17 @@ test('native modal and nested confirmation suspend click-through until the last 
  open=2;listeners['edex:dialog-change']();open=1;listeners['edex:dialog-change']();assert.deepEqual(calls,[true,false]);
  open=0;listeners['edex:dialog-change']();assert.deepEqual(calls,[true,false,true]);
 });
+
+test('native embedded browser surfaces remain clickable when Electron DOM hit testing misses them',()=>{
+ const vm=require('node:vm');
+ const source=fs.readFileSync(path.join(__dirname,'../src/panels/panel-registry.js'),'utf8');
+ const start=source.indexOf('const HUD_HIT_SEL');const end=source.indexOf('\nfunction deskIconAt(',start);
+ const surface={hidden:false,getBoundingClientRect:()=>({left:20,right:220,top:30,bottom:130})};
+ const document={body:{classList:{contains:()=>false}},querySelector:()=>null,querySelectorAll:selector=>selector.startsWith('[data-web-pane')?[surface]:[],elementsFromPoint:()=>[]};
+ const context={document};
+ vm.runInNewContext(source.slice(start,end),context);
+ assert.equal(context.pointHitsHud(100,80),true);
+ assert.equal(context.pointHitsHud(300,180),false);
+ surface.hidden=true;
+ assert.equal(context.pointHitsHud(100,80),false);
+});
