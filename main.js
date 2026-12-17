@@ -94,10 +94,14 @@ const hardwareMonitor = createHardwareMonitor({
 useWindowsPerformance(hardwareMonitor.getPerformance);
 const media = require("./lib/media-panel");
 const audioHelperPath = () => hardwareMonitor.status().helperPath;
-const audioWorker = require("./lib/audio-worker").createAudioWorker(audioHelperPath);
-const mixerCommand = command => audioWorker.request(media.mixerArgs(command));
+const createAudioWorker = require("./lib/audio-worker").createAudioWorker;
+const audioWorker = createAudioWorker(audioHelperPath);
+const mixerWorker = createAudioWorker(audioHelperPath);
+const mixerCommand = command => mixerWorker.request(media.mixerArgs(command));
+const readAudio = args => (args?.[0] === "--levels" || args?.[0] === "--release-levels"
+  ? audioWorker : mixerWorker).request(args);
 media.registerMedia({ ipcMain, requireTrustedWindow, shell, helperPath:audioHelperPath,
-  executeMixer:(_file, command) => mixerCommand(command), readSpectrum:audioWorker.spectrum, readAudio:audioWorker.request });
+  executeMixer:(_file, command) => mixerCommand(command), readSpectrum:audioWorker.spectrum, readAudio });
 const nowPlaying = require("./lib/now-playing").registerNowPlaying({ ipcMain, requireTrustedWindow });
 const awake = require("./lib/awake-manager").registerAwake({ ipcMain, requireTrustedWindow, powerSaveBlocker });
 const webPaneManager = require("./lib/web-pane-manager").register({ ipcMain, requireTrustedWindow, shell, mediaBlocklist });
@@ -1453,6 +1457,7 @@ if (!gotLock) {
         console.error("stop terminal sessions", error);
       }
       audioWorker.stop();
+      mixerWorker.stop();
       try { nowPlaying.close(); } catch (error) {
         console.error("stop Now-Playing reader", error);
       }
@@ -4337,7 +4342,12 @@ async function launchRegisteredBrowser(event, payload = {}) {
       closeOnQuit: true,
       ownedTopLevel: true,
       mediaBrowser: scope === "media",
-      processName: browser.processName
+      processName: browser.processName,
+      onWindowClosed: ({ hwnd, pid }) => {
+        try {
+          if (!event.sender.isDestroyed()) event.sender.send("browser-window-closed", { hwnd: String(hwnd), pid, scope });
+        } catch { /* The owning panel may have closed between the check and send. */ }
+      }
     });
   } catch (error) {
     appLog.error("browser.launch.failed", "Browserstart ist mit einem Fehler abgebrochen", {
@@ -4489,7 +4499,9 @@ ipcMain.handle("embed-focus", async (event, payload = {}) => {
   allowForeground();
   await raiseOverlayWindow(win);
   const ok = await win32Embed.focusDock(childHwnd, host);
-  return { ok };
+  if (ok) return { ok: true, closed: false };
+  const alive = await win32Embed.ownedWindowAlive(childHwnd, host);
+  return { ok: false, closed: !alive };
 });
 
 ipcMain.handle("refit-display", (event) => {

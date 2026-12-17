@@ -65,6 +65,17 @@ async function prepareElectron(run, directory = root) {
   await run({name:'Electron / Runtime-Version und Architektur',exe:electron,args:['-e',probe],env:{...env,ELECTRON_RUN_AS_NODE:'1'}});
   return electron;
 }
+async function prepareElectronOnly() {
+  if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('Windows x64 erforderlich.');
+  const log = path.join(root, 'BOCKIS-Build.log');
+  fs.writeFileSync(log, `BOCKIS Electron runtime preparation ${new Date().toISOString()}\nNode ${process.version} ${process.arch}\n`);
+  try {
+    await prepareElectron(stage => runStage(stage, log));
+  } catch (error) {
+    fs.appendFileSync(log, `\n[FEHLER] ${error.message}\n`);
+    throw error;
+  }
+}
 async function main() {
   if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('Windows x64 erforderlich.');
   const dist = path.join(root,'dist');
@@ -98,5 +109,8 @@ async function main() {
     throw error;
   }
 }
-if(require.main===module) main().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={runStage,executeStages,archivePrevious,packageBin,prepareElectron};
+if(require.main===module) {
+  const action = process.argv.includes('--prepare-electron-only') ? prepareElectronOnly : main;
+  action().catch(error=>{console.error(error.message);process.exitCode=1;});
+}
+module.exports={runStage,executeStages,archivePrevious,packageBin,prepareElectron,prepareElectronOnly};

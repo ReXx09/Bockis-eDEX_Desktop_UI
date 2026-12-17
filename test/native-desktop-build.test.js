@@ -44,7 +44,7 @@ test('Build prerequisite assistant checks and rechecks tools before packaging, p
   for(const name of ['Find-Node','Find-Dotnet','Find-Python','Find-CppTools'])assert.match(ps,new RegExp('Install-WithConsent[^\\n]*;[^\\n]*'+name+'|Install-WithConsent[^\\n]*\\n\\s*\\$vs = '+name));
   assert.match(ps,/Microsoft\.DotNet\.SDK\.8/);assert.match(ps,/OpenJS\.NodeJS\.LTS/);assert.match(ps,/Python\.Python\.3\.12/);assert.match(ps,/Microsoft\.VisualStudio\.Workload\.VCTools/);
   assert.match(ps,/Read-Host.*installieren/);assert.match(ps,/--exact --source winget/);assert.match(ps,/NODE_GYP_FORCE_PYTHON/);assert.match(ps,/Refresh-Path/);
-  assert.ok(batch.indexOf('npm test')<batch.indexOf('node scripts/build-windows-local.js'));
+  assert.ok(batch.indexOf('npm test')<batch.indexOf('node scripts/build-windows-local.js\r\nif errorlevel 1 goto :failed'));
 });
 test('Setup verifies runtime before payload and verifies installed helper, optional driver remains opt-in',()=>{
   const source=read('build/tron_bootstrap.cs'),project=read('hardware-monitor/BockisHardwareMonitor.csproj');

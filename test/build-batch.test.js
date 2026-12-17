@@ -28,6 +28,14 @@ test('Windows build helper validates prerequisites and performs verified local p
   assert.match(script, /if errorlevel 1 goto :failed/g);
   assert.match(script, /dist\\Bockis-eDEX-Desktop-UI-Setup-\*\.exe/);
   assert.ok(!/\bgh\s+release\b/i.test(script), 'local build must not publish on GitHub');
+  const npmCi = script.indexOf('npm ci');
+  const prepareElectron = script.indexOf('node scripts/build-windows-local.js --prepare-electron-only');
+  const tests = script.indexOf('npm test');
+  assert.ok(npmCi < prepareElectron && prepareElectron < tests,
+    'the locked Electron binary must be prepared once before test workers import electron');
+  const builder = fs.readFileSync(path.join(root, 'scripts/build-windows-local.js'), 'utf8');
+  assert.match(builder, /process\.argv\.includes\('--prepare-electron-only'\)/);
+  assert.match(builder, /const action = .*prepareElectronOnly : main/);
 });
 
 test('Windows batch build is documented for non-developers', () => {

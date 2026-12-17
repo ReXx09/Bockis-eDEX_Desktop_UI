@@ -29,6 +29,8 @@
     let hwnd = "";
     let windowPid = 0;
     let launchPromise = null;
+    const closedBeforeAttach = new Set();
+    let unsubscribeBrowserClosed = () => {};
 
     const bounds = () => {
       const rect = surface.getBoundingClientRect();
@@ -48,6 +50,16 @@
       focus.textContent = t("start");
       focus.disabled = false;
       release.disabled = true;
+    };
+    const resetClosedWindow = () => {
+      hwnd = "";
+      windowPid = 0;
+      released = true;
+      lastSync = "";
+      preview.clear();
+      status.title = "";
+      setStatus("notRunning");
+      offerRestart();
     };
     let syncing = null;
     let dirty = false;
@@ -104,8 +116,19 @@
     let visibilityObserver;
     root.edexSurfaces.watch(surface, () => hwnd ? sync() : launchWhenMeasured(), () => {
       visibilityObserver?.disconnect();
+      unsubscribeBrowserClosed();
       void detach(true).catch(error => console.error("Brave-Fenster konnte beim Schließen des Panels nicht geschlossen werden:", error));
     });
+    unsubscribeBrowserClosed = root.edex.onBrowserWindowClosed?.(payload => {
+      if (payload?.scope !== "panel" || !payload?.hwnd) return;
+      const closedHwnd = String(payload.hwnd);
+      if (hwnd === closedHwnd) {
+        resetClosedWindow();
+        return;
+      }
+      closedBeforeAttach.add(closedHwnd);
+      if (closedBeforeAttach.size > 16) closedBeforeAttach.delete(closedBeforeAttach.values().next().value);
+    }) || (() => {});
 
     const launch = async () => {
       if (hwnd) return;
@@ -113,11 +136,16 @@
       try {
         const result = await root.edex.braveLaunch({ bounds: bounds() });
         if (!result?.ok || !result.hwnd) throw new Error(result?.message || t("startFailed"));
-        if (!surface.isConnected) {
-          await root.edex.embedClose({ hwnd: String(result.hwnd) });
+        const launchedHwnd = String(result.hwnd);
+        if (closedBeforeAttach.delete(launchedHwnd)) {
+          resetClosedWindow();
           return;
         }
-        hwnd = String(result.hwnd);
+        if (!surface.isConnected) {
+          await root.edex.embedClose({ hwnd: launchedHwnd });
+          return;
+        }
+        hwnd = launchedHwnd;
         windowPid = Number(result.windowPid) || 0;
         focus.textContent = t("focus");
         status.title = "";
@@ -148,7 +176,18 @@
       }
       if (!hwnd) return;
       try {
-        const result = await root.edex.embedFocus({ hwnd });
+        let result = await root.edex.embedFocus({ hwnd });
+        if (!result?.ok && !result?.closed) {
+          const restored = await root.edex.embedBounds({ hwnd, bounds: bounds(), zone: "panel", visible: true });
+          if (restored?.ok) result = await root.edex.embedFocus({ hwnd });
+        }
+        if (result?.closed) {
+          resetClosedWindow();
+          focus.disabled = true;
+          released = false;
+          launchWhenMeasured();
+          return;
+        }
         status.title = "";
         setStatus(result?.ok ? "ready" : "focusFailed");
       } catch {

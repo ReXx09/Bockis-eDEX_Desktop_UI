@@ -127,9 +127,15 @@ echo [2/5] npm ci - gesperrte Abhaengigkeiten installieren ...
 call npm ci --foreground-scripts
 if errorlevel 1 goto :failed
 
+set "STEP=Electron-Laufzeit"
+echo.
+echo [3/6] Electron-Laufzeit einmalig bereitstellen und pruefen ...
+node scripts/build-windows-local.js --prepare-electron-only
+if errorlevel 1 goto :failed
+
 set "STEP=Automatische Tests"
 echo.
-echo [3/5] Projekt- und Sprachtests ausfuehren ...
+echo [4/6] Projekt- und Sprachtests ausfuehren ...
 call npm test > "build-tests.log" 2>&1
 if errorlevel 1 (
     type "build-tests.log"
@@ -140,7 +146,7 @@ type "build-tests.log"
 
 set "STEP=Windows EXE erstellen"
 echo.
-echo [4/5] Native Module, NSIS und grafischen BOCKIS-Installer bauen ...
+echo [5/6] Native Module, NSIS und grafischen BOCKIS-Installer bauen ...
 echo Hinweis: Fuer optionale Installer-Komponenten sind Downloads noetig.
 rem Lokaler Build mit direkter Exitcode-Pruefung statt npm-Lifecycle-Kette.
 node scripts/build-windows-local.js
@@ -148,7 +154,7 @@ if errorlevel 1 goto :failed
 
 set "STEP=Installer verifizieren"
 echo.
-echo [5/5] Ergebnis pruefen und SHA-256-Pruefsummen erstellen ...
+echo [6/6] Ergebnis pruefen und SHA-256-Pruefsummen erstellen ...
 call npm run release:verify
 if errorlevel 1 goto :failed
 call npm run release:checksums

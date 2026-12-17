@@ -33,7 +33,7 @@
         </label>
       </div>
       <div class="media-mixer-now-playing">
-        <div class="media-mixer-cover" data-mixer-cover aria-hidden="true"></div>
+        <div class="media-mixer-cover" data-mixer-cover aria-hidden="true"><img data-mixer-cover-image alt="" hidden></div>
         <div><strong data-mixer-title>${t("noTrack")}</strong><span data-mixer-artist>${t("noArtist")}</span><small data-mixer-album></small>
           <div class="media-mixer-seek">
             <div class="media-mixer-seek-track"><i data-mixer-seek-fill></i><input type="range" min="0" max="0" step="1" value="0" data-mixer-seek aria-label="${t("position")}" disabled></div>
@@ -68,6 +68,7 @@
     const nowPlayingStatus = host.querySelector("[data-mixer-title]");
     const nowPlayingArtist = host.querySelector("[data-mixer-artist]");
     const nowPlayingAlbum = host.querySelector("[data-mixer-album]");
+    const nowPlayingCover = host.querySelector("[data-mixer-cover-image]");
     const nowPlayingSeek = host.querySelector("[data-mixer-seek]");
     const nowPlayingSeekFill = host.querySelector("[data-mixer-seek-fill]");
     const nowPlayingPosition = host.querySelector("[data-mixer-position]");
@@ -90,10 +91,13 @@
     let visible = !!root.edexSurfaces.measure(host);
     const meters = new Map();
     let active = true;
-    const interacting = () => !!host.querySelector("input[type=range]:active, button:active, select:active");
+    const interacting = () => !!host.querySelector("input[type=range]:active, select:active")
+      || Array.from(host.querySelectorAll("button:active")).some(button => button !== refresh);
     const paused = () => !active || document.hidden || !host.isConnected || host.hidden || !!host.closest(".minimized") || interacting();
-    let timer;
+    let timer, nowPlayingTimer;
     let loading = false;
+    let loadingNowPlaying = false;
+    let pendingManualRefresh = false;
     let actionBusy = false;
     let hasLoaded = false;
     let spectrumPeaks = [];
@@ -250,6 +254,18 @@
       nowPlayingStatus.textContent = session?.title || t("noTrack");
       nowPlayingArtist.textContent = session?.artist || t("noArtist");
       nowPlayingAlbum.textContent = session?.album || "";
+      if (!session || session.coverChanged === true) {
+        const validMime = ["image/jpeg", "image/png", "image/webp"].includes(session?.coverMime);
+        const validData = typeof session?.coverData === "string" && session.coverData.length > 0
+          && session.coverData.length <= 1_400_000 && /^[A-Za-z0-9+/]*={0,2}$/.test(session.coverData);
+        if (validMime && validData) {
+          nowPlayingCover.src = "data:" + session.coverMime + ";base64," + session.coverData;
+          nowPlayingCover.hidden = false;
+        } else {
+          nowPlayingCover.removeAttribute("src");
+          nowPlayingCover.hidden = true;
+        }
+      }
       const start = Number(session?.start) || 0;
       const end = Number(session?.end) || 0;
       const position = Math.max(start, Math.min(end, Number(session?.position) || start));
@@ -272,7 +288,7 @@
       nowPlayingControls.next.disabled = !session?.next;
     };
     const setControlsDisabled = disabled => {
-      for (const control of Object.values(nowPlayingControls)) control.disabled = disabled || control.disabled;
+      if (disabled) for (const control of Object.values(nowPlayingControls)) control.disabled = true;
     };
     const runNowPlayingAction = async action => {
       if (actionBusy || !active) return;
@@ -280,20 +296,35 @@
       setControlsDisabled(true);
       setMixerStatus("loading");
       try {
-        await root.edex.mediaNowPlayingControl(action);
+        const reading = await root.edex.mediaNowPlayingControl(action);
+        renderNowPlaying(reading);
         await load();
       } catch {
         setMixerStatus("error");
       } finally {
         actionBusy = false;
-        if (active) await load({ silent: true });
+        if (active) void loadNowPlaying();
       }
     };
-    const load = async ({ silent = false } = {}) => {
-      if (paused() || loading) return;
+    const loadNowPlaying = async () => {
+      if (paused() || loadingNowPlaying) return;
+      loadingNowPlaying = true;
+      try {
+        const reading = await root.edex.mediaNowPlaying();
+        if (!paused()) renderNowPlaying(reading);
+      } catch {
+        // Keep the last metadata visible while Windows is temporarily busy.
+      } finally { loadingNowPlaying = false; }
+    };
+    const load = async ({ silent = false, showBusy = false } = {}) => {
+      if (paused()) return;
+      if (loading) {
+        if (showBusy) pendingManualRefresh = true;
+        return;
+      }
       if (silent && !visible) return;
       loading = true;
-      refresh.disabled = true;
+      if (showBusy) refresh.disabled = true;
       if (!silent) setMixerStatus("loading");
       try {
         const [outputs, inputs] = await Promise.all([root.edex.mediaOutputs(),root.edex.mediaInputs()]);
@@ -306,16 +337,17 @@
         const rows = await root.edex.mediaMixer(null, endpoint);
         if (paused() || endpoint !== actual) return;
         render(rows, endpoint);
-        const reading = await root.edex.mediaNowPlaying();
-        if (paused()) return;
-        renderNowPlaying(reading);
         setMixerStatus("ready");
         hasLoaded = true;
       } catch {
         if (!silent || !hasLoaded) setMixerStatus("error");
       } finally {
         loading = false;
-        refresh.disabled = false;
+        if (showBusy) refresh.disabled = false;
+        if (pendingManualRefresh && active) {
+          pendingManualRefresh = false;
+          void load({ showBusy: true });
+        }
       }
     };
     const form = host.querySelector("[data-mixer-server-form]");
@@ -347,13 +379,15 @@
       selectDevice();
       void load();
     };
-    refresh.onclick = load;
+    refresh.onclick = () => load({ showBusy: true });
     nowPlayingControls.toggle.onclick = () => runNowPlayingAction("playPause");
     nowPlayingControls.previous.onclick = () => runNowPlayingAction("previous");
     nowPlayingControls.next.onclick = () => runNowPlayingAction("next");
     nowPlayingSeek.onchange = () => runNowPlayingAction("seek:" + nowPlayingSeek.value);
     load();
-    timer = setInterval(() => load({ silent: true }), 1500);
+    void loadNowPlaying();
+    timer = setInterval(() => load({ silent: true }), 5000);
+    nowPlayingTimer = setInterval(loadNowPlaying, 2500);
     meterTimer = setInterval(readLevels, 100);
     document.addEventListener("visibilitychange", checkVisibility);
     root.edexSurfaces.watch(host, checkVisibility, () => {
@@ -361,6 +395,7 @@
       document.removeEventListener("visibilitychange", checkVisibility);
       releaseLevels();
       clearInterval(timer);
+      clearInterval(nowPlayingTimer);
       clearInterval(meterTimer);
     });
   }

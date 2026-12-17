@@ -207,6 +207,11 @@ contextBridge.exposeInMainWorld("edex", {
   embedClose: (payload) => ipcRenderer.invoke("embed-close", payload),
   embedFocus: (payload) => ipcRenderer.invoke("embed-focus", payload),
   braveLaunch: (payload) => ipcRenderer.invoke("brave-launch", payload || {}),
+  onBrowserWindowClosed: (fn) => {
+    const listener = (_event, payload) => fn(payload);
+    ipcRenderer.on("browser-window-closed", listener);
+    return () => ipcRenderer.removeListener("browser-window-closed", listener);
+  },
   browserLaunch: (payload) => ipcRenderer.invoke("browser-launch", payload || {}),
   browserList: () => ipcRenderer.invoke("browser-list"),
   browserSelect: (id) => ipcRenderer.invoke("browser-select", { id }),
