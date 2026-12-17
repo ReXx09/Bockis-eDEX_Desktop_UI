@@ -78,9 +78,13 @@
       const toggle = !lastSync || wasVisible !== show;
       lastSync = geometry;
       const tasks = [];
-      if (show) tasks.push(root.edex.embedBounds({ hwnd, bounds: rect, zone: "panel" }));
-      const visibility = toggle && root.edex.embedSetVisible({
-        hwnd, pid:windowPid, visible:show, preview:!!info.covered && wasVisible, w:rect.w, h:rect.h
+      if (show) {
+        // Moving and showing the owned browser in one native call avoids a
+        // visibility race that can leave the Brave window without keyboard focus.
+        tasks.push(root.edex.embedBounds({ hwnd, bounds: rect, zone: "panel", visible: true }));
+      }
+      const visibility = !show && toggle && root.edex.embedSetVisible({
+        hwnd, pid:windowPid, visible:false, preview:!!info.covered && wasVisible, w:rect.w, h:rect.h
       });
       if (visibility) tasks.push(visibility);
       if (info.covered) preview.show(visibility);

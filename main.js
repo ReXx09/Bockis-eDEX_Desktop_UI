@@ -4454,8 +4454,10 @@ ipcMain.handle("embed-bounds", async (event, payload = {}) => {
     screenBounds.x,
     screenBounds.y,
     screenBounds.w,
-    screenBounds.h
+    screenBounds.h,
+    payload.visible === true ? 1 : 0
   );
+  if (ok && payload.visible === true) await softPinWindow(getSenderWindow(event));
   return { ok };
 });
 

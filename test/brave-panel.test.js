@@ -9,6 +9,70 @@ test("Brave panel sends native docking bounds using w and h", () => {
     "utf8"
   );
   assert.match(source, /return \{ x: rect\.left, y: rect\.top, w: rect\.width, h: rect\.height \};/);
+  assert.match(source, /embedBounds\(\{ hwnd, bounds: rect, zone: "panel", visible: true \}\)/);
+  assert.match(source, /const visibility = !show && toggle && root\.edex\.embedSetVisible/);
+  assert.doesNotMatch(source, /if \(show\) tasks\.push\(root\.edex\.embedBounds[\s\S]*?const visibility = toggle && root\.edex\.embedSetVisible/);
+
+  const main = fs.readFileSync(path.join(__dirname, "../main.js"), "utf8");
+  const handlerStart = main.indexOf('ipcMain.handle("embed-bounds"');
+  const handlerEnd = main.indexOf('\nipcMain.handle("embed-release"', handlerStart);
+  const handler = main.slice(handlerStart, handlerEnd);
+  assert.match(handler, /payload\.visible === true \? 1 : 0/);
+  assert.match(handler, /if \(ok && payload\.visible === true\) await softPinWindow\(getSenderWindow\(event\)\)/);
+  const embed = fs.readFileSync(require.resolve("../lib/win32-embed"), "utf8");
+  assert.match(embed, /async function setDockBounds\(hwnd, hostHwnd, x, y, w, h, mode = 0\)/);
+  assert.match(embed, /hwnd, host: hostHwnd, pid: state\.windowPid, x, y, w, h, mode/);
+});
+
+test("Brave panel shows its browser with one bounds operation", async () => {
+  let intersect;
+  const nativeCalls = [];
+  const surface = {
+    isConnected: true,
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300 })
+  };
+  const status = { textContent: "", title: "" };
+  const focus = { disabled: true, textContent: "" };
+  const release = { disabled: true };
+  const placeholder = { remove() {} };
+  const host = {
+    dataset: {},
+    querySelector(selector) {
+      return ({
+        "[data-brave-host]": surface,
+        "[data-brave-status]": status,
+        "[data-brave-focus]": focus,
+        "[data-brave-release]": release,
+        "[data-brave-placeholder]": placeholder
+      })[selector] || null;
+    }
+  };
+  const context = {
+    edexI18n: { t: key => key },
+    edexSurfaces: {
+      createPreview: () => ({ clear() {}, show() {} }),
+      measure: () => ({ width: 400, height: 300 }),
+      watch() {}
+    },
+    edex: {
+      braveLaunch: async () => ({ ok: true, hwnd: "123", windowPid: 44 }),
+      embedBounds: async payload => { nativeCalls.push(["bounds", payload]); return { ok: true }; },
+      embedSetVisible: async payload => { nativeCalls.push(["visible", payload]); return { ok: true }; }
+    },
+    IntersectionObserver: class {
+      constructor(callback) { intersect = callback; }
+      observe() { intersect([{ isIntersecting: true }]); }
+      disconnect() {}
+    }
+  };
+  require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, "../src/panels/brave-panel.js"), "utf8"), context);
+  context.bravePanel.bind({ querySelector: () => host });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(nativeCalls.length, 1);
+  assert.equal(nativeCalls[0][0], "bounds");
+  assert.equal(nativeCalls[0][1].visible, true);
+  assert.equal(status.textContent, "brave.ready");
 });
 
 test("Brave panel automatically launches after the host is measurable", () => {
