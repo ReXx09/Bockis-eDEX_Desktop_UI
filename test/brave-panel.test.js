@@ -48,6 +48,19 @@ test("browser spawn failures are caught and launch stages are logged", () => {
   assert.match(media, /new Error\(result\?\.message \|\| "Browser konnte nicht im Media Center gestartet werden\."\)/);
 });
 
+test("Windows native window scripts stay out of the oversized command line", () => {
+  const embed = fs.readFileSync(require.resolve("../lib/win32-embed"), "utf8");
+  assert.match(embed, /ensureGeneratedScript\("edex-win32-embed\.ps1"/);
+  assert.match(embed, /ensureGeneratedScript\("edex-taskbar-window-sampler\.ps1"/);
+  assert.match(embed, /"-File", scriptPath, payload/);
+  assert.match(embed, /"-File", scriptPath\]/);
+  const samplerStart = embed.indexOf("const taskbarSampler =");
+  const runnerStart = embed.indexOf("function runNative(command)", samplerStart);
+  const runnerEnd = embed.indexOf("function parseWindowsArgs", runnerStart);
+  assert.ok(samplerStart >= 0 && runnerStart > samplerStart && runnerEnd > runnerStart);
+  assert.doesNotMatch(embed.slice(samplerStart, runnerEnd), /-EncodedCommand/);
+});
+
 test("native Brave docking verifies its owner window", () => {
   const source = require("node:fs").readFileSync(require.resolve("../lib/win32-embed"), "utf8");
   assert.match(source, /'parent'/);
